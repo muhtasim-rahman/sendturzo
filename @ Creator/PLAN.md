@@ -1,0 +1,64 @@
+# PLAN
+
+## 1. Purpose
+A private one-way drop. The owner makes a short link; a sender opens it and sends files into the owner's Google Drive folder, untouched, with live progress and pause/resume. The sender never gets Drive access.
+
+## 2. Users
+- Owner/admins: 2 to 3 Google accounts on a whitelist. Rich admin panel.
+- Senders: anyone with a link. No account. Mobile first. The simplest possible flow.
+
+## 3. Scope
+In scope: links (short code, expiry, pause/stop/delete, passcode, limits, prefill, subfolder per send, send-again switch), uploads (chunked, resumable, byte-exact), sender log, push alerts, PWA, bn/en, light/dark.
+Not now (later): an always-on link for small data with rate limits, per-admin PIN, multiple Drive accounts in use (the design allows it from v1.2), Telegram or email alerts (owner said no).
+
+## 4. Roadmap
+
+### v1.0.0 Setup (no features)
+Slices: (1) repo tools: `check.mjs`, `pack.sh`; (2) CI `deploy.yml` (hosting + rules) with smoke test; (3) hello page, `404.html` router stub, headers/CSP skeleton, manifest skeleton; (4) Worker skeleton (`/health`, CORS, version) + `wrangler.toml` + Workers Builds; (5) spikes S-1 to S-5 (below); (6) final brand assets from `resources/` (logo, icon, PWA PNGs, font decision); (7) docs sync + context.
+Done when: a push deploys hosting and rules, the Worker deploys itself, gate is green, `/health` smoke passes, spike results are written in CONTEXT-v1.0 with a decision for each.
+
+### v1.1 Foundation
+Design tokens and base CSS (light/dark), shell and router for the entry pages, i18n core and language resolver, `store.js`, `log.js`, error boundary, skeletons, icon set, service worker and update flow, right-click/F12 deterrent (soft). Worker: router, CORS, rate limiter, response helpers, HMAC tokens, Google ID-token verification, RTDB REST client with cached service-account token. Admin door: hidden path gate, Google sign-in, whitelist, PIN, session, 10-minute idle lock, invite code, first-admin claim. Rules deny-all.
+Done when: first admin can claim; non-whitelisted accounts are refused with no side effects; PIN lockout works; `/admin` is a plain 404; idle lock hides everything.
+
+### v1.2 Drive and links (admin)
+Drive connect (OAuth code flow in the Worker, encrypted refresh token in RTDB), Picker folder selection, default parent `projects/SendTurzo`, link create/edit/list (10-char code, custom code, regenerate, expiry, status active/paused/stopped, delete), per-link options (subfolder per send, send-again switch default on, name/message prefill, lock, required, passcode, language), QR, copy/share, live preview of `/send` inside the link form, Drive quota meter.
+Done when: a link made in the admin panel opens on `/send/<code>` as a ready screen.
+
+### v1.3 Sender upload (`/send`)
+All states (loading, invalid, expired, paused, stopped, full, passcode), name/message, drag and drop on the whole page, queue with thumbnails, full-screen preview (image, video, audio, text, PDF, others as icon), remove items, step guide, upload engine (chunks, 2 to 3 files at a time, pause/resume/stop/retry, resume after reload, wake lock, speed and ETA, integrity check), subfolder per send, done/error screens with the contact line, muted record notice, creator card above the footer, PWA install, send again. Worker send endpoints and send log.
+Done when: a 1 GB video from the owner's phone uploads with pause, resume and a reload in the middle; the file appears in `<default>/<Name>_<date>_<time>/` byte-identical.
+
+### v1.4 Control and hardening
+Limits enforced (file size, count, total, extensions), per-IP limits, Turnstile on suspicion, kill switch (pause all links), admin send log and detail with the Drive folder link, live screen (auto-refresh pauses after 30 s without activity and resumes on movement), push notifications (send completed, failed admin sign-ins), audit log, abuse tests, full security review.
+Done when: the abuse checklist in `docs/TESTING.md` passes and the review finds nothing High.
+
+### v1.5 Polish and final
+Accessibility pass, performance budget, PWA offline shell, docs finalised, README, final QA on real devices, the owner's change list.
+
+## 5. Spikes (v1.0.0). Each ends with PASS/FAIL and a decision in the context file
+- S-1 Browser to Drive direct chunk upload using a session the Worker created with the sender's Origin forwarded. Check CORS, status 308 handling, Content-Range, 8 MB chunks.
+- S-2 Does `modifiedTime` (and `createdTime`) from `File.lastModified` survive in the create metadata?
+- S-3 Resume: after a reload can the browser learn the offset? If the `Range` header is unreadable through CORS, use the Worker as a status proxy (server to server).
+- S-4 Phone behavior: File System Access handles, OPFS copy, IndexedDB blobs, Wake Lock, PWA install, push, and whether the photo picker strips EXIF (test with a known-EXIF image, Files app vs gallery picker).
+- S-5 Worker CPU: sign the service-account JWT and read RTDB over REST within the 10 ms CPU limit, with the access token cached.
+
+## 6. Risks
+| Risk | Mitigation |
+|---|---|
+| Drive resumable CORS differs from docs | Spike S-1 first; fallback is a Worker-side proxy for small files only |
+| Reload cannot keep file handles on iOS/Firefox | Layered plan: session state always, handles on Chromium, optional OPFS copy with a size cap (OPEN O-01) |
+| Worker free quota (100k/day) | Budget in ARCHITECTURE, caching, no fast polling |
+| Drive back to 15 GB later | Quota meter, per-link total cap, warn at 80 percent |
+| Abuse of a public link | Limits, passcode, Turnstile, kill switch, short expiry |
+| Photo picker alters photos before we see them | Note on the page, spike S-4, owner tests on his phones (no iPhone) |
+
+## 7. Open decisions (default applies if the owner does not answer)
+- O-01 Reload persistence level 3 (copy into OPFS): default off until S-4 results.
+- O-02 Font: system stack, optionally one self-hosted non-Google font for the wordmark. Default system.
+- O-03 Bangla digits in bn UI: default Latin digits for sizes and percentages.
+- O-04 Final wording of the muted record notice (draft in DESIGN.md).
+- O-05 Default limits per link: file size, count, total. Default unlimited per file, 100 files, 20 GB total. Drive size: see the private `.env`.
+- O-06 Integrity check: size plus Drive checksum if available, otherwise size only.
+- O-07 Picker grant for `projects/SendTurzo` during Drive connect (default parent).
+- O-08 What to do when Drive is almost full: warn and block new sends above 95 percent.

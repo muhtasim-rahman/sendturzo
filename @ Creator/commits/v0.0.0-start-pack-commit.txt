@@ -1,0 +1,10 @@
+docs: add SendTurzo workspace and start pack for v1.0.0
+
+- Add @ Creator workspace: MASTER-PROMPT, PLAN, RULES, STRUCTURE
+- Add context files: CONTEXT-00-universal, CONTEXT-v1.0
+- Add docs: FEATURES, ARCHITECTURE, SECURITY, PRIVACY-RULES, DESIGN, TESTING, SETUP-GUIDE
+- Add resources: identity sheet, brand SVGs, creator photo, badge references
+- Add project skill sendturzo-web with skills-to-read reference
+- Add .gitignore, README and empty folder skeleton
+- Keep environment-specific values out of the repo: add .env.example, ignore *.env
+- Strip C2PA metadata from the creator photo

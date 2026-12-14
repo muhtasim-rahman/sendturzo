@@ -1,0 +1,63 @@
+# FEATURES
+
+Status: `planned` until built. Version = the major part that delivers it.
+
+## Admin (A)
+| ID | Feature | Ver | Notes |
+|---|---|---|---|
+| A-01 | Hidden door path, `/admin` is a plain 404 | 1.1 | Worker holds a hash of the path |
+| A-02 | Google sign-in, whitelist by Google account id | 1.1 | No Firebase Auth users are created |
+| A-03 | 6-digit PIN, auto lock after 10 min idle | 1.1 | Hash in Cloudflare secret; lockout escalates |
+| A-04 | First-admin claim, invite codes for new admins | 1.1 | Invite single use, 24 h |
+| A-05 | Connect Drive account(s), encrypted refresh token | 1.2 | Multi-account ready, one used first |
+| A-06 | Folder selection: default parent plus Picker | 1.2 | Default `projects/SendTurzo` |
+| A-07 | Link create/edit/list/delete, code custom or regenerate | 1.2 | 10 chars default |
+| A-08 | Link status: active, paused, stopped | 1.2 | Stop is cooperative (see ARCHITECTURE) |
+| A-09 | Link options: expiry, subfolder per send, send-again, prefill/lock/required name and message, passcode, language, limits | 1.2 / 1.4 | Limits enforced in 1.4 |
+| A-10 | QR and copy/share | 1.2 | |
+| A-11 | Live preview of `/send` while creating a link | 1.2 | Same code as the real page |
+| A-12 | Drive quota meter | 1.2 | |
+| A-13 | Send log and detail with Drive folder link | 1.4 | Compact; never auto-deleted |
+| A-14 | Live screen, refresh pauses after 30 s idle | 1.4 | |
+| A-15 | Push notifications (send completed, failed sign-ins) | 1.4 | FCM |
+| A-16 | Kill switch: pause all links | 1.4 | |
+| A-17 | Audit log of admin actions | 1.4 | |
+| A-18 | Always-on small-data link | later | Needs rate limits |
+
+## Sender (R)
+| ID | Feature | Ver |
+|---|---|---|
+| R-01 | Link states: ready, invalid, expired, paused, stopped, full | 1.3 |
+| R-02 | Passcode, verified for 1 day in the browser | 1.3 |
+| R-03 | Step guide: add, review, send | 1.3 |
+| R-04 | Name and optional message, prefilled or locked by the link | 1.3 |
+| R-05 | Drag and drop on the whole page, folder drop on desktop | 1.3 |
+| R-06 | Queue with thumbnails, remove items | 1.3 |
+| R-07 | Full-screen preview: image, video, audio, text, PDF; others as icon | 1.3 |
+| R-08 | Chunked upload, 2 to 3 files at once | 1.3 |
+| R-09 | Pause, resume, stop, retry per file and for all | 1.3 |
+| R-10 | Survive reload: queue and upload state | 1.3 |
+| R-11 | Wake Lock while uploading | 1.3 |
+| R-12 | Speed, ETA, overall and per-file progress | 1.3 |
+| R-13 | Integrity check | 1.3 |
+| R-14 | Done and error screens with the contact line (mdturzo.web.app/contact) | 1.3 |
+| R-15 | Send again (link switch, default on) | 1.3 |
+| R-16 | Photo note: pick from Files to keep metadata | 1.3 |
+| R-17 | Muted notice that connection and device details are recorded | 1.3 |
+| R-18 | Creator card above the footer (send page only) | 1.3 |
+| R-19 | PWA install | 1.3 |
+| R-20 | Language: URL, saved choice, device language, IP country | 1.1 |
+| R-21 | Light and dark | 1.1 |
+
+## Infrastructure and security (W/S)
+| ID | Feature | Ver |
+|---|---|---|
+| W-01 | CI: hosting and rules deploy, smoke test | 1.0 |
+| W-02 | Worker auto deploy (Workers Builds) | 1.0 |
+| W-03 | Gate: `check.mjs` and tests | 1.0 |
+| W-04 | Rate limiter | 1.1 |
+| S-01 | CSP and security headers | 1.0 |
+| S-02 | Turnstile on suspicion | 1.4 |
+| S-03 | Per-IP limits | 1.4 |
+| S-04 | Right-click/F12 deterrent (soft, cosmetic) | 1.1 |
+| S-05 | Security review | 1.4 |

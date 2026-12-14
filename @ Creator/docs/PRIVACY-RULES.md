@@ -1,0 +1,26 @@
+# PRIVACY RULES
+
+## 1. Never commit, paste or zip
+Service account JSON, Cloudflare secret values, OAuth client secret, PIN or its hash and pepper, the hidden admin path, `TOKEN_KEY`, `SESSION_KEY`, Drive refresh tokens, real admin emails, real sender logs or IPs, real uploaded files, `.env`, `.dev.vars`, private keys. The private repo does not change this.
+
+## 2. Public by design, but kept out of the repo (owner rule D-17)
+These values are not secret, yet none of them is committed: Firebase web config (`apiKey`, project id, sender id, app id, auth domain), Google OAuth client id, Turnstile site key, Picker API key (restricted by referrer), FCM VAPID public key, Drive folder ids and the Drive size. They live in two places only: the owner's private `.env` (git-ignored, uploaded to the AI chat, template `.env.example`) for the AI to build with, and Cloudflare variables for runtime. From v1.1 the Worker hands a page the public values it needs. Restrict the API keys by HTTP referrer in Google Cloud.
+The one exception is the Worker URL: the browser calls it, it shows in every network tab and must appear in the CSP, so it stays in code and docs.
+
+## 3. What is stored about a sender (nothing beyond this)
+Name and message they typed; IP address; country, region, city, network name and time zone from Cloudflare; user agent, platform, screen size, language list, time zone and connection type from the page; file names, sizes, Drive file ids, result per file; timestamps. No precise location, no postal code. No cookies. No analytics.
+Logs are not auto-deleted, but stay compact. Retention can be revisited by the owner.
+
+## 4. Notice to the sender
+A muted line at the very bottom of `/send`, worded differently from "your IP is recorded". Draft: EN "This transfer is logged with your connection and device details for the recipient's records." BN "এই পাঠানোর সঙ্গে আপনার সংযোগ ও ডিভাইসের তথ্য প্রাপকের রেকর্ডে জমা থাকবে।" (O-04, final wording in v1.3.)
+
+## 5. Repo hygiene
+- Strip EXIF and metadata from every image added (the creator photo is already clean).
+- Folder-tree dumps, logs and screenshots shared with the AI must not include secrets or secret folder contents. Keep owner secrets in a folder outside the project (for example `~/secrets/sendturzo/`), never in `.temp_files/` inside it.
+- `tools/check.mjs` scans for secret patterns. The owner may also run it as a git pre-commit hook.
+
+## 6. Receiver rights and honesty
+The site never claims more than it does: it cannot guarantee a phone's photo picker keeps metadata; it says so. Senders get no access to Drive after sending.
+
+## 7. Public-repo readiness (D-18)
+The owner may make the repo public one day, after removing `@ Creator/` from the tree and from all history. So nothing outside `@ Creator/` may read, import or link to anything inside it; the site, Worker and CI must build and deploy without it; and no fact the code needs may live only in `@ Creator/`. If code needs a value, it comes from the code itself or from a Cloudflare variable. Before going public, run `node tools/check.mjs` and search the whole history for every value in the private `.env`.

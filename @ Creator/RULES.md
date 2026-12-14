@@ -1,0 +1,72 @@
+# RULES
+
+Hard rules. A gate failure or a rule break blocks delivery.
+
+## R1 Tech
+- Plain JavaScript ES modules, no framework, no bundler, no runtime dependencies in the site or the Worker.
+- CDN libraries only when lazy-loaded and unavoidable: exact pinned version at least 14 days old, host on the CSP allow-list. Allowed script hosts: `accounts.google.com` (Google sign-in), `challenges.cloudflare.com` (Turnstile), `www.gstatic.com` (FCM, Picker via `apis.google.com`). Anything else needs approval.
+- Tools in `tools/` use only Node built-ins.
+
+## R2 Files and code
+- One purpose per file. Soft limit 500 lines, hard limit 800. Split before the hard limit.
+- Every file starts with a header comment: purpose, version added, notes.
+- Strings for people live in `public/i18n/en.json` and `bn.json`. No hardcoded UI text. Keys must match in both files (tested).
+- Logging only through `js/core/log.js` and `worker/src/log.js`. Never log tokens, PINs, IPs of receivers, or file names in production.
+- Naming: files kebab-case, functions camelCase, constants UPPER_SNAKE, CSS classes kebab-case with a short prefix per area (`snd-`, `adm-`, `ui-`).
+
+## R3 Security
+- Receivers get zero database access. RTDB rules are deny-all. All data goes through the Worker.
+- The Worker is the only place that holds secrets. Secrets are Cloudflare secrets, never code, never repo, never chat.
+- Never return a Drive folder id, refresh token, service account data, admin identity or internal error text to a receiver.
+- Every Worker endpoint: validate input shape and size, check method, check Origin against the allow-list, apply rate limits, return generic errors.
+- Constant-time comparison for PIN, tokens and hashes. Hash PIN with a pepper. Lockout escalates on wrong attempts.
+- Admin session token lives in memory plus `sessionStorage` through `store.js`, expires, and is revocable.
+- No `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `eval` with any non-constant string. User text uses `textContent`. File names from receivers are always untrusted.
+- Browser storage only through `js/core/store.js` (small prefs in localStorage, queues and sessions in IndexedDB).
+- Strict CSP, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `noindex` on every page. Details: `docs/SECURITY.md`.
+
+## R4 Privacy
+- The repo is private but write it as if it were public. Nothing secret is ever committed. See `docs/PRIVACY-RULES.md`.
+- No environment-specific values (IDs, keys, folder ids, sizes) in the repo, docs or zips, even when public by design (D-17). Template: `.env.example`. Nothing outside `@ Creator/` may depend on `@ Creator/` (D-18).
+- What is stored about a sender is listed in `docs/PRIVACY-RULES.md` and nothing more. A muted notice on `/send` tells senders their connection and device details are recorded.
+- Strip EXIF and other metadata from every image added to the repo.
+- No analytics, trackers, third-party fonts or third-party images. The Firebase `measurementId` is not used.
+
+## R5 UI and design
+- Follow `docs/DESIGN.md`. Mobile first (360 px), then tablet and desktop. Light mode first, dark mode responsive and complete.
+- It must not look AI-generated: no blue-purple gradients, no glass cards stacked in rows, no badges and pills for decoration, no emojis, no generic hero sections, no filler icons.
+- Icons: FontAwesome Free (self-hosted SVG subset) first. If no exact icon exists, draw a custom SVG in the same stroke style. Favicon and logo are custom SVG.
+- Every async view has a skeleton and an error state. Every screen has an error boundary. Empty states are written, not blank.
+- Motion is purposeful, short, interruptible, and respects `prefers-reduced-motion`.
+- Touch targets at least 44 px. Respect safe-area insets. Haptics (`navigator.vibrate`) only for confirmations, never required.
+- The sender flow (`/send`) stays as simple as possible, however rich the admin panel gets.
+
+## R6 Performance
+- `/send` first load: HTML + CSS + JS at most 80 KB gzip (lazy modules excluded). No layout shift. Interactive in under 2 s on a mid Android phone over 4G.
+- Admin code and heavy viewers load lazily, admin code only after auth.
+- Worker requests are precious (100k per day on the free plan). Budget in `docs/ARCHITECTURE.md`. No polling faster than documented.
+
+## R7 Accessibility
+- Keyboard reachable, visible focus, labelled inputs, ARIA only where needed, contrast at least 4.5:1 for text (3:1 for large text and UI fills), live regions for upload progress.
+
+## R8 Data (RTDB)
+- Store the least possible. Compact keys. No duplicates. Schema lives in `docs/ARCHITECTURE.md`; change it there first.
+- Rules stay deny-all unless a version plan explicitly says otherwise.
+
+## R9 Testing and gate
+- `node tools/check.mjs` must pass: syntax, JSON validity, no emojis, no forbidden APIs (R3), no secrets patterns, file size limits, i18n key parity, version consistency.
+- `node --test tests/` must pass. Add tests with every slice that has logic.
+- Manual device checks are listed in `docs/TESTING.md` and reported in the delivery message.
+
+## R10 Versioning
+- v1.0.0 is the setup base. v1.1 to v1.5 are the five major parts. `v1.x.0` starts a part; `v1.x.y` (y at least 1) is a fix or addition inside that part.
+- One version per chat. The version string appears in `public/app.json`, `public/sw.js`, `worker/src/version.js`, the commit file name and the context entry. The gate checks they agree.
+
+## R11 Delivery and context
+- All files in one zip. Commit message in one code block, dash per line. Never run git commit.
+- Context files are APPEND-ONLY: add a dated entry, never edit or delete earlier text. If a decision changes, append a new entry that supersedes the old id.
+- Keep context small: entries under 2 KB, per-version files, `CONTEXT-00-universal.md` only for stable facts and decisions.
+
+## R12 Working style
+- Plan first, build after approval. Iterate in small steps. Be honest about limits. Prefer the simplest design that is secure.
+- Free tools only. Fewest platforms. If something needs a paid plan, say so and offer a free path.

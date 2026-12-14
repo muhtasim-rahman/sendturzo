@@ -1,0 +1,32 @@
+# SendTurzo .gitignore
+
+# scratch folders
+@ Versions/
+@ TEST/
+.temp_files/
+
+# Secrets and environment
+.env
+.env.*
+*.env
+!.env.example
+sendturzo.env
+.dev.vars
+*.pem
+*.key
+*.p12
+*firebase-adminsdk*.json
+service-account*.json
+secrets/
+Secrets*/
+
+# Tool output
+node_modules/
+.wrangler/
+.firebase/
+firebase-debug.log*
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+

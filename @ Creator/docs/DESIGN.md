@@ -1,0 +1,49 @@
+# DESIGN
+
+## 1. Identity (final, chosen by the owner)
+- Logo: **Mirror**. Two identical document pages mirrored across a dotted axis. Left page ink, right page accent. Meaning: what you send arrives identical, untouched. Source: `resources/brand/mirror-logo-light.svg` and `-dark.svg` (viewBox 48, stroke 3.4, round caps).
+- App icon and favicon: **Corner** on an accent rounded square (radius about 22.5 percent), mark in white (light) or near-black (dark). Source: `resources/brand/corner-icon.svg`, `favicon.svg`.
+- Wordmark: `SendTurzo`, one word, no spaces. Font decision O-02 (never Google Fonts).
+- Reference sheet: `resources/sendturzo-identity.html` (open in a browser; the Gold palette there keeps its old colour and is NOT used).
+- Clear space around the mark: half the mark width. Minimum size 16 px (favicon uses Corner for that reason).
+
+## 2. Colour (accent Rose)
+| Token | Light | Dark |
+|---|---|---|
+| bg | #F5F6F4 | #0F1112 |
+| surface | #FFFFFF | #171A1B |
+| ink | #151718 | #ECEEED |
+| muted | #6B7072 | #8D9396 |
+| line | #E1E3E0 | #26292B |
+| accent | #B33A5A | #F08AA3 |
+| on-accent | #FFFFFF | #0F1112 |
+Accent is used sparingly: progress, the primary action, the right half of the logo, focus rings. Everything else is neutral. Add semantic colours (success, warning, error) in v1.1, muted and accessible, never neon.
+
+## 3. Feel
+A compact, polished mobile app, not a form. Calm, quiet, generous touch targets, one idea per screen. Canva-like direct manipulation: drag, tap, sheets, previews. Light first.
+It must not read as AI-made: no blue-purple gradients, no stacked glass cards, no decorative badges or pills, no emojis, no stock hero, no icon-in-circle grids, no all-caps micro labels above every heading.
+One memorable element: the drop zone and a thin progress line under each file name. Everything else stays quiet.
+
+## 4. Typography
+System stack for everything (Bangla uses the device font). Optionally one self-hosted non-Google font for the wordmark and headings (O-02). Scale: 12, 14, 16, 20, 24, 32. Line height 1.5 body. Numbers tabular in progress and sizes.
+
+## 5. Components and patterns
+- Buttons: filled primary (accent), quiet secondary (outline), text tertiary. 44 px minimum height. No pill badges.
+- Sheets and dialogs slide from the bottom on mobile and centre on desktop. Swipe down to dismiss where safe.
+- Lists: rows with a leading thumbnail or icon, clear size and status, swipe or trailing button to remove.
+- Progress: a thin line per file, a total line at the top of the queue, text for speed and ETA, `aria-live` updates at most once a second.
+- Skeletons for every async view, written empty states, error boundaries with a retry button.
+- Icons: FontAwesome Free subset as inline SVG; custom SVG in the same stroke weight when missing.
+- Haptics: short vibration on add, done and error where supported. Never required.
+- Motion: 120 to 240 ms, ease-out, interruptible, off for `prefers-reduced-motion`.
+
+## 6. Screens
+Sender `/send`: loading skeleton; link state screens; passcode; welcome with step guide (add, review, send) and name/message; queue and preview; uploading (wake lock banner, pause/resume/stop); done and error with the contact line; muted record notice at the bottom; creator card above the footer; footer.
+Landing `/`: logo and one line. No actions.
+Admin: lock screen (PIN), dashboard, links list, link form with live phone-frame preview, link detail, sends log and detail, drives, admins and invites, settings. Dense is fine here; the sender side stays minimal.
+
+## 7. Creator card (send page only, above the footer)
+Replicate the Linkivo card layout exactly (references: `resources/brand/badge-reference-wide.png` and `badge-reference-compact.png`): round avatar with a ring and a small check mark at the bottom right, name in bold ("Muhtasim Rahman"), subtitle "Developer of SendTurzo", a Portfolio pill with a globe icon, round GitHub and mail icon buttons, faint dot grid and a `</>` watermark. Wide layout in one row, compact layout with the actions under the text. Recolour with the Rose palette and neutral tint (not blue). Photo: `resources/brand/creator-photo.png` (transparent background, 256 px, no EXIF).
+
+## 8. Language and tone
+Short, kind, plain. Bangla first-class: real Bangla strings, not machine-like. Errors say what happened and what to do, then offer the contact line "mdturzo.web.app/contact".
