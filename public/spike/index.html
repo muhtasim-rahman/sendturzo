@@ -1,0 +1,109 @@
+<!doctype html>
+<!-- Purpose: temporary spike harness (/spike/) for the v1.0.0 spikes S-1 to S-5: Drive upload from the browser, resume, modified time, phone behaviour, Worker and database.
+     Added: v1.0.0
+     Notes: TEMPORARY, removed in v1.1. English only (developer tool, rule R2 exception). Works only with the SPIKE_KEY Cloudflare secret. Never linked. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SendTurzo spike</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/spike.css">
+</head>
+<body>
+<main class="ui-spike">
+  <h1>Spike harness <span id="version"></span></h1>
+  <p class="ui-note">Temporary developer page for v1.0.0. It is removed in v1.1. The key is kept only in this tab. Nothing here shows tokens, session links or file contents in the report.</p>
+
+  <section class="ui-section" aria-labelledby="h-connect">
+    <h2 id="h-connect">1. Connect</h2>
+    <label class="ui-field">Spike key (the SPIKE_KEY secret)
+      <input id="spike-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <div class="ui-row">
+      <button class="ui-btn ui-btn-primary" type="button" data-action="load-config">Load config</button>
+      <button class="ui-btn ui-btn-primary" type="button" data-action="sign-in">Sign in with Google (Drive)</button>
+    </div>
+    <p id="status-connect" class="ui-note" role="status"></p>
+  </section>
+
+  <section class="ui-section" aria-labelledby="h-upload">
+    <h2 id="h-upload">2. Upload to Drive (S-1, S-2, S-3)</h2>
+    <label class="ui-field">Test file (also used by the phone tests below)
+      <input id="file-main" type="file">
+    </label>
+    <label class="ui-field">Chunk size
+      <select id="chunk-size">
+        <option value="262144">256 KiB</option>
+        <option value="1048576">1 MiB</option>
+        <option value="8388608" selected>8 MiB</option>
+      </select>
+    </label>
+    <label class="ui-field">Stop after N chunks (0 = run to the end)
+      <input id="stop-after" type="number" min="0" value="0" inputmode="numeric">
+    </label>
+    <div class="ui-row">
+      <button class="ui-btn ui-btn-primary" type="button" data-action="upload">Run upload</button>
+      <button class="ui-btn" type="button" data-action="reload">Reload page</button>
+      <button class="ui-btn ui-btn-primary" type="button" data-action="resume">Resume saved upload</button>
+      <button class="ui-btn" type="button" data-action="cleanup">Delete spike folders in Drive</button>
+    </div>
+    <p class="ui-note">For S-3: pick a file of at least 3 chunks (for example 30 MB with 8 MiB chunks), set Stop after to 1, run, tap Reload page, enter the key again, pick the same file and tap Resume. For S-1 and S-2 run once with Stop after 0.</p>
+  </section>
+
+  <section class="ui-section" aria-labelledby="h-db">
+    <h2 id="h-db">3. Worker and database (S-5)</h2>
+    <label class="ui-field">CPU time from the Cloudflare dashboard in ms (optional, add after looking)
+      <input id="cpu-note" type="text" inputmode="decimal" autocomplete="off">
+    </label>
+    <div class="ui-row">
+      <button class="ui-btn ui-btn-primary" type="button" data-action="db">Run database test (3 calls)</button>
+    </div>
+  </section>
+
+  <section class="ui-section" aria-labelledby="h-phone">
+    <h2 id="h-phone">4. This phone (S-4)</h2>
+    <label class="ui-field">Cap for the copy tests in MB
+      <input id="cap-mb" type="number" min="1" value="200" inputmode="numeric">
+    </label>
+    <div class="ui-row">
+      <button class="ui-btn" type="button" data-action="features">Detect features</button>
+      <button class="ui-btn" type="button" data-action="fs-pick">Pick file (File System Access)</button>
+      <button class="ui-btn" type="button" data-action="fs-check">Check stored handle</button>
+      <button class="ui-btn" type="button" data-action="fs-grant">Grant handle access</button>
+      <button class="ui-btn" type="button" data-action="opfs">Copy test file into private storage</button>
+      <button class="ui-btn" type="button" data-action="blob">Store test file as Blob</button>
+      <button class="ui-btn" type="button" data-action="wake">Hold wake lock (5 s)</button>
+      <button class="ui-btn" type="button" data-action="pwa">PWA and service worker state</button>
+      <button class="ui-btn" type="button" data-action="install">Show install prompt</button>
+      <button class="ui-btn" type="button" data-action="push">Ask notification permission</button>
+    </div>
+    <label class="ui-field">Image from the gallery picker
+      <input id="file-photo-picker" type="file" accept="image/*">
+    </label>
+    <label class="ui-field">Image from the Files app (browse to the same photo)
+      <input id="file-photo-files" type="file" accept="*/*">
+    </label>
+    <label class="ui-field">Original photo size in bytes (optional, to compare)
+      <input id="exif-original" type="number" min="0" inputmode="numeric">
+    </label>
+  </section>
+
+  <section class="ui-section" aria-labelledby="h-report">
+    <h2 id="h-report">5. Report (paste this into the chat)</h2>
+    <textarea id="report" class="ui-output" readonly rows="10" aria-label="Spike report"></textarea>
+    <div class="ui-row">
+      <button class="ui-btn ui-btn-primary" type="button" data-action="copy">Copy report</button>
+      <button class="ui-btn" type="button" data-action="clear">Clear report</button>
+    </div>
+    <h2>Log</h2>
+    <pre id="log" class="ui-output" role="log" aria-live="polite"></pre>
+  </section>
+</main>
+<script type="module" src="/spike/spike.js"></script>
+</body>
+</html>

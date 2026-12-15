@@ -1,7 +1,7 @@
 # TESTING
 
 ## 1. Automated (no dependencies)
-`node tools/check.mjs` (gate) and `node --test tests/`. Cover pure logic: chunk math (multiples of 256 KB, last chunk), code generation and validation, language resolver, i18n key parity, HMAC token sign and verify, PIN lockout state machine, rate limiter, subfolder name sanitiser, Content-Range builder, queue state machine, link status rules. The Worker is written as pure functions plus thin handlers so it can be tested with plain fakes.
+`node tools/check.mjs` (gate) and `node --test` (no directory argument: Node 22 reads a directory as a file; it finds `tests/*.test.mjs` itself). Cover pure logic: chunk math (multiples of 256 KB, last chunk), code generation and validation, language resolver, i18n key parity, HMAC token sign and verify, PIN lockout state machine, rate limiter, subfolder name sanitiser, Content-Range builder, queue state machine, link status rules. The Worker is written as pure functions plus thin handlers so it can be tested with plain fakes.
 
 ## 2. Manual device matrix
 Owner devices: his Android phones, plus a desktop browser. No iPhone available: iOS behaviour stays untested and is marked `[verify]` in the context file. Check each version on: Android Chrome (installed PWA and tab), desktop Chrome, and one more browser if available. Light and dark. Bangla and English. Slow network (throttle) and offline mid-upload.

@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+/*
+ * Purpose: the SendTurzo gate. Walks the repo and applies the rules in tools/gate/rules.mjs:
+ *   syntax, JSON validity, emojis, forbidden APIs, secret patterns, private .env values, header comments,
+ *   file size, inline HTML, i18n parity, version consistency, firebase.json headers and CSP, deny-all rules.
+ * Added: v1.0.0
+ * Notes: Node built-ins only (R1). Run `node tools/check.mjs` (add --tests to also run `node --test`, which finds tests/*.test.mjs by itself).
+ *   It must pass with `@ Creator/` absent (D-18), so the commit-file and context checks are skipped then.
+ *   Exit code 1 when any FAIL is printed; WARN never fails the gate.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import * as R from './gate/rules.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SKIP_DIRS = new Set(['.git', 'node_modules', '@ Versions', '@ TEST', '.temp_files', '.wrangler', '.firebase']);
+const TEXT_EXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.webmanifest', '.md', '.txt', '.yml', '.yaml', '.toml', '.sh', '.svg']);
+const TEXT_NAMES = new Set(['.gitignore', '.env.example']);
+const CODE_EXT = new Set(['.js', '.mjs', '.css', '.html', '.sh', '.yml', '.yaml', '.toml']);
+const CREATOR = '@ Creator';
+
+/** Files allowed to touch browser storage or the console. Spike files are temporary (removed in v1.1). */
+const ALLOW = {
+  storage: new Set(['public/js/core/store.js', 'public/spike/spike-store.js']),
+  logging: new Set(['public/js/core/log.js', 'worker/src/log.js']),
+};
+
+const findings = [];
+const add = (level, file, line, msg) => findings.push({ level, file, line, msg });
+const fail = (file, line, msg) => add('FAIL', file, line, msg);
+const warn = (file, line, msg) => add('WARN', file, line, msg);
+
+function walk(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) walk(path.join(dir, entry.name), out);
+    } else if (entry.isFile()) {
+      out.push(path.join(dir, entry.name));
+    }
+  }
+  return out;
+}
+
+const rel = (abs) => path.relative(ROOT, abs).split(path.sep).join('/');
+const isText = (abs) => TEXT_EXT.has(path.extname(abs).toLowerCase()) || TEXT_NAMES.has(path.basename(abs));
+const readJson = (relPath) => {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, relPath), 'utf8')); } catch { return null; }
+};
+
+/* ---------- private .env values (D-17) ---------- */
+
+function loadPrivateValues() {
+  const values = [];
+  for (const name of fs.readdirSync(ROOT)) {
+    if (name === '.env.example' || !(name === '.env' || name.endsWith('.env') || name.startsWith('.env.'))) continue;
+    values.push(...R.privateValuesFrom(R.parseEnv(fs.readFileSync(path.join(ROOT, name), 'utf8'))));
+  }
+  return values;
+}
+
+/* ---------- per-file checks ---------- */
+
+function syntaxCheck(abs, relPath) {
+  const tmp = path.join(os.tmpdir(), `st-check-${process.pid}-${Math.random().toString(36).slice(2)}.mjs`);
+  fs.copyFileSync(abs, tmp);
+  const res = spawnSync(process.execPath, ['--check', tmp], { encoding: 'utf8' });
+  fs.rmSync(tmp, { force: true });
+  if (res.status !== 0) {
+    const first = (res.stderr || '').split('\n').find((l) => /Error/.test(l)) || 'syntax error';
+    fail(relPath, 0, `syntax: ${first.trim()}`);
+  }
+}
+
+function checkFile(abs, privateValues) {
+  const relPath = rel(abs);
+  const ext = path.extname(abs).toLowerCase();
+  if (!isText(abs)) return;
+  const text = fs.readFileSync(abs, 'utf8');
+  const inSite = relPath.startsWith('public/');
+  const inWorker = relPath.startsWith('worker/');
+  const inTools = relPath.startsWith('tools/') || relPath.startsWith('tests/');
+
+  for (const h of R.findEmoji(text)) fail(relPath, h.line, `emoji ${h.found} (R5)`);
+  for (const h of R.findSecrets(text)) fail(relPath, h.line, `secret pattern: ${h.rule} (R3, R4)`);
+  for (const h of R.findPrivateValues(text, privateValues)) fail(relPath, h.line, `${h.rule} (D-17)`);
+
+  if (ext === '.json' || ext === '.webmanifest') {
+    try { JSON.parse(text); } catch (e) { fail(relPath, 0, `invalid JSON: ${e.message}`); }
+  }
+
+  const governed = inSite || inWorker || inTools || relPath.startsWith('.github/');
+  if (governed && CODE_EXT.has(ext)) {
+    const header = R.checkHeader(text, relPath);
+    if (header) fail(relPath, 1, header);
+    const lines = text.split('\n').length;
+    const verdict = R.sizeVerdict(lines);
+    if (verdict === 'fail') fail(relPath, 0, `${lines} lines, hard limit ${R.HARD_LINES} (R2)`);
+    else if (verdict === 'warn') warn(relPath, 0, `${lines} lines, soft limit ${R.SOFT_LINES} (R2)`);
+  }
+
+  const isJs = ext === '.js' || ext === '.mjs';
+  if (isJs && (inSite || inWorker || inTools)) syntaxCheck(abs, relPath);
+  if (isJs && (inSite || relPath.startsWith('worker/src/'))) {
+    for (const h of R.findForbiddenApis(text, relPath, ALLOW)) fail(relPath, h.line, h.rule);
+  }
+  if (inSite && ext === '.html') {
+    for (const h of R.checkHtml(text)) fail(relPath, h.line, h.rule);
+  }
+}
+
+/* ---------- repo-level checks ---------- */
+
+function checkI18n() {
+  const en = readJson('public/i18n/en.json');
+  const bn = readJson('public/i18n/bn.json');
+  if (!en || !bn) return fail('public/i18n', 0, 'en.json and bn.json must both exist and be valid JSON (R2)');
+  const diff = R.compareI18n(en, bn);
+  for (const k of diff.onlyEn) fail('public/i18n/bn.json', 0, `missing key ${k}`);
+  for (const k of diff.onlyBn) fail('public/i18n/en.json', 0, `missing key ${k}`);
+  for (const k of diff.placeholderMismatch) fail('public/i18n', 0, `placeholders differ for ${k}`);
+}
+
+function checkVersions() {
+  const app = readJson('public/app.json');
+  if (!app || !/^\d+\.\d+\.\d+$/.test(app.version || '')) return fail('public/app.json', 0, 'missing or invalid "version"');
+  const sw = fs.existsSync(path.join(ROOT, 'public/sw.js')) ? R.swVersion(fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8')) : null;
+  const wk = fs.existsSync(path.join(ROOT, 'worker/src/version.js')) ? R.workerVersion(fs.readFileSync(path.join(ROOT, 'worker/src/version.js'), 'utf8')) : null;
+  if (sw !== app.version) fail('public/sw.js', 0, `VERSION ${sw} does not match app.json ${app.version} (R10)`);
+  if (wk !== app.version) fail('worker/src/version.js', 0, `VERSION ${wk} does not match app.json ${app.version} (R10)`);
+
+  const creator = path.join(ROOT, CREATOR);
+  if (!fs.existsSync(creator)) return;
+  const commitsDir = path.join(creator, 'commits');
+  const commitFiles = fs.existsSync(commitsDir) ? walk(commitsDir).map((f) => path.basename(f)) : [];
+  const commit = R.latestCommitVersion(commitFiles);
+  if (commit !== app.version) fail(`${CREATOR}/commits`, 0, `latest commit file is ${commit}, app.json is ${app.version} (R10)`);
+  const ctxDir = path.join(creator, 'context');
+  const ctxFiles = fs.existsSync(ctxDir) ? fs.readdirSync(ctxDir).filter((f) => /^CONTEXT-v\d+\.\d+\.md$/.test(f)).sort() : [];
+  const latest = ctxFiles.at(-1);
+  const ctx = latest ? R.latestContextVersion(fs.readFileSync(path.join(ctxDir, latest), 'utf8')) : null;
+  if (ctx !== app.version) fail(`${CREATOR}/context/${latest || ''}`, 0, `latest context entry is ${ctx}, app.json is ${app.version} (R10)`);
+}
+
+function checkFirebase() {
+  const fb = readJson('firebase.json');
+  if (!fb) return fail('firebase.json', 0, 'missing or invalid JSON');
+  const hosting = fb.hosting;
+  if (!hosting || hosting.public !== 'public') fail('firebase.json', 0, 'hosting.public must be "public"');
+  const app = readJson('public/app.json');
+  const apiOrigin = app && app.api ? new URL(app.api).origin : null;
+  const rules = hosting && Array.isArray(hosting.headers) ? hosting.headers : [];
+  for (const issue of R.checkHostingHeaders(rules)) fail('firebase.json', 0, issue);
+  for (const rule of rules) {
+    for (const h of rule.headers || []) {
+      if (h.key.toLowerCase() === 'content-security-policy') {
+        for (const issue of R.checkCsp(h.value, apiOrigin)) fail('firebase.json', 0, `${rule.source}: ${issue}`);
+      }
+    }
+  }
+  const dbRules = fb.database && fb.database.rules;
+  if (!dbRules) return fail('firebase.json', 0, 'database.rules is not set');
+  const rulesJson = readJson(dbRules);
+  if (!rulesJson) return fail(dbRules, 0, 'missing or invalid JSON');
+  const verdict = R.checkRulesJson(rulesJson);
+  if (verdict) fail(dbRules, 0, verdict);
+}
+
+function checkGitignore() {
+  const file = path.join(ROOT, '.gitignore');
+  if (!fs.existsSync(file)) return fail('.gitignore', 0, 'missing');
+  const lines = new Set(fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()));
+  for (const needed of ['.env', '*.env', '!.env.example', '*.zip', 'node_modules/', '@ Versions/']) {
+    if (!lines.has(needed)) fail('.gitignore', 0, `must contain "${needed}"`);
+  }
+}
+
+/* ---------- run ---------- */
+
+const privateValues = loadPrivateValues();
+for (const abs of walk(ROOT)) checkFile(abs, privateValues);
+checkI18n();
+checkVersions();
+checkFirebase();
+checkGitignore();
+
+const fails = findings.filter((f) => f.level === 'FAIL');
+const warns = findings.filter((f) => f.level === 'WARN');
+for (const f of findings) console.log(`${f.level} ${f.file}${f.line ? ':' + f.line : ''}  ${f.msg}`);
+if (!fs.existsSync(path.join(ROOT, CREATOR))) console.log(`NOTE ${CREATOR} is absent: commit-file and context checks were skipped (D-18).`);
+console.log(`\nGate: ${fails.length} fail, ${warns.length} warn, ${privateValues.length} private .env value(s) matched against the tree.`);
+
+let code = fails.length ? 1 : 0;
+if (process.argv.includes('--tests') && code === 0) {
+  const res = spawnSync(process.execPath, ['--test'], { cwd: ROOT, stdio: 'inherit' });
+  code = res.status ?? 1;
+}
+process.exit(code);

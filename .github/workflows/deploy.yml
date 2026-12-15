@@ -1,0 +1,95 @@
+# Purpose: on every push to main, run the gate and the tests, then deploy Firebase Hosting and the RTDB rules,
+#   then smoke-test the site and the Worker. The Worker itself is deployed by Cloudflare Workers Builds, not here.
+# Added: v1.0.0
+# Notes: GitHub secret needed: FIREBASE_SERVICE_ACCOUNT (whole JSON key of a CI service account). Actions are pinned
+#   to commit SHAs, firebase-tools to an exact version (both at least 14 days old, rule R1). The rules job is separate
+#   on purpose: some setups report 401 when deploying Realtime Database rules with a service account, so a failure there
+#   must be visible without blocking hosting. If it fails that way, paste database/rules.json in the Firebase console
+#   and set `if: false` on the rules job (see docs/SETUP-GUIDE.md).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FIREBASE_TOOLS_VERSION: "15.37.0"
+
+jobs:
+  gate:
+    name: Gate and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: node tools/check.mjs --tests
+
+  hosting:
+    name: Deploy hosting
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: bash tools/ci-auth.sh
+      - name: Deploy hosting
+        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --only hosting --project "$FIREBASE_PROJECT" --non-interactive
+      - name: Smoke test the site
+        run: node tools/smoke.mjs hosting "https://${FIREBASE_PROJECT}.web.app"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+  rules:
+    name: Deploy database rules
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: bash tools/ci-auth.sh
+      - name: Deploy database rules
+        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --only database --project "$FIREBASE_PROJECT" --non-interactive
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+  worker-health:
+    name: Worker health
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: bash tools/ci-auth.sh
+      - name: Smoke test the Worker (waits for Workers Builds, up to 4 minutes)
+        run: node tools/smoke.mjs worker "https://${FIREBASE_PROJECT}.web.app"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json"

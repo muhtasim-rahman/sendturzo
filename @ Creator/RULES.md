@@ -55,7 +55,7 @@ Hard rules. A gate failure or a rule break blocks delivery.
 
 ## R9 Testing and gate
 - `node tools/check.mjs` must pass: syntax, JSON validity, no emojis, no forbidden APIs (R3), no secrets patterns, file size limits, i18n key parity, version consistency.
-- `node --test tests/` must pass. Add tests with every slice that has logic.
+- `node --test` must pass (no directory argument; it finds `tests/*.test.mjs`). Add tests with every slice that has logic.
 - Manual device checks are listed in `docs/TESTING.md` and reported in the delivery message.
 
 ## R10 Versioning

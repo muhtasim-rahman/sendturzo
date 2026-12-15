@@ -1,0 +1,12 @@
+{
+  "landing": {
+    "line": "A private place to send files. Open the link you were given."
+  },
+  "notFound": {
+    "line": "This page does not exist.",
+    "home": "Go to the start page"
+  },
+  "send": {
+    "placeholder": "This link is not ready yet."
+  }
+}

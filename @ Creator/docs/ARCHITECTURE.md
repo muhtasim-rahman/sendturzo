@@ -93,3 +93,5 @@ A 100-file send is about 200 to 250 calls. Cache the Google and Drive access tok
 
 ## 10. Unverified (`[verify]`, to be settled by spikes)
 Drive resumable CORS with forwarded Origin; `modifiedTime` and `createdTime` on create; readability of `Range` on 308; `about.get` storage quota with `drive.file`; minimal IAM roles for the CI service account; Android Chrome File System Access; iOS push needs an installed PWA.
+
+**v1.0.0 spike harness (temporary, removed in v1.1).** `public/spike/` (page `/spike/`) and the Worker routes `/spike/*` (`worker/src/spike.js`, `spike-rtdb.js`) run S-1 to S-5. The browser gets a short-lived `drive.file` token from Google Identity Services, the Worker creates the resumable session with the sender's Origin forwarded, the browser uploads chunks straight to Drive, and the Worker answers offset queries as a status proxy. The routes answer only when the `SPIKE_KEY` secret exists and is sent as a Bearer token; otherwise they are a plain 404. **Results: pending.** The owner runs them; each gets PASS or FAIL and a decision in `CONTEXT-v1.0.md`, and the answers are copied into this section.

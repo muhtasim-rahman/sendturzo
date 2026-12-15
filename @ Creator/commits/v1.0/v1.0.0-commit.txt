@@ -1,0 +1,13 @@
+feat: v1.0.0 setup base with CI, Worker skeleton and spike harness
+
+- Add gate tools/check.mjs with rules, smoke test, CI auth helper and pack script
+- Add GitHub Actions deploy workflow: gate, Hosting, RTDB rules, Worker health
+- Add firebase.json with strict security headers and deny-all RTDB rules
+- Add landing, 404 short-link router stub, send placeholder, manifest, service worker stub
+- Add base and entry styles, en and bn strings, core helpers for language, routes, chunks
+- Add Cloudflare Worker skeleton: health, CORS allow-list, generic errors, wrangler.toml
+- Add temporary spike harness for Drive upload, resume, phone tests and RTDB (SPIKE_KEY)
+- Add PWA icons, theme-aware favicon and logo from the brand SVGs
+- Add 59 tests for gate rules, helpers, Worker, smoke checks and spike logic
+- Update docs: setup guide, security headers, architecture, structure, testing
+- Use the owner's updated .gitignore

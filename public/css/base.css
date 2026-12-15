@@ -1,0 +1,55 @@
+/*
+ * Purpose: design tokens (Rose palette, light and dark), reset and base typography shared by every page.
+ * Added: v1.0.0
+ * Notes: Values come from docs/DESIGN.md section 2. System font stack, never a web font (O-02 default).
+ *   Dark mode follows the system setting; a manual toggle arrives with the v1.1 theme code.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: #F5F6F4;
+  --surface: #FFFFFF;
+  --ink: #151718;
+  --muted: #6B7072;
+  --line: #E1E3E0;
+  --accent: #B33A5A;
+  --on-accent: #FFFFFF;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Bengali", "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0F1112;
+    --surface: #171A1B;
+    --ink: #ECEEED;
+    --muted: #8D9396;
+    --line: #26292B;
+    --accent: #F08AA3;
+    --on-accent: #0F1112;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-underline-offset: 3px; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+[hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

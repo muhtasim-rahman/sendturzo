@@ -1,0 +1,11 @@
+{
+  "name": "sendturzo",
+  "private": true,
+  "type": "module",
+  "description": "SendTurzo: private one-way file drop. No runtime dependencies. This file only marks .js files as ES modules for node:test and holds shortcuts.",
+  "scripts": {
+    "check": "node tools/check.mjs",
+    "test": "node --test",
+    "gate": "node tools/check.mjs --tests"
+  }
+}

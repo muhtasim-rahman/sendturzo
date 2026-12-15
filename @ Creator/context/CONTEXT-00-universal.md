@@ -41,3 +41,11 @@ Codes often from a phone (Termux). No iPhone. Free tools only, no card. Expects 
 - D-19 D Values that need no storage quota or per-request cost go into Cloudflare variables, not into code.
 - Redacted in the first entry above, at the owner's request (the single exception to append-only, because the old commit is deleted and replaced): the Firebase web config values, the Drive default parent folder id, the Drive size.
 - Also done: the C2PA metadata chunk was stripped from `resources/brand/creator-photo.png` and `.webp` (R4 says strip all metadata).
+
+## Entry 2026-12-15 — v1.0.0 decisions (all defaults, change by a new entry)
+- D-20 D Spike approach: the browser gets a short-lived `drive.file` token from Google Identity Services (popup, no client secret, no refresh token, no redirect URI). The Worker creates the Drive resumable session with the sender's Origin forwarded. The `/spike/*` Worker routes and the `/spike/` page are temporary, dark unless the `SPIKE_KEY` secret exists, and removed in v1.1.
+- D-21 D CI takes the Firebase project id from the service-account key itself, so no project id and no `.firebaserc` live in the repo. Hosting and RTDB rules are separate CI jobs; a rules failure must not block Hosting. Tools are pinned: firebase-tools 15.37.0, actions by commit SHA.
+- D-22 D Headers: one strict global CSP with no third-party host; pages that need a host get a path rule that overrides the header (last matching rule wins). `/spike/**` is the first such rule.
+- D-23 D `wrangler.toml` sets `keep_vars = true`, so Cloudflare dashboard variables survive every deploy; the dashboard is the source of truth for variables (D-17).
+- D-24 D Tests run as `node --test` with no directory argument (Node 22 reads `tests/` as a file). Root `package.json` only marks `.js` as ES modules and holds script shortcuts; no dependencies.
+- O-02 resolved by default: system font stack, no font file, wordmark is live text. Owner can still ask for a font later.

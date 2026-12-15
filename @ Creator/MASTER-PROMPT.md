@@ -42,7 +42,7 @@ Before writing any code or changing any file, send a brief in Bangla:
 Then WAIT for explicit approval ("ok", "approved", "build", or equivalent). Do not build before it. If the owner says "build directly" in the command, skip the wait.
 
 ## 6. Build protocol
-- Build slice by slice. After each slice run the gate (`node tools/check.mjs`, `node --test tests/`).
+- Build slice by slice. After each slice run the gate (`node tools/check.mjs`, `node --test`).
 - Send a short progress note at roughly 20, 40, 60 and 80 percent between sub-tasks, then keep going without waiting.
 - When something is uncertain (platform limit, API behavior, console labels), search or test first; mark unverified claims `[verify]`. Never invent facts. Never change a locked decision silently: propose the change with reasons and wait.
 - When giving code in chat: name problems first, comment beside added or needed code, flag unneeded code with a comment instead of deleting it, never remove code the owner provided.

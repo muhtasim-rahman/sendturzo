@@ -2,7 +2,7 @@
 
 ## 1. Identity (final, chosen by the owner)
 - Logo: **Mirror**. Two identical document pages mirrored across a dotted axis. Left page ink, right page accent. Meaning: what you send arrives identical, untouched. Source: `resources/brand/mirror-logo-light.svg` and `-dark.svg` (viewBox 48, stroke 3.4, round caps).
-- App icon and favicon: **Corner** on an accent rounded square (radius about 22.5 percent), mark in white (light) or near-black (dark). Source: `resources/brand/corner-icon.svg`, `favicon.svg`.
+- App icon and favicon: **Corner** on an accent rounded square (radius about 22.5 percent), mark in white (light) or near-black (dark). Source: `resources/brand/corner-icon-light.svg`, `corner-icon-dark.svg`, `favicon.svg`.
 - Wordmark: `SendTurzo`, one word, no spaces. Font decision O-02 (never Google Fonts).
 - Reference sheet: `resources/sendturzo-identity.html` (open in a browser; the Gold palette there keeps its old colour and is NOT used).
 - Clear space around the mark: half the mark width. Minimum size 16 px (favicon uses Corner for that reason).

@@ -16,19 +16,20 @@ SendTurzo/
 │   ├── skills/sendturzo-web/  Project skill (SKILL.md + references/)
 │   └── history/               Snapshots of worker and rules per version (optional, owner keeps)
 ├── @ Versions/  @ TEST/  .temp_files/    GIT-IGNORED owner scratch. The AI never reads or edits them.
-├── .github/workflows/         deploy.yml (Firebase Hosting + RTDB rules). Worker deploys via Cloudflare Workers Builds.
+├── .github/workflows/         deploy.yml (gate, Hosting, RTDB rules, smoke tests). Worker deploys via Cloudflare Workers Builds.
 ├── public/                    Firebase Hosting root. ONLY this folder is deployed to the site.
 │   ├── index.html             Landing (simple, no actions)
 │   ├── 404.html               Router for short links and the hidden admin door (see ARCHITECTURE)
 │   ├── send/                  Receiver page
 │   ├── <hidden admin page>    Served under a long random path, never linked
-│   ├── css/  js/  assets/  icons/  fonts/  i18n/
+│   ├── css/  js/ (core/)  assets/  icons/  i18n/   (no fonts/ yet: system font stack)
+│   ├── spike/                 TEMPORARY v1.0.0 spike page, removed in v1.1
 │   ├── sw.js  manifest.webmanifest  app.json
 ├── worker/                    Cloudflare Worker (wrangler.toml, src/ modules). Deployed by Workers Builds.
 ├── database/rules.json        RTDB rules (deny-all). Deployed by CI.
-├── tools/                     check.mjs (gate), pack.sh (zip), make-pin-hash.mjs, ... (all dependency-free)
+├── tools/                     check.mjs (gate) + gate/rules.mjs, smoke.mjs, ci-auth.sh, pack.sh, make-pin-hash.mjs (v1.1) ... (dependency-free)
 ├── tests/                     node:test files, run by CI and by tools/check.mjs
-├── firebase.json  .firebaserc  .env.example  .gitignore  README.md      (.env: git-ignored, never committed)
+├── firebase.json  package.json  .env.example  .gitignore  README.md      (.env: git-ignored, never committed; no .firebaserc, CI reads the project id from its key)
 ```
 
 ## Placement rules
