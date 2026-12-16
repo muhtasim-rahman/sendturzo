@@ -8,5 +8,88 @@
   },
   "send": {
     "placeholder": "This link is not ready yet."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "text": "The page could not be shown. Try again.",
+    "retry": "Try again"
+  },
+  "update": {
+    "ready": "A new version is ready.",
+    "reload": "Reload"
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "copy": "Copy",
+    "copied": "Copied",
+    "theme": "Switch between light and dark",
+    "language": "Change language",
+    "languageName": "বাংলা"
+  },
+  "hub": {
+    "signin": {
+      "title": "Admin sign-in",
+      "text": "Continue with the Google account that was added as an admin.",
+      "invite": "I have an invite code",
+      "inviteLabel": "Invite code",
+      "inviteHint": "Enter it before you continue with Google.",
+      "checking": "Checking",
+      "buttonFailed": "The Google button could not load. Check your connection.",
+      "retry": "Try again"
+    },
+    "pin": {
+      "title": "Enter your PIN",
+      "as": "Signed in as {email}",
+      "digits": "{count} of 6 digits entered",
+      "checking": "Checking",
+      "delete": "Delete the last digit",
+      "wrong": "Wrong PIN. Tries left before a pause: {left}.",
+      "wrongPlain": "Wrong PIN.",
+      "locked": "Too many wrong tries. Try again in {time}.",
+      "other": "Use another account",
+      "idle": "Locked after 10 minutes without activity.",
+      "sessionEnded": "The session ended. Enter your PIN to continue.",
+      "expired": "Sign in with Google again to continue."
+    },
+    "errors": {
+      "denied": "This account cannot sign in here.",
+      "rateLimited": "Too many attempts. Try again in {time}.",
+      "network": "Could not reach the server. Check your connection and try again.",
+      "generic": "Something went wrong. Try again."
+    }
+  },
+  "admin": {
+    "title": "Admin panel",
+    "first": "You are the first admin. From now on only people with an invite code can join.",
+    "next": "Links, Drive folders and uploads arrive in the next parts.",
+    "lock": "Lock now",
+    "signedOut": "You are signed out.",
+    "signOutAll": "Sign out of all devices",
+    "signOutText": "Every device signed in as you will be locked out and must sign in with Google and the PIN again.",
+    "signOutConfirm": "Sign out everywhere",
+    "account": {
+      "title": "Your account",
+      "signedIn": "Signed in"
+    },
+    "admins": {
+      "title": "Admins",
+      "you": "you",
+      "lastActive": "Last active {when}",
+      "neverActive": "Not active yet",
+      "removeLabel": "Remove {name}",
+      "removeTitle": "Remove this admin?",
+      "removeText": "{name} will be signed out at once and cannot sign in again without a new invite.",
+      "remove": "Remove",
+      "removed": "Admin removed.",
+      "loadFailed": "The admin list could not be loaded."
+    },
+    "invite": {
+      "button": "Invite an admin",
+      "title": "Invite code",
+      "text": "Send this code privately. The new admin enters it on the sign-in screen, then signs in with Google and the PIN.",
+      "expires": "Works once and expires in 24 hours. It is shown only now.",
+      "tooMany": "You already have 5 unused invites. Wait for one to be used or to expire."
+    }
   }
 }

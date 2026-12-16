@@ -1,11 +1,11 @@
 /*
  * Purpose: tests for the smoke-test helpers: retry, header comparison, and the check lists run against a fake network.
- * Added: v1.0.0
+ * Added: v1.0.0 (hub and admin door checks in v1.1.0)
  * Notes: no real network; fetch is replaced by a function that plays the deployed site and Worker.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { retry, checkHeaders, hostingChecks, workerChecks, runChecks, BASE_HEADERS, SPIKE_HEADERS } from '../tools/smoke.mjs';
+import { retry, checkHeaders, hostingChecks, workerChecks, runChecks, BASE_HEADERS, HUB_HEADERS } from '../tools/smoke.mjs';
 
 const noWait = { tries: 3, delayMs: 0, wait: async () => {} };
 
@@ -32,14 +32,14 @@ const toHeaders = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k
 
 function fakeSite(version) {
   const base = toHeaders({ ...BASE_HEADERS, 'content-security-policy': "default-src 'self'; script-src 'self'; x" });
-  const spike = { ...base, ...toHeaders({ ...SPIKE_HEADERS, 'content-security-policy': 'script-src https://accounts.google.com/gsi/client' }) };
+  const hub = { ...base, ...toHeaders({ ...HUB_HEADERS, 'content-security-policy': 'script-src https://accounts.google.com/gsi/client' }) };
   return async (url) => {
     const p = new URL(url).pathname;
     if (p === '/') return res(200, base, '<html>');
     if (p === '/app.json') return res(200, base, JSON.stringify({ version }));
     if (p === '/sw.js') return res(200, { ...base, 'cache-control': 'no-cache' }, `const VERSION = '${version}';`);
     if (p.startsWith('/send/')) return res(200, base, '<html>');
-    if (p === '/spike/') return res(200, spike, '<html>');
+    if (p === '/hub/') return res(200, hub, '<body data-route="hub">');
     if (p.startsWith('/nope-')) return res(404, base, '<body data-route="404">');
     return res(404, base, '');
   };
@@ -64,6 +64,9 @@ function fakeWorker(version, site) {
       if (init.method === 'OPTIONS') return res(204, cors, '');
       return res(200, cors, JSON.stringify({ ok: true, version }));
     }
+    if (p === '/hello') return res(200, json, '{"ok":true,"country":null}');
+    if (p === '/door') return res(404, json, '{"ok":false,"error":"not_found"}');
+    if (p.startsWith('/admin/')) return res(origin ? 401 : 403, json, '{"ok":false}');
     return res(404, json, '{"ok":false}');
   };
 }

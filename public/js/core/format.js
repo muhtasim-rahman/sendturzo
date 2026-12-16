@@ -1,7 +1,7 @@
 /*
  * Purpose: small formatting helpers for sizes and durations shown to people.
  * Added: v1.0.0
- * Notes: Pure, tested in tests/format.test.mjs. Latin digits in every language (open decision O-03 default).
+ * Notes: Pure, tested in tests/core.test.mjs. Latin digits in every language (open decision O-03 default). formatRelative added in v1.1.0.
  */
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
@@ -23,4 +23,19 @@ export function formatDuration(ms) {
   const s = ms / 1000;
   if (s < 60) return `${s.toFixed(1)} s`;
   return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+}
+
+/**
+ * "5 minutes ago" in the page language with Latin digits (O-03). `thenSec` and `nowSec` are epoch seconds.
+ * Returns an empty string when there is no time yet (0 or missing).
+ */
+export function formatRelative(thenSec, nowSec, lang = 'en') {
+  if (!Number.isFinite(thenSec) || thenSec <= 0) return '';
+  const diff = Math.round(thenSec - nowSec);
+  const abs = Math.abs(diff);
+  const rtf = new Intl.RelativeTimeFormat(`${lang}-u-nu-latn`, { numeric: 'auto' });
+  if (abs < 60) return rtf.format(0, 'second');
+  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
+  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
+  return rtf.format(Math.round(diff / 86400), 'day');
 }

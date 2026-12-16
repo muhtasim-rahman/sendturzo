@@ -18,10 +18,14 @@ Hidden door, Google sign-in, whitelist by Google account id, 6-digit PIN, short 
 | Malware in uploads | Warn in admin panel, never auto-open, optional extension allow-list |
 | Link preview bots consuming links | Validation happens by JS calling the Worker; bots fetch static HTML only |
 | Cross-site abuse of the Worker | Origin allow-list, no cookies, bearer tokens only |
+| Replaying a stolen Google ID token | Bound to the door ticket's nonce, `iat` within 10 minutes, ticket lives 15 minutes |
+| Two people racing to be the first admin | Conditional database write (`if-match`), exactly one wins; the PIN is still required |
+| An admin who is removed or revoked | Every admin call re-reads `adm/<sub>`; sessions and proofs issued before the revocation die at once |
+| Door-path probing | Wrong guesses look like any 404, 30 per IP per hour, then 429; the path is only a keyed hash in a secret |
 
 ## 3. Headers (set in firebase.json)
-- `Content-Security-Policy` (global, from v1.0.0): `default-src 'self'; script-src 'self'; connect-src 'self' <Worker origin>; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`. No Google or Cloudflare host is allowed globally. A page that needs one gets a path rule that overrides the header (Firebase applies the last matching rule for the same header; `tools/smoke.mjs` asserts this on the live site). v1.0.0: `/spike/**` adds `https://accounts.google.com/gsi/client` (script), `https://accounts.google.com/gsi/` (frame, connect), `https://accounts.google.com/gsi/style` (style) and `https://www.googleapis.com` (connect), as Google's Identity Services guide lists. The admin page gets the same Google hosts in v1.1, the receiver page gets Turnstile hosts in v1.4. The gate allows only the hosts listed in `tools/gate/rules.mjs`.
-- `Referrer-Policy: no-referrer` (the `/spike/**` rule uses `strict-origin-when-cross-origin`, which Google recommends for Identity Services; cross-site it sends only the origin, never the path). `Cross-Origin-Opener-Policy: same-origin` (`/spike/**`, and later the admin page, use `same-origin-allow-popups` so the Google sign-in popup can answer). `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-Robots-Tag: noindex, nofollow`. `Permissions-Policy` switches off camera, microphone, geolocation, payment, usb, bluetooth, serial, hid and motion sensors, and keeps `screen-wake-lock` and `fullscreen` for this origin.
+- `Content-Security-Policy` (global, from v1.0.0): `default-src 'self'; script-src 'self'; connect-src 'self' <Worker origin>; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`. No Google or Cloudflare host is allowed globally. A page that needs one gets a path rule that overrides the header (Firebase applies the last matching rule for the same header; `tools/smoke.mjs` asserts this on the live site). v1.1.0: `/hub/**` adds `https://accounts.google.com/gsi/client` (script), `https://accounts.google.com/gsi/` (frame, connect) and `https://accounts.google.com/gsi/style` (style), as Google's Identity Services guide lists (the v1.0.0 `/spike/**` rule is gone). The receiver page gets Turnstile hosts in v1.4. The gate (`checkThirdPartyPaths`) fails the build if the global CSP names a third-party host or any other path adds one. The gate allows only the hosts listed in `tools/gate/rules.mjs`.
+- `Referrer-Policy: no-referrer` (the `/hub/**` rule uses `strict-origin-when-cross-origin`, which Google recommends for Identity Services; cross-site it sends only the origin, never the path). `Cross-Origin-Opener-Policy: same-origin` (`/hub/**` uses `same-origin-allow-popups` so the Google sign-in popup can answer). `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-Robots-Tag: noindex, nofollow`. `Permissions-Policy` switches off camera, microphone, geolocation, payment, usb, bluetooth, serial, hid and motion sensors, and keeps `screen-wake-lock` and `fullscreen` for this origin.
 - `Cache-Control: no-cache` for html, js, css, json and the manifest, so a new deploy is picked up on the next load.
 - Previews of sender files use `blob:` object URLs created in the browser. Nothing is uploaded for preview.
 
@@ -38,3 +42,27 @@ Soft deterrent only (context menu and common DevTools shortcuts disabled outside
 
 ## 7. Review checklist (every version before delivery)
 Inputs validated and size-limited; every endpoint rate limited; no secret or id leaks in responses; errors generic; CSP still holds; no new third-party host; storage only via `store.js`; tests cover the new logic; run the `code-review` skill on Worker and auth code.
+
+## 8. Admin door numbers (v1.1.0, `worker/src/admin-policy.js`)
+| Item | Value |
+|---|---|
+| Door ticket life | 15 minutes |
+| Google proof (`pre`) | 12 hours for an admin, 15 minutes for a claim or an invite |
+| Session idle life / absolute life | 10 minutes without a refresh / 12 hours |
+| Invite | 12 characters, single use, 24 hours, 5 unused per admin |
+| Wrong door guesses | 30 per IP per hour |
+| Refused Google sign-ins | 10 per IP per hour |
+| Wrong PINs | lock after 5 in a row: 1 min, 5 min, 15 min, 1 h, 6 h, 24 h (per account and per IP) |
+| In-isolate burst guard (best effort) | door 20, login 12, pin 12, session 60, admin 60, hello 60 per IP per minute |
+Secrets are compared in constant time. Responses never contain the PIN hash, the path hash, any secret or a Google account id (tests assert it). The page never stores the PIN. Session data lives in sessionStorage (this tab only) and dies with the tab.
+
+## 9. Source visibility (asked by the owner on 2026-12-16)
+**Question:** the Worker and the database rules are pushed to GitHub; whoever sees them learns how the admin panel and the security work and may find a fault. Is there a better option?
+**Rule of this project:** security must not depend on the source being secret (Kerckhoffs). Everything that must stay secret is outside the repo: `SESSION_KEY`, `PIN_PEPPER`, `ADMIN_PIN_HASH`, `ADMIN_PATH_HASH`, the service-account key and every token live only in Cloudflare secrets (and the owner's private folder). The hashes are keyed with the pepper, so even the hashes alone are useless. Knowing the code does not give a PIN, a door path or a session.
+**What a reader of the source would learn:** the flow, the limits and lockout numbers, the endpoint names, where a bug could hide. That does help a patient attacker a little. It is why every security check has a test that was verified by breaking the check on purpose, and why the Worker is small and reviewed each version.
+**What is not hidden by a private repo anyway:** `public/` is served to every visitor, so the browser code (including `js/admin/`, which is only *loaded* after sign-in, not *protected*) is readable by anyone who guesses its path. The `database/rules.json` file is deny-all and reveals nothing but that. Only the Worker source is truly server-side.
+**Options, cheapest first:**
+1. *Keep the repo private (current, D-03).* Only the owner can see it. Turn on 2-step verification, add no collaborators, enable secret scanning and push protection, never share zips. This is enough for a personal tool.
+2. *Split the repo if it must become public.* A private repo keeps `worker/`, `database/` and `@ Creator/`; a second repo (public or private) holds only `public/` and the Hosting config. Cloudflare Workers Builds reads any private repo, so the Worker still deploys itself. Cost: two repos and two CI setups, and the rules deploy job moves to the private one. Do this only if a public repo is really wanted (D-18).
+3. *Public showcase only.* Keep everything private and publish a separate hand-made repo with the front-end screens and a README for the portfolio. No auto-sync; the real code stays private.
+Not recommended: hiding code by obfuscation, encrypting the repo, or inventing secret schemes. They add risk and maintenance and stop nothing a keyed hash and a PIN do not already stop.

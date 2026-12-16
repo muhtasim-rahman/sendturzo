@@ -1,0 +1,117 @@
+/*
+ * Purpose: shared components: buttons, icon buttons, fields, state and error views, skeleton, toast, bottom sheet, the logo mark.
+ * Added: v1.1.0
+ * Notes: class prefix ui-. Colours come only from the tokens in base.css, so light and dark both work. Touch targets are at least
+ *   44px. Inputs use 16px text so phones do not zoom. Motion is short and switched off by prefers-reduced-motion (base.css).
+ */
+.ui-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+.ui-icon { flex: none; }
+
+.ui-mark { overflow: visible; }
+.ui-mark path { fill: none; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* buttons */
+.ui-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--ink);
+  font: 600 15px/1 var(--font); cursor: pointer;
+  transition: background-color 120ms ease, transform 120ms ease, border-color 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) { .ui-btn:hover { background: var(--sunken); } }
+.ui-btn:active { transform: scale(0.98); }
+.ui-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.ui-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+@media (hover: hover) { .ui-btn-primary:hover { background: var(--accent); filter: brightness(0.94); } }
+.ui-btn-danger { border-color: var(--bad); color: var(--bad); }
+.ui-btn-quiet { border-color: transparent; background: transparent; }
+.ui-btn-compact { padding: 0 12px; font-size: 14px; }
+
+.ui-iconbtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink); cursor: pointer;
+  transition: background-color 120ms ease, transform 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) { .ui-iconbtn:hover { background: var(--sunken); } }
+.ui-iconbtn:active { transform: scale(0.94); }
+.ui-iconbtn-danger { color: var(--bad); }
+
+.ui-linkbtn {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px;
+  border: 0; background: none; color: var(--accent);
+  font: 500 15px/1 var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+
+.ui-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* fields */
+.ui-field { display: grid; gap: 6px; margin: 12px 0 4px; text-align: left; }
+.ui-label { font-size: 14px; font-weight: 600; }
+.ui-input {
+  min-height: 48px; padding: 0 14px; width: 100%;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--ink);
+  font: 16px/1.2 var(--font); letter-spacing: 0.04em; text-transform: uppercase;
+}
+.ui-input::placeholder { color: var(--muted); text-transform: none; letter-spacing: 0; }
+.ui-hint { margin: 0; font-size: 14px; color: var(--muted); }
+
+/* states */
+.ui-state { display: grid; justify-items: center; gap: 10px; padding: 32px 16px; text-align: center; }
+.ui-state-icon { color: var(--warn); }
+.ui-state-title { margin: 0; font-size: 18px; font-weight: 650; }
+.ui-state-text { margin: 0 0 6px; max-width: 32ch; color: var(--muted); }
+
+.ui-skel { display: grid; gap: 10px; padding: 6px 0; }
+.ui-skel-line {
+  display: block; height: 14px; border-radius: 7px;
+  background: linear-gradient(90deg, var(--sunken) 25%, var(--line) 50%, var(--sunken) 75%);
+  background-size: 200% 100%; animation: ui-shimmer 1.4s linear infinite;
+}
+.ui-skel-short { width: 60%; }
+@keyframes ui-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* toast */
+.ui-toast {
+  position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 60; display: flex; align-items: center; gap: 8px;
+  max-width: min(92vw, 440px); padding: 6px 6px 6px 16px;
+  border-radius: 12px; background: var(--ink); color: var(--bg);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  animation: ui-toast-in 200ms ease-out both;
+}
+.ui-toast-text { font-size: 15px; }
+.ui-toast .ui-btn { color: inherit; }
+
+/* sheet */
+.ui-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center;
+  background: var(--scrim); animation: ui-fade 160ms ease-out both;
+}
+.ui-sheet {
+  width: min(100%, 480px); max-height: 90dvh; overflow: auto;
+  padding: 0 20px max(20px, env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0; background: var(--surface); color: var(--ink);
+  animation: ui-rise 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.ui-sheet-grip { display: flex; justify-content: center; padding: 10px 0 4px; touch-action: none; cursor: grab; }
+.ui-sheet-grip span { width: 40px; height: 4px; border-radius: 2px; background: var(--line); }
+.ui-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.ui-sheet-title { margin: 0; font-size: 18px; font-weight: 650; }
+.ui-sheet-body { display: grid; gap: 12px; }
+.ui-confirm { display: grid; gap: 16px; }
+.ui-confirm-text { margin: 0; color: var(--muted); }
+@media (min-width: 640px) {
+  .ui-sheet-backdrop { align-items: center; }
+  .ui-sheet { border-radius: 20px; padding-bottom: 20px; }
+  .ui-sheet-grip { display: none; }
+}
+
+@keyframes ui-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes ui-toast-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }

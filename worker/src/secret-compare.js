@@ -2,7 +2,7 @@
  * Purpose: constant-time comparison of secrets (keys, tokens, hashes).
  * Added: v1.0.0
  * Notes: both values are hashed with SHA-256 first, so the loop always runs over 32 bytes whatever the input lengths
- *   are (rule R3). Used by the spike key check now; PIN and token checks reuse it from v1.1.
+ *   are (rule R3). Used for the admin path hash and PIN hash checks (v1.1.0).
  */
 export async function sameSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a === '' || b === '') return false;

@@ -4,7 +4,7 @@
  *   syntax, JSON validity, emojis, forbidden APIs, secret patterns, private .env values, header comments,
  *   file size, inline HTML, i18n parity, version consistency, firebase.json headers and CSP, deny-all rules.
  * Added: v1.0.0
- * Notes: Node built-ins only (R1). Run `node tools/check.mjs` (add --tests to also run `node --test`, which finds tests/*.test.mjs by itself).
+ * Notes: v1.1.0 added the third-party path rule and the API base check. Node built-ins only (R1). Run `node tools/check.mjs` (add --tests to also run `node --test`, which finds tests/*.test.mjs by itself).
  *   It must pass with `@ Creator/` absent (D-18), so the commit-file and context checks are skipped then.
  *   Exit code 1 when any FAIL is printed; WARN never fails the gate.
  */
@@ -22,9 +22,9 @@ const TEXT_NAMES = new Set(['.gitignore', '.env.example']);
 const CODE_EXT = new Set(['.js', '.mjs', '.css', '.html', '.sh', '.yml', '.yaml', '.toml']);
 const CREATOR = '@ Creator';
 
-/** Files allowed to touch browser storage or the console. Spike files are temporary (removed in v1.1). */
+/** Files allowed to touch browser storage or the console. theme-boot.js reads the saved theme before first paint (no flash). */
 const ALLOW = {
-  storage: new Set(['public/js/core/store.js', 'public/spike/spike-store.js']),
+  storage: new Set(['public/js/core/store.js', 'public/js/core/theme-boot.js']),
   logging: new Set(['public/js/core/log.js', 'worker/src/log.js']),
 };
 
@@ -153,6 +153,7 @@ function checkFirebase() {
   const apiOrigin = app && app.api ? new URL(app.api).origin : null;
   const rules = hosting && Array.isArray(hosting.headers) ? hosting.headers : [];
   for (const issue of R.checkHostingHeaders(rules)) fail('firebase.json', 0, issue);
+  for (const issue of R.checkThirdPartyPaths(rules, apiOrigin)) fail('firebase.json', 0, issue);
   for (const rule of rules) {
     for (const h of rule.headers || []) {
       if (h.key.toLowerCase() === 'content-security-policy') {
@@ -166,6 +167,14 @@ function checkFirebase() {
   if (!rulesJson) return fail(dbRules, 0, 'missing or invalid JSON');
   const verdict = R.checkRulesJson(rulesJson);
   if (verdict) fail(dbRules, 0, verdict);
+}
+
+function checkApiBase() {
+  const app = readJson('public/app.json');
+  const file = path.join(ROOT, 'public/js/core/api.js');
+  if (!app || !fs.existsSync(file)) return;
+  const base = R.apiBaseOf(fs.readFileSync(file, 'utf8'));
+  if (base !== app.api) fail('public/js/core/api.js', 0, `API_BASE ${base} does not match app.json api ${app.api} (D-17)`);
 }
 
 function checkGitignore() {
@@ -184,6 +193,7 @@ for (const abs of walk(ROOT)) checkFile(abs, privateValues);
 checkI18n();
 checkVersions();
 checkFirebase();
+checkApiBase();
 checkGitignore();
 
 const fails = findings.filter((f) => f.level === 'FAIL');

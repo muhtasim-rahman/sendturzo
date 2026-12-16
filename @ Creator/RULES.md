@@ -22,7 +22,7 @@ Hard rules. A gate failure or a rule break blocks delivery.
 - Constant-time comparison for PIN, tokens and hashes. Hash PIN with a pepper. Lockout escalates on wrong attempts.
 - Admin session token lives in memory plus `sessionStorage` through `store.js`, expires, and is revocable.
 - No `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `eval` with any non-constant string. User text uses `textContent`. File names from receivers are always untrusted.
-- Browser storage only through `js/core/store.js` (small prefs in localStorage, queues and sessions in IndexedDB).
+- Browser storage only through `js/core/store.js` (small prefs in localStorage, queues and sessions in IndexedDB). One listed exception: `js/core/theme-boot.js` reads the saved theme key before first paint so there is no flash (it is on the gate's allow-list).
 - Strict CSP, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `noindex` on every page. Details: `docs/SECURITY.md`.
 
 ## R4 Privacy

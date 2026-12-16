@@ -2,7 +2,8 @@
  * Purpose: pure rule functions behind the SendTurzo gate (tools/check.mjs). No file or network access,
  *   so tests/gate-rules.test.mjs can call each rule with plain strings.
  * Added: v1.0.0
- * Notes: Node built-ins only (rule R1). Rules come from RULES.md R2, R3, R4, R8, R9, R10.
+ * Notes: Node built-ins only (rule R1). Rules come from RULES.md R2, R3, R4, R8, R9, R10. v1.1.0 added the third-party
+ *   path rule (D-22) and the API base check.
  */
 
 export const SOFT_LINES = 500;
@@ -286,6 +287,38 @@ export function checkCsp(value, apiOrigin) {
   if (apiOrigin && !(csp.get('connect-src') ?? []).includes(apiOrigin)) issues.push(`CSP connect-src does not list the Worker origin ${apiOrigin}`);
   return issues;
 }
+
+/** Path rules that may carry a CSP with third-party hosts (D-22). v1.4 adds the receiver page for Turnstile. */
+export const THIRD_PARTY_PATHS = ['/hub/**'];
+
+/**
+ * The catch-all CSP must name no third-party host, and only the listed path rules may add one, from the allow-list of
+ * RULES R1. `apiOrigin` (our own Worker) is not third party.
+ */
+export function checkThirdPartyPaths(headerRules, apiOrigin) {
+  const issues = [];
+  for (const rule of headerRules) {
+    const catchAll = rule.source === '**' || rule.source === '/**';
+    for (const h of rule.headers || []) {
+      if (h.key.toLowerCase() !== 'content-security-policy') continue;
+      for (const [directive, tokens] of parseCsp(h.value)) {
+        for (const token of tokens) {
+          if (!/^https:\/\//.test(token)) continue;
+          let origin = '';
+          try { origin = new URL(token).origin; } catch { origin = token; }
+          if (origin === apiOrigin) continue;
+          if (catchAll) issues.push(`${rule.source}: global CSP ${directive} names the third-party host ${origin} (D-22)`);
+          else if (!THIRD_PARTY_PATHS.includes(rule.source)) issues.push(`${rule.source}: only ${THIRD_PARTY_PATHS.join(', ')} may add third-party hosts, found ${origin} (D-22)`);
+          else if (!ALLOWED_SCRIPT_ORIGINS.includes(origin)) issues.push(`${rule.source}: ${origin} is not on the host allow-list (R1)`);
+        }
+      }
+    }
+  }
+  return issues;
+}
+
+/** The Worker URL written in js/core/api.js, or null. It must equal public/app.json "api". */
+export const apiBaseOf = (text) => /export\s+const\s+API_BASE\s*=\s*['"]([^'"]+)['"]/.exec(text)?.[1] ?? null;
 
 const REQUIRED_HEADERS = {
   'content-security-policy': null,

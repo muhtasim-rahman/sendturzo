@@ -1,6 +1,7 @@
 # FEATURES
 
 Status: `planned` until built. Version = the major part that delivers it.
+**Built in v1.1.0:** A-01, A-02, A-03, A-04, W-04 (rate limiter: in-isolate guard plus durable counters), S-04, and the foundation (theme, language, storage, icons, update flow). Everything else is still planned.
 
 ## Admin (A)
 | ID | Feature | Ver | Notes |

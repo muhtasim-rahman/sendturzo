@@ -17,7 +17,7 @@ Not now (later): an always-on link for small data with rate limits, per-admin PI
 Slices: (1) repo tools: `check.mjs`, `pack.sh`; (2) CI `deploy.yml` (hosting + rules) with smoke test; (3) hello page, `404.html` router stub, headers/CSP skeleton, manifest skeleton; (4) Worker skeleton (`/health`, CORS, version) + `wrangler.toml` + Workers Builds; (5) spikes S-1 to S-5 (below); (6) final brand assets from `resources/` (logo, icon, PWA PNGs, font decision); (7) docs sync + context.
 Done when: a push deploys hosting and rules, the Worker deploys itself, gate is green, `/health` smoke passes, spike results are written in CONTEXT-v1.0 with a decision for each.
 
-### v1.1 Foundation
+### v1.1 Foundation (delivered as v1.1.0)
 Design tokens and base CSS (light/dark), shell and router for the entry pages, i18n core and language resolver, `store.js`, `log.js`, error boundary, skeletons, icon set, service worker and update flow, right-click/F12 deterrent (soft). Worker: router, CORS, rate limiter, response helpers, HMAC tokens, Google ID-token verification, RTDB REST client with cached service-account token. Admin door: hidden path gate, Google sign-in, whitelist, PIN, session, 10-minute idle lock, invite code, first-admin claim. Rules deny-all.
 Done when: first admin can claim; non-whitelisted accounts are refused with no side effects; PIN lockout works; `/admin` is a plain 404; idle lock hides everything.
 
@@ -42,6 +42,8 @@ Accessibility pass, performance budget, PWA offline shell, docs finalised, READM
 - S-3 Resume: after a reload can the browser learn the offset? If the `Range` header is unreadable through CORS, use the Worker as a status proxy (server to server).
 - S-4 Phone behavior: File System Access handles, OPFS copy, IndexedDB blobs, Wake Lock, PWA install, push, and whether the photo picker strips EXIF (test with a known-EXIF image, Files app vs gallery picker).
 - S-5 Worker CPU: sign the service-account JWT and read RTDB over REST within the 10 ms CPU limit, with the access token cached.
+
+**Results (owner's Android phone, 2026-12-15):** S-1 PASS, S-2 PASS, S-3 PASS, S-5 PASS in function; S-4 gave facts for every feature (all supported) with GPS stripping and the CPU reading still open. Details and decisions: `context/CONTEXT-v1.0.md`, summary in `docs/ARCHITECTURE.md` section 10. v1.0.0 was not delivered as a separate final zip: the owner chose to go straight on to v1.1.0, which removed the spike harness.
 
 ## 6. Risks
 | Risk | Mitigation |

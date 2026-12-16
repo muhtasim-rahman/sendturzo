@@ -47,3 +47,12 @@ Replicate the Linkivo card layout exactly (references: `resources/brand/badge-re
 
 ## 8. Language and tone
 Short, kind, plain. Bangla first-class: real Bangla strings, not machine-like. Errors say what happened and what to do, then offer the contact line "mdturzo.web.app/contact".
+
+## 9. v1.1.0 additions
+- **Status colours** (tokens in `base.css`, light and dark, all at least 4.5:1 on background, surface and sunken surface): `--ok`, `--warn`, `--bad`, plus `--sunken` for inset areas and `--scrim` behind sheets. Used for text and thin borders only, never as large fills.
+- **Theme:** follows the system; the admin hub and panel have a moon/sun button that saves a manual choice. The landing page has no actions, so no toggle there.
+- **Components** (`ui.css`): primary, default, quiet and danger buttons (44 px tall), icon buttons (44 x 44), fields with the label above and the hint below, skeleton, error view with a retry, toast with one action, bottom sheet (a centred dialog on wide screens; Escape, backdrop, close button and drag-down close it), confirm sheet for anything destructive.
+- **Sign-in screen:** brand mark, one heading, one sentence, the Google button, a text link for "I have an invite code", a status line. No decoration.
+- **PIN screen:** six dots, a 3 x 4 keypad with 56 px keys, hardware keyboard and paste supported, shake on a wrong PIN (static under reduced motion), a counting lockout message. Digits are cleared after every attempt.
+- **Panel:** compact header (mark, language, theme, lock), "Your account" card, "Admins" list with one primary action. A muted line says what arrives next. Empty and error states use the same error view.
+- Icons: Font Awesome Free solid subset (CC BY 4.0, attribution in `js/core/icons.js`).

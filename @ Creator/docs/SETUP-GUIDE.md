@@ -20,12 +20,12 @@ GitHub repo (private), Firebase project `sendturzo`, Cloudflare Worker `sendturz
 | `PUBLIC_SITE` | Text | v1.0.0 | `https://sendturzo.web.app` |
 | `DB_URL` | Text | v1.0.0 | Firebase → Realtime Database পাতার উপরের URL |
 | `FIREBASE_SERVICE_ACCOUNT` | Secret | v1.0.0 | `sendturzo-worker` service account-এর JSON key (পুরো JSON)। Firebase-এর ডিফল্ট Admin SDK key-ও চলে, কিন্তু ওটার ক্ষমতা অনেক বেশি; Worker-এর জন্য শুধু Realtime Database Admin role-এর আলাদা account নিরাপদ |
-| `SPIKE_KEY` | Secret | v1.0.0 (অস্থায়ী, v1.1-এ মুছবে) | নিজে বানানো random, আলাদা মান |
-| `GOOGLE_CLIENT_ID` | Text | v1.0.0 (spike), v1.1 | Google Cloud → OAuth client (শুধু public id) |
-| `SESSION_KEY` | Secret | v1.1 | নিজে বানানো random (নিচে) |
-| `PIN_PEPPER` | Secret | v1.1 | নিজে বানানো random |
-| `ADMIN_PIN_HASH` | Secret | v1.1 | `node tools/make-pin-hash.mjs` (v1.1-এ AI দেবে) |
-| `ADMIN_PATH_HASH` | Secret | v1.1 | একই tool, তোমার লম্বা গোপন path থেকে |
+| `SPIKE_KEY` | Secret | v1.0.0 (অস্থায়ী) | **v1.1.0-এ আর লাগে না, মুছে দাও** (spike পাতা আর Worker route সরানো হয়েছে) |
+| `GOOGLE_CLIENT_ID` | Text | v1.1 (আগে spike-এও লেগেছিল) | Google Cloud → OAuth client (শুধু public id)। v1.1.0 থেকে Worker এটা শুধু দরজা পেরোনো ব্যক্তিকে দেয় |
+| `SESSION_KEY` | Secret | v1.1 | `node tools/make-pin-hash.mjs --new-key` (কমপক্ষে ৩২ অক্ষর; এই মান বদলালে সব session আর proof একসঙ্গে বাতিল হয়) |
+| `PIN_PEPPER` | Secret | v1.1 | একই কমান্ডে আলাদা একটা মান (কমপক্ষে ১৬ অক্ষর)। **একবার ঠিক করে আর বদলাবে না**; বদলালে PIN আর path hash আবার বানাতে হবে |
+| `ADMIN_PIN_HASH` | Secret | v1.1 | `node tools/make-pin-hash.mjs` (নিচের ধাপ ৩) |
+| `ADMIN_PATH_HASH` | Secret | v1.1 | একই কমান্ড, তোমার লম্বা গোপন path থেকে |
 | `GOOGLE_CLIENT_SECRET` | Secret | v1.2 | Google Cloud → OAuth client |
 | `TOKEN_KEY` | Secret | v1.2 | নিজে বানানো random |
 | `DEFAULT_FOLDER_ID` | Text | v1.2 | private `.env`-এর `DRIVE_DEFAULT_FOLDER_ID` |
@@ -60,7 +60,7 @@ Repo-তে `.github/workflows/deploy.yml` আছে। `main`-এ প্রত�
 2. `sendturzo-ci`-এর role: Firebase Hosting Admin, Firebase Realtime Database Admin, API Keys Viewer, Service Usage Consumer [যাচাই বাকি: আসল deploy ছাড়া নিশ্চিত হয় না। কোনো role কম পড়লে error-এ permission-এর নাম লেখা থাকবে, সেটা আমাকে দিও]।
 3. Google Cloud → APIs & Services → Enabled APIs-এ **Firebase Hosting API** আর **Firebase Realtime Database Management API** আছে কি না দেখো; না থাকলে Enable করো [যাচাই বাকি]।
 4. Firebase Hosting-এ Get started করা (ধাপ ১) আর Realtime Database locked mode-এ (ধাপ ২)।
-5. Cloudflare: Workers Builds যুক্ত (ধাপ ৬)। Worker-এ variable আর secret: `PUBLIC_SITE`, `DB_URL`, `FIREBASE_SERVICE_ACCOUNT`, আর নতুন `GOOGLE_CLIENT_ID`, `SPIKE_KEY`।
+5. Cloudflare: Workers Builds যুক্ত (ধাপ ৬)। Worker-এ variable আর secret: `PUBLIC_SITE`, `DB_URL`, `FIREBASE_SERVICE_ACCOUNT`, আর নতুন `GOOGLE_CLIENT_ID`।
 6. `PUBLIC_SITE` ঠিক `https://<project-id>.web.app` হতে হবে, শেষে `/` ছাড়া। CI-র Worker smoke test এটা দিয়েই CORS মেলায়।
 7. `.firebaserc` লাগে না। Termux-এ `firebase deploy` চালাতে চাইলে `firebase use <project-id>` দিলে যে `.firebaserc` তৈরি হয়, সেটা commit করো না (`.gitignore`-এ যোগ করে নিতে পারো)।
 8. তারপর commit আর push। GitHub → Actions-এ চারটা job দেখবে: Gate and tests, Deploy hosting, Deploy database rules, Worker health।
@@ -71,23 +71,35 @@ Repo-তে `.github/workflows/deploy.yml` আছে। `main`-এ প্রত�
 - **Worker health লাল:** Cloudflare Workers Builds হয়তো এখনো শেষ হয়নি বা যুক্ত হয়নি। Job নিজে ৪ মিনিট অপেক্ষা করে retry করে। Dashboard-এ Worker-এর deployment আছে কি না দেখো।
 - **Gate লাল:** error-এ ফাইল আর লাইন লেখা থাকবে। আমাকে দিও।
 
-## v1.0.0: spike চালানো (deploy সবুজ হওয়ার পরে)
-`https://sendturzo.web.app/spike/` খোলো (ফোনের Android Chrome-এ, সম্ভব হলে desktop-এও)। এটা অস্থায়ী পাতা, কোথাও link নেই, v1.1-এ মুছে যাবে। আগে থেকে রাখো: প্রায় ৩০ MB বা বড় একটা ফাইল (ভিডিও হলে ভালো), আর ক্যামেরায় তোলা, location চালু থাকা অবস্থায় তোলা একটা ছবি।
-1. Spike key বসাও (`SPIKE_KEY`-এর মান), তারপর Load config। "Google client id set: true" দেখতে হবে।
-2. Sign in with Google (Drive), অনুমতি দাও।
-3. **S-1 ও S-2:** test file বেছে Run upload (Stop after 0)।
-4. **S-3:** ফাইল বেছে Stop after 1 দিয়ে Run upload, তারপর Reload page, key আবার বসাও, একই ফাইল বেছে Resume saved upload।
-5. **S-5:** Run database test। তারপর Cloudflare → Workers & Pages → `sendturzo` → Metrics-এ CPU time (p50, p99) দেখে "CPU time" ঘরে লিখে আবার চালাও।
-6. **S-4 (ফোনে):** Detect features; Pick file, তারপর Reload page, তারপর Check stored handle; Copy test file into private storage; Store test file as Blob; Hold wake lock; PWA and service worker state; Show install prompt; Ask notification permission। ছবির জন্য আগে gallery picker থেকে, তারপর Files app থেকে একই ছবি দাও (আসল ছবির size বাইটে জানা থাকলে ঘরে লিখো)।
-7. Report ঘর থেকে Copy report করে এই chat-এ পেস্ট করো। তাতে token, session link বা ফাইলের ভেতরের কিছু থাকে না।
-8. শেষে Delete spike folders in Drive চাপো।
+## v1.0.0: spike (শেষ, আর চালাতে হবে না)
+Spike-এর ফল `context/CONTEXT-v1.0.md`-এ লেখা আছে। `/spike/` পাতা আর Worker-এর `/spike/*` route v1.1.0-এ সরানো হয়েছে। Drive-এ spike যদি test ফাইল বা ফোল্ডার বানিয়ে থাকে, সেগুলো নিজে মুছে দিতে পারো।
 
-## v1.1 শুরুর আগে
-- `SESSION_KEY`, `PIN_PEPPER` বানাও; ৬ সংখ্যার PIN ঠিক করো (মনে রাখো, কোথাও লিখে chat-এ দেবে না)।
-- একটা লম্বা (৩২+ অক্ষর) random admin path ঠিক করো (শুধু তুমি জানবে)।
-- Google Cloud → OAuth client-এর Authorized origins-এ `https://sendturzo.web.app` আছে কি না দেখো; `GOOGLE_CLIENT_ID` Cloudflare-এ বসাও।
-- Tool চালিয়ে `ADMIN_PIN_HASH` আর `ADMIN_PATH_HASH` বানিয়ে Cloudflare secret-এ বসাও (AI ঠিক কমান্ড দেবে)।
-- Deploy-এর পর **সবার আগে তুমি নিজে** admin-এ ঢুকে প্রথম admin হয়ে নাও। (Whitelist খালি থাকলে প্রথম Google account PIN-সহ admin হয়ে যায়।)
+## v1.1.0 শুরুর আগে (push করার **আগে**)
+Worker প্রতিটা push-এ নিজে deploy হয়ে যায়। তাই নিচের secret আগে বসাও; নইলে admin দরজা বন্ধ (404) থেকে যাবে। (কিছু বাদ থাকলে Worker log-এ `admin_dark` লাইনে বাদ পড়া variable-এর **নাম** লেখা থাকে, মান না।)
+1. Project folder-এ (Termux বা কম্পিউটারে) চালাও:
+   - `node tools/make-pin-hash.mjs --new-key` **দুবার**। দুটো আলাদা মান পাবে: একটা `SESSION_KEY`, একটা `PIN_PEPPER`। দুটোই তোমার secrets folder-এ (project-এর বাইরে) লিখে রাখো।
+   - `node tools/make-pin-hash.mjs --new-path` একবার। এটা তোমার গোপন admin path (৪৩ অক্ষর)। secrets folder-এ রাখো। chat-এ দেবে না, কোথাও link করবে না, শুধু তোমার browser-এর bookmark-এ থাকতে পারে।
+2. ৬ সংখ্যার একটা PIN ঠিক করো (123456, 111111, 654321-এর মতো সহজ PIN tool মানবে না)। মনে রাখো, কোথাও লিখে chat-এ দেবে না।
+3. `node tools/make-pin-hash.mjs` চালাও। পর্দায় কিছু দেখা যাবে না; পরপর দাও: `PIN_PEPPER`, PIN (দুবার), গোপন path। শেষে দুটো লাইন ছাপবে: `ADMIN_PIN_HASH=...` আর `ADMIN_PATH_HASH=...`।
+4. Cloudflare → Workers & Pages → `sendturzo` → Settings → Variables and Secrets: **Secret** হিসেবে যোগ করো `SESSION_KEY`, `PIN_PEPPER`, `ADMIN_PIN_HASH`, `ADMIN_PATH_HASH`। `GOOGLE_CLIENT_ID` (Text) আছে কি না দেখো।
+5. Cloudflare-এর `SPIKE_KEY` secret মুছে দাও।
+6. Google Cloud → APIs & Services → Credentials → তোমার OAuth client: Authorized JavaScript origins-এ `https://sendturzo.web.app` আছে কি না দেখো। OAuth consent screen যদি **Testing** অবস্থায় থাকে, তোমার Google account **Test users**-এ থাকতে হবে। পরে আরেকজনকে admin ইনভাইট করলে তার Google account-ও Test users-এ যোগ করতে হবে (অথবা app-কে **In production** করো; শুধু basic sign-in scope থাকলে সাধারণত আলাদা যাচাই লাগে না [যাচাই বাকি])।
+7. (ভালো অভ্যাস, দরকার হলে) `FIREBASE_SERVICE_ACCOUNT` এখনো Firebase-এর ডিফল্ট Admin SDK key হলে `sendturzo-worker` (শুধু Realtime Database Admin role) key দিয়ে বদলে নাও।
+8. তারপর AI-এর দেওয়া commit message দিয়ে commit আর push করো। GitHub → Actions-এ সব job সবুজ দেখো।
+
+## v1.1.0 deploy-এর পরে: **সবার আগে তুমি নিজে** admin হও
+1. ব্রাউজারে খোলো: `https://sendturzo.web.app/<তোমার গোপন path>`। এক মুহূর্ত পরে `/hub/` খুলবে আর Google বোতাম আসবে।
+2. Google দিয়ে সাইন-ইন করো, তারপর PIN দাও। "আপনি প্রথম অ্যাডমিন" লেখা দেখলে হয়ে গেছে।
+3. দেরি করো না: whitelist খালি থাকলে দরজা আর PIN জানা প্রথম ব্যক্তিই admin হয়ে যায়। দরজা আর PIN তুমি ছাড়া কেউ জানে না, তবু আগে নিজে ঢুকে নাও।
+4. না ঢুকলে: Cloudflare Worker-এর log দেখো। `admin_dark` লাইন মানে কোনো secret বাদ আছে। ঢুকে Google বোতাম না এলে বলো, আমি দেখব।
+5. এরপর `docs/TESTING.md`-এর ৬ নম্বর অংশের checklist ফোনে চালাও।
+
+## GitHub আর সোর্স কোড নিয়ে (নিরাপত্তা)
+- Repo **private** রাখো (D-03)। Private থাকলে Worker, database rules আর `@ Creator/` শুধু তুমি আর যাদের ডেকে নিয়েছ তারাই দেখে।
+- GitHub account-এ **2-step verification** চালু রাখো। এটাই সবচেয়ে বড় সুরক্ষা। কাউকে collaborator করবে না।
+- Repo → Settings → Code security: **Secret scanning** আর **Push protection** চালু করো (free)।
+- Zip বা screenshot যার-তার সঙ্গে শেয়ার করবে না।
+- Public করতে চাইলে আগে `docs/SECURITY.md`-এর ৯ নম্বর অংশ পড়ো, আর আমাকে বলো; তখন `worker/` আর rules আলাদা private repo-তে সরানোর পথ আছে।
 
 ## v1.2 শুরুর আগে
 - Google Cloud → Credentials → OAuth client: Redirect URI যোগ করো (`https://sendturzo.programs-turzo.workers.dev/...`, AI সঠিক path বলবে)।

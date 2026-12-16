@@ -1,0 +1,208 @@
+/*
+ * Purpose: small UI building blocks without a framework: element builder (text only, never markup), skeleton, error view and
+ *   error boundary, live announcements, toast, bottom sheet and confirm sheet.
+ * Added: v1.1.0
+ * Notes: `el()` sets text with textContent and attributes with setAttribute, so user text can never become markup (rule R3).
+ *   Styles come from /css/ui.css; moving a sheet while it is dragged uses element.style (allowed by the strict CSP, which only
+ *   blocks style attributes in markup). Every label a person reads is passed in by the caller from the i18n strings.
+ */
+import { icon } from './icons.js';
+import { log } from './log.js';
+
+/** el('button', { class: 'ui-btn', type: 'button', on: { click: fn } }, icon('plus'), 'Add') */
+export function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key === 'on') for (const [name, handler] of Object.entries(value)) node.addEventListener(name, handler);
+    else if (key === 'dataset') Object.assign(node.dataset, value);
+    else node.setAttribute(key, value === true ? '' : String(value));
+  }
+  append(node, children);
+  return node;
+}
+
+function append(node, children) {
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
+  }
+}
+
+export const clear = (node) => node.replaceChildren();
+
+/** Grey placeholder lines shown while something loads. Reduced-motion users get it without the shimmer (CSS). */
+export function skeleton(lines = 3) {
+  const box = el('div', { class: 'ui-skel', 'aria-hidden': 'true' });
+  for (let i = 0; i < lines; i++) box.append(el('span', { class: i === lines - 1 ? 'ui-skel-line ui-skel-short' : 'ui-skel-line' }));
+  return box;
+}
+
+/** @param {{title: string, text?: string, actionLabel?: string, onAction?: () => void, iconName?: string}} options */
+export function errorView({ title, text, actionLabel, onAction, iconName = 'triangle-exclamation' }) {
+  return el(
+    'div',
+    { class: 'ui-state', role: 'alert' },
+    el('span', { class: 'ui-state-icon' }, icon(iconName, { size: 28 })),
+    el('h2', { class: 'ui-state-title', text: title }),
+    text ? el('p', { class: 'ui-state-text', text }) : null,
+    actionLabel && onAction ? el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: onAction } }, actionLabel) : null,
+  );
+}
+
+/** Run `render`. When it throws, replace `root` with an error view that offers a retry (rule R5: every screen has a boundary). */
+export async function boundary(root, render, labels) {
+  const run = async () => {
+    try {
+      await render();
+    } catch (error) {
+      log('error', 'render_failed', { reason: String((error && error.name) || 'Error').slice(0, 40) });
+      clear(root);
+      root.append(errorView({ title: labels.title, text: labels.text, actionLabel: labels.retry, onAction: run }));
+    }
+  };
+  await run();
+}
+
+/* ---------- announcements and toast ---------- */
+
+let liveRegion = null;
+
+/** Politely read out a short message to screen readers. */
+export function announce(text) {
+  if (!liveRegion) {
+    liveRegion = el('div', { class: 'ui-sr', 'aria-live': 'polite', 'aria-atomic': 'true' });
+    document.body.append(liveRegion);
+  }
+  liveRegion.textContent = '';
+  setTimeout(() => {
+    liveRegion.textContent = text;
+  }, 30);
+}
+
+let toastNode = null;
+
+/** A bar at the bottom with a message and one optional action. Replaces any toast already shown. */
+export function toast(text, { actionLabel, onAction, ms = 0 } = {}) {
+  toastNode?.remove();
+  const bar = el('div', { class: 'ui-toast', role: 'status' }, el('span', { class: 'ui-toast-text', text }));
+  if (actionLabel && onAction) {
+    bar.append(el('button', { class: 'ui-btn ui-btn-quiet', type: 'button', on: { click: () => { bar.remove(); onAction(); } } }, actionLabel));
+  }
+  document.body.append(bar);
+  toastNode = bar;
+  if (ms > 0) setTimeout(() => bar.remove(), ms);
+  return bar;
+}
+
+/* ---------- sheet ---------- */
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * A bottom sheet on a phone, a centred dialog on a wide screen. Esc, the backdrop, the close button and a downward drag close it.
+ * @param {{title: string, body: Node, closeLabel: string, onClose?: () => void}} options
+ * @returns {{close: () => void, element: HTMLElement}}
+ */
+export function openSheet({ title, body, closeLabel, onClose }) {
+  const opener = document.activeElement;
+  const app = document.getElementById('app');
+  const titleId = `sheet-title-${Math.random().toString(36).slice(2, 8)}`;
+  const panel = el(
+    'div',
+    { class: 'ui-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+    el('div', { class: 'ui-sheet-grip', 'aria-hidden': 'true' }, el('span')),
+    el('div', { class: 'ui-sheet-head' }, el('h2', { id: titleId, class: 'ui-sheet-title', text: title }), el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': closeLabel, on: { click: () => close() } }, icon('xmark'))),
+    el('div', { class: 'ui-sheet-body' }, body),
+  );
+  const backdrop = el('div', { class: 'ui-sheet-backdrop' }, panel);
+  let closed = false;
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey, true);
+    backdrop.remove();
+    app?.removeAttribute('inert');
+    if (opener && typeof opener.focus === 'function') opener.focus();
+    onClose?.();
+  }
+
+  function onKey(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    } else if (event.key === 'Tab') {
+      const items = [...panel.querySelectorAll(FOCUSABLE)];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  }
+
+  backdrop.addEventListener('pointerdown', (event) => {
+    if (event.target === backdrop) close();
+  });
+  enableDragToClose(panel, close);
+  document.addEventListener('keydown', onKey, true);
+  app?.setAttribute('inert', '');
+  document.body.append(backdrop);
+  (panel.querySelector('[data-autofocus]') || panel.querySelector(FOCUSABLE))?.focus();
+  return { close, element: panel };
+}
+
+function enableDragToClose(panel, close) {
+  const grip = panel.querySelector('.ui-sheet-grip');
+  let startY = null;
+  grip.addEventListener('pointerdown', (event) => {
+    startY = event.clientY;
+    grip.setPointerCapture(event.pointerId);
+  });
+  grip.addEventListener('pointermove', (event) => {
+    if (startY === null) return;
+    panel.style.transform = `translateY(${Math.max(0, event.clientY - startY)}px)`;
+  });
+  const end = (event) => {
+    if (startY === null) return;
+    const moved = event.clientY - startY;
+    startY = null;
+    panel.style.transform = '';
+    if (moved > 90) close();
+  };
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+}
+
+/** Ask before something destructive. Resolves true only when the person confirms. */
+export function confirmSheet({ title, text, confirmLabel, cancelLabel, closeLabel, danger = false }) {
+  return new Promise((resolve) => {
+    let answer = false;
+    const body = el(
+      'div',
+      { class: 'ui-confirm' },
+      el('p', { class: 'ui-confirm-text', text }),
+      el(
+        'div',
+        { class: 'ui-actions' },
+        el('button', { class: 'ui-btn', type: 'button', on: { click: () => sheet.close() }, 'data-autofocus': true }, cancelLabel),
+        el('button', { class: danger ? 'ui-btn ui-btn-danger' : 'ui-btn ui-btn-primary', type: 'button', on: { click: () => { answer = true; sheet.close(); } } }, confirmLabel),
+      ),
+    );
+    const sheet = openSheet({ title, body, closeLabel, onClose: () => resolve(answer) });
+  });
+}
+
+/** Remove every open sheet and toast, and make the page interactive again. Used when the admin panel locks. */
+export function closeOverlays() {
+  for (const node of document.querySelectorAll('.ui-sheet-backdrop, .ui-toast')) node.remove();
+  document.getElementById('app')?.removeAttribute('inert');
+}

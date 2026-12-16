@@ -26,18 +26,24 @@ Admin browser --> hidden door --> Google sign-in --> Worker whitelist --> PIN --
 - `/send/**` receiver page. `/s/**` client-side redirect to `/send/<code>`.
 - Any other path serves `404.html` (status 404). Its small script does two things:
   - A path matching a code pattern (6 to 24 chars of `a-z0-9_-`) is redirected to `/send/<code>`. The `/send` page validates through the Worker.
-  - A path that is 32 or more characters long asks the Worker `gate` endpoint whether it is the admin door. If yes it loads the admin login. If no it stays a normal 404.
-- The hidden admin path is never in code, manifest or docs. Only its hash is in a Worker secret. Whoever sets it up knows it.
+  - A path of one segment, 32 to 128 characters of letters, digits, `-` or `_`, is offered to the Worker `POST /door`. If it is the door, the Worker returns a short-lived signed ticket; the page keeps it in sessionStorage and moves to `/hub/`. If not, nothing visible happens and the page stays a normal 404 (its text appears only after the check, so there is no flash).
+- `/hub/` is a real static page that holds the admin screens. Without a door ticket, a sign-in proof or a live session it draws exactly the 404 page, so it reveals nothing about an admin area. It has its own header rule (Google sign-in hosts).
+- The hidden admin path is never in code, manifest or docs. Only its keyed hash (`ADMIN_PATH_HASH`) is in a Worker secret. Whoever sets it up knows it.
 
-## 3. Admin auth flow
-1. Door: long random path. Others see a normal 404.
-2. Google sign-in (Google Identity Services) returns an ID token. The Worker verifies it and checks the Google account id (`sub`) against `adm/<sub>`.
-3. Not on the whitelist: generic refusal, a rate-limit counter only. Nothing is created.
-4. On the whitelist: PIN screen. The Worker checks the peppered hash, constant time, escalating lockout.
-5. Success: signed session token (short life). Idle for 10 minutes: lock, PIN again. Admin JS and data load only after step 5.
-6. New admin: an existing admin makes an invite code (single use, 24 h). The new person signs in with Google at the door and enters the code; the Worker stores their `sub`.
-7. First admin: while `adm/` is empty, the first Google sign-in plus the correct PIN claims it. Then this path closes.
-8. Failures: rate limits per IP, Turnstile after repeated failures, push alert to admins on failed sign-ins (v1.4).
+## 3. Admin auth flow (built in v1.1.0)
+Tokens are HMAC-SHA256 signed with `SESSION_KEY`, format `<base64url JSON>.<base64url MAC>`, payload always has `k` (kind) and `exp` (epoch seconds). Times in tokens and in the database are epoch seconds. Numbers live in `worker/src/admin-policy.js`.
+1. **Door.** A long random single-segment path. `POST /door {p}`: the Worker computes `HMAC(PIN_PEPPER, "sendturzo:door:v1:" + p)` and compares it in constant time with `ADMIN_PATH_HASH`. A wrong guess answers like any unknown route (404 `not_found`) and counts one failure per IP (30 per hour, then 429). A right guess returns `{ticket (kind door, 15 min), nonce, clientId}`. The Google client id is therefore only handed to someone who passed the door.
+2. **Google sign-in.** `/hub/` loads Google Identity Services (only now) with the ticket's nonce and draws the Google button. `POST /admin/login {ticket, credential, invite?}`: the Worker verifies the ticket, then the ID token itself (RS256 against Google's public keys, issuer, audience = our client id, `iat` not older than 10 minutes, `exp`, nonce = ticket nonce, numeric `sub`, verified email).
+3. **Decision (no side effects).** `adm/<sub>` exists: mode `admin`. Else `adm` is empty: mode `claim`. Else a valid unused invite code was sent: mode `invite`. Anything else: `403 denied` (the same body for a bad ticket, a bad token and a stranger) plus one per-IP counter (10 per hour, then 429). Nothing is created for a refused account.
+4. **PIN.** The Worker answers with a `pre` token (kind pre, mode, display name, masked email; 12 h for `admin`, 15 min for `claim` and `invite`). `POST /admin/pin {pre, pin}`: lock state is checked first (per account and per IP), then `HMAC(PIN_PEPPER, "sendturzo:pin:v1:" + pin)` is compared in constant time with `ADMIN_PIN_HASH`. A wrong PIN counts on both keys: 5 wrong in a row lock for 1 minute, then 5 min, 15 min, 1 h, 6 h, 24 h; a right PIN clears the counters; a record with no failure for 24 h expires. A locked key refuses even the right PIN.
+5. **Success.** `admin`: the record must still exist and not be revoked. `claim`: a conditional write (`if-match null_etag` on `adm`) makes exactly one claimant the first admin. `invite`: the invite is consumed by a transaction (single use), then the admin record is written. These writes happen only after a correct PIN. The answer carries the session token (kind ses; idle life 10 min, absolute life 12 h) and, after a claim or an invite, a fresh `admin`-mode `pre` (the old one is single-purpose and cannot be replayed).
+6. **Session.** `POST /admin/session` refreshes it (new idle window, same `iat` and absolute end). The page pings at most once a minute while the person is active; the Worker rejects a session idle for 10 minutes by itself, so a tampered page cannot keep one alive. Every admin route reads `adm/<sub>` on each call: removing an admin or `POST /admin/revoke` (`adm/<sub>/r = now`) kills every session and proof issued at or before that second.
+7. **Idle lock (page).** After 10 minutes without input the page removes all admin content, drops the session token from memory and sessionStorage and shows the PIN screen. The Google proof is kept, so only the PIN is asked (while it is valid, up to 12 h). Admin JS (`js/admin/`) is imported only after step 5 and dropped on every lock.
+8. **New admin.** An admin calls `POST /admin/invite`: a 12-character code (32-letter alphabet without look-alikes), shown once, stored as a keyed hash in `inv/<hash>` with `{by, e}` (24 h, at most 5 unused per admin). The new person enters it on the sign-in screen before Google, then signs in with Google and the PIN.
+9. **First admin.** While `adm` is empty, the first Google sign-in plus the correct PIN claims it. The door and the PIN still protect this step. Claim it right after the first deploy.
+10. **Removal.** `POST /admin/admins/remove {hid}` (handles are opaque; an admin cannot remove themselves or the last admin).
+11. **Dark mode of the door.** If any of `SESSION_KEY` (32+ chars), `PIN_PEPPER` (16+ chars), `ADMIN_PIN_HASH`, `ADMIN_PATH_HASH`, `GOOGLE_CLIENT_ID`, `DB_URL`, `FIREBASE_SERVICE_ACCOUNT` is missing, every admin route is a plain 404 and the Worker log carries `admin_dark` with the names of the missing variables.
+12. Later (v1.4): Turnstile after repeated failures, push alert to admins on failed sign-ins, audit log.
 
 ## 4. Send flow
 1. `/send/<code>`: Worker `link/open` returns only what the page needs (title, message, prefill, limits, flags, language). No folder ids.
@@ -69,11 +75,12 @@ snd/<code>/<sendId>      {t, st:0|1|2|3, n, b, nm, ms, fid:<sub folder id>, ip, 
 psh/<id>                 {t:<fcm token>, c:<ts>}
 sec/<hash>               rate and lock counters with an expiry stamp (pruned lazily)
 ```
+v1.1.0 fills `adm`, `inv` and `sec` only. `adm/<sub>` also carries `r` (sessions revoked at, epoch seconds, optional). `sec/<key>` holds either a lockout record `{n, l, e}` (failures in a row, locked until, expiry) or a window counter `{n, w, e}` (hits, window start, expiry); `<key>` is the first 22 characters of `base64url(HMAC(SESSION_KEY, "sec:<scope>:<value>"))`, so no IP or account id appears in the database. Scopes: `door`, `login`, `pin-account`, `pin-ip`. `inv/<key>`: the key is a keyed hash of the code. All timestamps are epoch seconds. Rules stay deny-all; only the Worker reads and writes.
 Never store: PIN, plain refresh tokens, session URLs after completion, full user agents beyond what is listed.
 
 ## 7. Worker API (proposal; the build finalises names)
-Public: `GET hello` (country, language hint), `POST link/open`, `POST link/pass`, `POST send/start`, `POST file/start`, `POST file/status`, `POST file/done`, `POST send/end`, `GET send/status`.
-Admin (all need a valid session): `gate`, `login`, `pin`, `session`, `links/*`, `sends/*`, `drive/*`, `admins/*`, `invite/*`, `push/*`, `live`.
+Built in v1.1.0 (JSON in and out; every POST needs a browser `Origin` on the allow-list and `Content-Type: application/json`): `GET /health`, `GET /hello` (country hint, no data), `POST /door`, `POST /admin/login`, `POST /admin/pin`, `POST /admin/session`, `POST /admin/revoke`, `POST /admin/invite`, `POST /admin/admins`, `POST /admin/admins/remove`. Errors are `{ok:false, error:<code>}` with these codes: `not_found`, `bad_request`, `denied`, `unauthorized`, `rate_limited` (with `retryAfter`), `locked` (with `retryAfter`), `wrong_pin` (with `left`), `too_many_invites`, `cannot_remove_self`, `last_admin`, `forbidden`, `method_not_allowed`, `server_error`.
+Still proposals: public `POST link/open`, `link/pass`, `send/start`, `file/start`, `file/status`, `file/done`, `send/end`, `GET send/status`; admin `links/*`, `sends/*`, `drive/*`, `push/*`, `live`.
 Every response is JSON with generic error codes. CORS allows only `https://sendturzo.web.app` (and localhost in dev).
 
 ## 8. Worker request budget (free plan: 100k per day, 10 ms CPU, 50 subrequests)
@@ -91,7 +98,11 @@ A 100-file send is about 200 to 250 calls. Cache the Google and Drive access tok
 - Folder ids and tokens stay in the Worker and RTDB; never in public JS.
 - One-way: no listing or download endpoint exists for senders.
 
-## 10. Unverified (`[verify]`, to be settled by spikes)
-Drive resumable CORS with forwarded Origin; `modifiedTime` and `createdTime` on create; readability of `Range` on 308; `about.get` storage quota with `drive.file`; minimal IAM roles for the CI service account; Android Chrome File System Access; iOS push needs an installed PWA.
-
-**v1.0.0 spike harness (temporary, removed in v1.1).** `public/spike/` (page `/spike/`) and the Worker routes `/spike/*` (`worker/src/spike.js`, `spike-rtdb.js`) run S-1 to S-5. The browser gets a short-lived `drive.file` token from Google Identity Services, the Worker creates the resumable session with the sender's Origin forwarded, the browser uploads chunks straight to Drive, and the Worker answers offset queries as a status proxy. The routes answer only when the `SPIKE_KEY` secret exists and is sent as a Bearer token; otherwise they are a plain 404. **Results: pending.** The owner runs them; each gets PASS or FAIL and a decision in `CONTEXT-v1.0.md`, and the answers are copied into this section.
+## 10. Spike results and what is still unverified
+**v1.0.0 spike results** (run by the owner on an Android 10 phone, Chrome 159, on 2026-12-15; full text and decisions in `context/CONTEXT-v1.0.md`):
+- S-1 PASS: a resumable session created by the Worker with the sender's Origin forwarded accepts direct browser chunks; Drive answers `308` for intermediate chunks and `200` for the last; `Range` is readable in the browser; MD5 and SHA-256 fields come back; the Drive CORS header equals our origin.
+- S-2 PASS: `modifiedTime` from `File.lastModified` is preserved exactly; `createdTime` is the upload time. The gallery picker returned a fresh `lastModified`, the Files app the original: the page note about picking from the file manager stays.
+- S-3 PASS: after a reload the offset is readable directly in the browser (`Range` through CORS); the Worker status proxy remains only a fallback. Resume from the saved offset finished the file.
+- S-4: File System Access handles survive a reload and stay readable on this phone; OPFS copy of 4.1 MB took 192 ms (about 20 MB/s) with a 10 GB quota; IndexedDB blob store works; Wake Lock, service worker, install prompt and notification permission work; both pickers kept the EXIF Make, Model and DateTimeOriginal and the same size. **Open: GPS stripping was not tested** (the test photo has no GPS) and the original size was not entered.
+- S-5 PASS (function): service-account token exchange, authorised read 200, anonymous read 401 (rules are deny-all); the token is cached for later calls (about 590 to 1050 ms for the first call, 230 to 240 ms after). **Open: CPU time was not read from the dashboard.**
+**Still `[verify]`:** `about.get` storage quota with `drive.file`; minimal IAM roles for the CI service account; iOS push needs an installed PWA (no iPhone to test); ETag and `if-match` conditional writes on the live Realtime Database (the client follows the REST documentation and is tested against a fake); the Google sign-in button under the `/hub/**` CSP on the live site (Google's documented hosts are allowed); GPS stripping by the gallery picker.

@@ -1,0 +1,10 @@
+feat: v1.1.0 foundation with the admin door (Google sign-in, PIN, invites, idle lock)
+
+- Add Worker admin door: secret path ticket, Google ID-token check, whitelist, PIN lockout, sessions, invites, revoke
+- Add Worker core: signed tokens, RTDB client with ETag transactions, rate limits, size-capped JSON, generic errors
+- Add /hub/ page that looks like the 404 page until a ticket, proof or session exists
+- Add sign-in, PIN and admin panel screens with idle lock, sign out everywhere, admin list and invite sheet
+- Add shared site shell: store, log, api, language resolver, theme toggle, icons, error boundary, update prompt, soft deterrent
+- Add make-pin-hash tool, third-party-host and API-base gate rules, /hub/ and door smoke checks
+- Replace the /spike/ header rule with /hub/ and remove the v1.0.0 spike harness
+- Add 111 tests; update architecture, security, testing, setup guide and context files

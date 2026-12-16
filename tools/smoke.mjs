@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /*
  * Purpose: post-deploy smoke test. `hosting <site-url>` checks the deployed site (status codes, security headers,
- *   version, 404 behaviour); `worker <site-url>` checks the Worker (/health, version, CORS allow-list, dark spike routes).
- * Added: v1.0.0
+ *   version, 404 behaviour, the /hub/ header override); `worker <site-url>` checks the Worker (/health, version, CORS
+ *   allow-list, /hello, the admin door answers).
+ * Added: v1.0.0 (hub and admin door checks replaced the spike checks in v1.1.0)
  * Notes: Node built-ins only (R1). Reads public/app.json for the expected version and the Worker URL. Retries because
  *   Firebase Hosting and Cloudflare Workers Builds finish at different times. Exit code 1 when any check fails.
  */
@@ -46,7 +47,7 @@ export const BASE_HEADERS = {
   'cross-origin-opener-policy': 'same-origin',
 };
 
-export const SPIKE_HEADERS = {
+export const HUB_HEADERS = {
   'content-security-policy': /accounts\.google\.com\/gsi\/client/,
   'referrer-policy': 'strict-origin-when-cross-origin',
   'cross-origin-opener-policy': 'same-origin-allow-popups',
@@ -98,10 +99,15 @@ export function hostingChecks(site, version, options = {}) {
         must(res.status === 200, `${p} status ${res.status}`);
       }
     }],
-    ['/spike/ overrides referrer, COOP and CSP (later header rule wins)', async () => {
-      const res = await get(`${site}/spike/`);
+    ['/hub/ overrides referrer, COOP and CSP (later header rule wins)', async () => {
+      const res = await get(`${site}/hub/`);
       must(res.status === 200, `status ${res.status}`);
-      headerIssues(res, SPIKE_HEADERS);
+      headerIssues(res, HUB_HEADERS);
+      must((await res.text()).includes('data-route="hub"'), 'not the hub page');
+    }],
+    ['the v1.0.0 spike page is gone', async () => {
+      const res = await get(`${site}/spike/`);
+      must(res.status === 404, `status ${res.status}`);
     }],
     ['repo files are not served', async () => {
       for (const p of ['/firebase.json', '/package.json', '/database/rules.json', '/.env']) {
@@ -145,7 +151,26 @@ export function workerChecks(api, site, version, options = {}) {
       must(res.status === 404, `status ${res.status}`);
       must((await res.json()).ok === false, 'ok should be false');
     }],
-    ['spike routes are dark without the key', async () => {
+    ['/hello answers with a country hint field', async () => {
+      const res = await get(`${api}/hello`, { headers: { Origin: site } });
+      must(res.status === 200, `status ${res.status}`);
+      const body = await res.json();
+      must(body.ok === true && 'country' in body, 'unexpected body');
+    }],
+    ['a wrong door path looks like any unknown route (404, generic body)', async () => {
+      const res = await get(`${api}/door`, { method: 'POST', headers: { Origin: site, 'Content-Type': 'application/json' }, body: JSON.stringify({ p: 'smoke-test-path-that-is-not-the-door-0000' }) });
+      must(res.status === 404, `status ${res.status}`);
+      must((await res.json()).error === 'not_found', 'not the generic body');
+    }],
+    ['admin routes refuse a call without a session (401 when configured, 404 while dark, never 200 or 500)', async () => {
+      const res = await get(`${api}/admin/admins`, { method: 'POST', headers: { Origin: site, 'Content-Type': 'application/json' }, body: '{}' });
+      must([401, 404].includes(res.status), `status ${res.status}`);
+    }],
+    ['admin routes refuse a call with no browser Origin', async () => {
+      const res = await get(`${api}/admin/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      must(res.status === 403, `status ${res.status}`);
+    }],
+    ['the v1.0.0 spike routes are gone', async () => {
       const res = await get(`${api}/spike/config`);
       must(res.status === 404, `status ${res.status}`);
     }],

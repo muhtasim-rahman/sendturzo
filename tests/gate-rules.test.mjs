@@ -133,3 +133,33 @@ test('hosting header rule must carry every security header', () => {
   const wrong = headers.map((h) => (h.key === 'Referrer-Policy' ? { ...h, value: 'origin' } : h));
   assert.equal(R.checkHostingHeaders([{ source: '**', headers: wrong }]).length, 1);
 });
+
+/* ---------- v1.1.0: third-party path rule and API base ---------- */
+
+const WORKER = 'https://sendturzo.programs-turzo.workers.dev';
+const csp = (value) => [{ key: 'Content-Security-Policy', value }];
+const BASE_CSP = `default-src 'self'; script-src 'self'; connect-src 'self' ${WORKER}`;
+const HUB_CSP = `default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' ${WORKER} https://accounts.google.com/gsi/`;
+
+test('third-party paths: the Worker is not third party, /hub/** may add Google hosts', () => {
+  const rules = [{ source: '**', headers: csp(BASE_CSP) }, { source: '/hub/**', headers: csp(HUB_CSP) }];
+  assert.deepEqual(R.checkThirdPartyPaths(rules, WORKER), []);
+});
+
+test('third-party paths: the global CSP and other paths may not name a third-party host', () => {
+  const global = [{ source: '**', headers: csp(HUB_CSP) }];
+  assert.match(R.checkThirdPartyPaths(global, WORKER)[0], /global CSP script-src names the third-party host https:\/\/accounts\.google\.com/);
+  const other = [{ source: '**', headers: csp(BASE_CSP) }, { source: '/send/**', headers: csp(HUB_CSP) }];
+  assert.match(R.checkThirdPartyPaths(other, WORKER)[0], /only \/hub\/\*\* may add third-party hosts/);
+});
+
+test('third-party paths: a host outside the allow-list is refused even on /hub/**', () => {
+  const rules = [{ source: '/hub/**', headers: csp(`${HUB_CSP}; img-src https://cdn.example`) }];
+  assert.match(R.checkThirdPartyPaths(rules, WORKER)[0], /cdn\.example is not on the host allow-list/);
+});
+
+test('api base: read from api.js text', () => {
+  assert.equal(R.apiBaseOf("export const API_BASE = 'https://w.example';"), 'https://w.example');
+  assert.equal(R.apiBaseOf('export const API_BASE = "https://w.example";'), 'https://w.example');
+  assert.equal(R.apiBaseOf('const x = 1;'), null);
+});

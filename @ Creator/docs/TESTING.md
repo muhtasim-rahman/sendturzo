@@ -6,10 +6,17 @@
 ## 2. Manual device matrix
 Owner devices: his Android phones, plus a desktop browser. No iPhone available: iOS behaviour stays untested and is marked `[verify]` in the context file. Check each version on: Android Chrome (installed PWA and tab), desktop Chrome, and one more browser if available. Light and dark. Bangla and English. Slow network (throttle) and offline mid-upload.
 
-## 3. Spikes (v1.0.0), see PLAN section 5.
+## 3. Spikes (v1.0.0), see PLAN section 5. Results are in ARCHITECTURE section 10 and `context/CONTEXT-v1.0.md`.
+
+## 3b. What the automated tests cover now (v1.1.0)
+Worker: signed tokens, both keyed hashes, the lockout state machine, Google ID-token verification (every way a token can be wrong, key rotation, caching), the database client (token cache, retry, path safety, transactions, conditional writes), the whole admin door end to end with a fake Google and a fake database (dark mode, door guesses, refusals, first claim and the claim race, PIN lockout and escalation, invites, session refresh and expiry, revoke, removal, origin and body rules, no secret in any response). Site: storage wrapper, language resolver, idle clock, PIN reducer, deterrent, API wrapper, relative time, string and icon consistency, the 404 and hub pages looking the same, tool and Worker hashes agreeing. Gate: third-party path rule, API base. Several security checks were also verified by breaking them on purpose and confirming a test fails.
+The screens themselves (DOM) have no automated test in the repo (no dependencies allowed). In v1.1.0 they were exercised once with a throwaway jsdom script against the real Worker code; the manual checklist below covers the real browser.
 
 ## 4. Abuse checklist (v1.4 must pass)
 Wrong PIN 10 times; wrong Google account; guessed link codes in a loop; expired, paused and stopped links; oversize and over-count sends; declared size lies; replayed session URL after completion; parallel sends from one IP; very long or odd file names; messages with HTML and script; stop while uploading; kill switch; admin idle lock; invite reuse and expiry; first-admin claim only once.
 
 ## 5. Owner checklist format
 Every delivery message ends with a short checklist of what the owner should try on his phone, in Bangla, in the order to try it.
+
+## 6. v1.1.0 manual checks (real phone, real Google)
+Door and claim (do these first, right after the deploy and before anyone else could): open the secret path; sign in with Google; enter the PIN; see "You are the first admin". Wrong path: a plain 404. `/hub/` opened directly: looks like the 404 page. A second Google account without an invite: "This account cannot sign in here." Five wrong PINs: the keypad locks with a countdown. Leave the panel untouched for 10 minutes: it locks and shows only the PIN. Reload within 10 minutes: the panel returns without the PIN. Make an invite, sign in with a second account and the code, then try the same code again: refused. Sign out of all devices: the other tab is locked out. Light and dark, Bangla and English, install as PWA, update prompt after a new deploy.
