@@ -1,10 +1,12 @@
 /*
- * Purpose: the PIN lockout state machine and the fixed-window counter arithmetic. Pure functions on plain objects, so
- *   tests/lockout.test.mjs can check every step without a database.
- * Added: v1.1.0
- * Notes: all times are epoch seconds. A lockout record is `{n, l, e}`: failures in a row, locked until, record expiry.
- *   Five wrong PINs in a row lock for 1 minute; every further wrong PIN lengthens the lock (5 min, 15 min, 1 h, 6 h, 24 h).
- *   A correct PIN clears the record. A record that saw no failure for 24 hours is treated as empty.
+ * Purpose: the PIN lockout rules and the sliding-window counters as pure functions over "attempt lists". An attempt list is
+ *   the content of a `sec/<key>` node: `{<random id>: <epoch seconds>}`, one child per attempt.
+ * Added: v1.1.0 (rewritten in v1.1.1: attempts are separate children instead of one counter record)
+ * Notes: all times are epoch seconds. Why children: two requests that write at the same moment can never overwrite each
+ *   other's attempt, so a burst of parallel guesses cannot hide from the count (the v1.1.0 counter needed a conditional
+ *   write that the live database refused). Five attempts in a row lock for 1 minute, then 5 min, 15 min, 1 h, 6 h, 24 h as
+ *   the count grows; the lock is counted from the newest attempt. An attempt older than 24 hours is forgotten. Keys that are not
+ *   attempt ids (old v1.1.0 records `{n, w, e}`) are ignored.
  */
 export const LOCK_STEPS = [
   { failures: 5, seconds: 60 },
@@ -15,11 +17,24 @@ export const LOCK_STEPS = [
   { failures: 10, seconds: 86400 },
 ];
 export const FREE_ATTEMPTS = LOCK_STEPS[0].failures;
-export const RECORD_LIFE_SEC = 86400;
+export const ATTEMPT_LIFE_SEC = 86400;
 
-/** A stored record with its expiry passed counts as no record. */
-export function freshRecord(record, nowSec) {
-  return record && Number.isInteger(record.n) && Number.isInteger(record.e) && record.e > nowSec ? record : null;
+const ID = /^[A-Za-z0-9_-]{8,}$/;
+
+/** Attempts `[id, seconds]` newer than `lifeSec`, oldest first. Ignores anything that is not an attempt. */
+export function attemptsIn(entries, nowSec, lifeSec = ATTEMPT_LIFE_SEC) {
+  if (!entries || typeof entries !== 'object') return [];
+  return Object.entries(entries)
+    .filter(([id, at]) => ID.test(id) && Number.isInteger(at) && at > nowSec - lifeSec && at <= nowSec + 60)
+    .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1));
+}
+
+/** Ids of attempts that are older than `lifeSec` (to delete). */
+export function staleIds(entries, nowSec, lifeSec = ATTEMPT_LIFE_SEC) {
+  if (!entries || typeof entries !== 'object') return [];
+  return Object.entries(entries)
+    .filter(([id, at]) => ID.test(id) && Number.isInteger(at) && at <= nowSec - lifeSec)
+    .map(([id]) => id);
 }
 
 export function lockSecondsFor(failures) {
@@ -28,40 +43,29 @@ export function lockSecondsFor(failures) {
   return seconds;
 }
 
-/** The record after one more wrong PIN. */
-export function afterFailure(record, nowSec) {
-  const current = freshRecord(record, nowSec);
-  const n = (current ? current.n : 0) + 1;
-  const seconds = lockSecondsFor(n);
-  return { n, l: seconds ? nowSec + seconds : 0, e: nowSec + RECORD_LIFE_SEC };
+/** Seconds left on the lock, 0 when not locked. The lock runs from the newest attempt. */
+export function lockRemaining(entries, nowSec) {
+  const attempts = attemptsIn(entries, nowSec);
+  if (attempts.length === 0) return 0;
+  const lockedUntil = attempts.at(-1)[1] + lockSecondsFor(attempts.length);
+  return Math.max(0, lockedUntil - nowSec);
 }
 
-/** Seconds left on the lock, 0 when not locked. */
-export function lockedFor(record, nowSec) {
-  const current = freshRecord(record, nowSec);
-  return current && Number.isInteger(current.l) && current.l > nowSec ? current.l - nowSec : 0;
+/** Wrong PINs still allowed before the next lock starts (0 when none). */
+export function attemptsLeft(entries, nowSec) {
+  return Math.max(0, FREE_ATTEMPTS - attemptsIn(entries, nowSec).length);
 }
 
-/** Wrong PINs the person may still enter before the next lock starts (0 when locked). */
-export function attemptsLeft(record, nowSec) {
-  const current = freshRecord(record, nowSec);
-  const used = current ? current.n : 0;
-  return Math.max(0, FREE_ATTEMPTS - used);
+/* ---------- sliding window counter (door guesses, refused sign-ins) ---------- */
+
+export function windowCount(entries, nowSec, windowSec) {
+  return attemptsIn(entries, nowSec, windowSec).length;
 }
 
-/* ---------- fixed-window counter ---------- */
-
-/** Counter `{n, w, e}`: hits in the window, window start, record expiry. Returns the record after one more hit. */
-export function afterHit(record, nowSec, windowSec) {
-  const open = record && Number.isInteger(record.n) && Number.isInteger(record.w) && record.w + windowSec > nowSec;
-  return open ? { n: record.n + 1, w: record.w, e: record.w + windowSec } : { n: 1, w: nowSec, e: nowSec + windowSec };
-}
-
-/** Hits counted in the window that is open now (0 when the window has passed). */
-export function hitsInWindow(record, nowSec, windowSec) {
-  return record && Number.isInteger(record.n) && Number.isInteger(record.w) && record.w + windowSec > nowSec ? record.n : 0;
-}
-
-export function secondsUntilWindowEnds(record, nowSec, windowSec) {
-  return record && Number.isInteger(record.w) ? Math.max(1, record.w + windowSec - nowSec) : 1;
+/** Seconds until the count drops below `limit`, 0 when it is already below. */
+export function windowRetryAfter(entries, nowSec, { limit, windowSec }) {
+  const attempts = attemptsIn(entries, nowSec, windowSec);
+  if (attempts.length < limit) return 0;
+  const decisive = attempts[attempts.length - limit];
+  return Math.max(1, decisive[1] + windowSec - nowSec);
 }

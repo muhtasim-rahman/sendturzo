@@ -1,66 +1,62 @@
 /*
- * Purpose: tests for the PIN lockout state machine and the fixed-window counter arithmetic (pure functions).
- * Added: v1.1.0
- * Notes: checks every escalation step, expiry of old records, attempts left and the window reset.
+ * Purpose: tests for the PIN lockout rules and the sliding-window counters (pure functions over attempt lists).
+ * Added: v1.1.0 (rewritten in v1.1.1 for attempt lists)
+ * Notes: checks every escalation step, forgetting of old attempts, ignoring of non-attempt keys, attempts left and window retry.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCK_STEPS, FREE_ATTEMPTS, afterFailure, afterHit, attemptsLeft, freshRecord, hitsInWindow, lockSecondsFor, lockedFor, secondsUntilWindowEnds } from '../worker/src/lockout.js';
+import { LOCK_STEPS, FREE_ATTEMPTS, attemptsIn, attemptsLeft, lockRemaining, lockSecondsFor, staleIds, windowCount, windowRetryAfter } from '../worker/src/lockout.js';
 
 const NOW = 1_800_000_000;
+/** An attempt list with `count` attempts at `at` seconds. */
+const list = (count, at = NOW, prefix = 'a') => Object.fromEntries(Array.from({ length: count }, (_, i) => [`${prefix}${String(i).padStart(9, '0')}`, at]));
 
-test('lockout: the first four wrong PINs do not lock, the fifth does for a minute', () => {
-  let record = null;
-  for (let i = 1; i <= 4; i++) {
-    record = afterFailure(record, NOW);
-    assert.equal(record.n, i);
-    assert.equal(lockedFor(record, NOW), 0);
-  }
-  record = afterFailure(record, NOW);
-  assert.equal(lockedFor(record, NOW), 60);
-  assert.equal(lockedFor(record, NOW + 59), 1);
-  assert.equal(lockedFor(record, NOW + 60), 0);
+test('lockout: the first four attempts do not lock, the fifth does for a minute, counted from the newest attempt', () => {
+  for (let n = 0; n <= 4; n++) assert.equal(lockRemaining(list(n), NOW), 0, `${n} attempts`);
+  assert.equal(lockRemaining(list(5), NOW), 60);
+  assert.equal(lockRemaining(list(5), NOW + 59), 1);
+  assert.equal(lockRemaining(list(5), NOW + 60), 0);
+  assert.equal(lockRemaining(null, NOW), 0);
 });
 
-test('lockout: every further wrong PIN lengthens the lock up to 24 hours', () => {
+test('lockout: every further attempt lengthens the lock up to 24 hours', () => {
   assert.deepEqual(LOCK_STEPS.map((s) => s.seconds), [60, 300, 900, 3600, 21600, 86400]);
   assert.deepEqual([5, 6, 7, 8, 9, 10, 25].map(lockSecondsFor), [60, 300, 900, 3600, 21600, 86400, 86400]);
   assert.equal(lockSecondsFor(4), 0);
-  assert.equal(lockSecondsFor(0), 0);
+  assert.equal(lockRemaining(list(6), NOW), 300);
+  assert.equal(lockRemaining(list(10), NOW), 86400);
 });
 
-test('lockout: a record that saw no failure for 24 hours counts as empty', () => {
-  const record = afterFailure(afterFailure(null, NOW), NOW);
-  assert.equal(freshRecord(record, NOW + 1)?.n, 2);
-  assert.equal(freshRecord(record, NOW + 86400), null);
-  assert.equal(afterFailure(record, NOW + 90000).n, 1);
-  assert.equal(freshRecord({ n: 'x', e: NOW + 5 }, NOW), null);
-  assert.equal(freshRecord(null, NOW), null);
+test('lockout: the lock follows the newest attempt', () => {
+  const entries = { ...list(5, NOW - 100), zzzzzzzzzz: NOW - 10 };
+  assert.equal(lockRemaining(entries, NOW), 300 - 10);
+});
+
+test('lockout: attempts older than 24 hours are forgotten, odd keys and values are ignored', () => {
+  const old = list(5, NOW - 86400);
+  assert.equal(attemptsIn(old, NOW).length, 0);
+  assert.equal(lockRemaining(old, NOW), 0);
+  assert.deepEqual(staleIds(old, NOW).length, 5);
+  const legacy = { n: 3, w: NOW - 5, e: NOW + 100, l: 0 }; // the v1.1.0 counter record
+  assert.equal(attemptsIn(legacy, NOW).length, 0);
+  assert.equal(attemptsIn({ short: NOW, abcdefghij: 'x', klmnopqrst: 1.5, uvwxyzabcd: NOW + 9999 }, NOW).length, 0);
+  assert.deepEqual(attemptsIn('text', NOW), []);
+  assert.deepEqual(staleIds(null, NOW), []);
 });
 
 test('lockout: attempts left counts down to zero and stays there', () => {
   assert.equal(FREE_ATTEMPTS, 5);
-  let record = null;
-  const left = [];
-  for (let i = 0; i < 6; i++) {
-    record = afterFailure(record, NOW);
-    left.push(attemptsLeft(record, NOW));
-  }
-  assert.deepEqual(left, [4, 3, 2, 1, 0, 0]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((n) => attemptsLeft(list(n), NOW)), [5, 4, 3, 2, 1, 0, 0]);
   assert.equal(attemptsLeft(null, NOW), 5);
 });
 
-test('window counter: counts inside the window, restarts after it', () => {
-  let record = afterHit(null, NOW, 3600);
-  assert.deepEqual(record, { n: 1, w: NOW, e: NOW + 3600 });
-  record = afterHit(record, NOW + 10, 3600);
-  record = afterHit(record, NOW + 20, 3600);
-  assert.equal(record.n, 3);
-  assert.equal(record.w, NOW);
-  assert.equal(hitsInWindow(record, NOW + 30, 3600), 3);
-  assert.equal(hitsInWindow(record, NOW + 3600, 3600), 0);
-  assert.equal(afterHit(record, NOW + 3600, 3600).n, 1);
-  assert.equal(secondsUntilWindowEnds(record, NOW + 100, 3600), 3500);
-  assert.equal(secondsUntilWindowEnds(null, NOW, 3600), 1);
-  assert.equal(hitsInWindow(null, NOW, 3600), 0);
+test('window counter: counts inside the window and gives the time until it drops below the limit', () => {
+  const entries = { ...list(3, NOW - 100, 'x'), ...list(2, NOW - 10, 'y') };
+  assert.equal(windowCount(entries, NOW, 3600), 5);
+  assert.equal(windowCount(entries, NOW, 50), 2);
+  assert.equal(windowRetryAfter(entries, NOW, { limit: 6, windowSec: 3600 }), 0);
+  assert.equal(windowRetryAfter(entries, NOW, { limit: 5, windowSec: 3600 }), 3600 - 100);
+  assert.equal(windowRetryAfter(entries, NOW, { limit: 2, windowSec: 3600 }), 3590);
+  assert.equal(windowRetryAfter(null, NOW, { limit: 1, windowSec: 60 }), 0);
+  assert.equal(windowRetryAfter(list(30, NOW - 3599), NOW, { limit: 30, windowSec: 3600 }), 1);
 });

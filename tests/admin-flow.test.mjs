@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld, DOOR_PATH, PIN, SITE } from './helpers/fakes.mjs';
+import { counterKey } from '../worker/src/limits.js';
 
 const OWNER = { sub: '100000000000000000001', email: 'owner@example.com', name: 'Owner One' };
 const SECOND = { sub: '100000000000000000002', email: 'second@example.com', name: 'Second Two' };
@@ -197,6 +198,47 @@ test('pin: five wrong PINs lock, a right PIN is refused while locked, the lock e
   assert.equal(ok.status, 200);
   const again = await wrong();
   assert.equal(again.body.left, 4, 'a right PIN resets the count');
+});
+
+test('pin: a burst of parallel wrong PINs cannot outrun the lockout, and the right PIN is refused afterwards', async () => {
+  const world = await makeWorld();
+  await claimed(world);
+  const login = await world.signIn(OWNER);
+  const replies = await Promise.all(Array.from({ length: 25 }, () => world.call('/admin/pin', { body: { pre: login.body.pre, pin: '333333' } })));
+  const wrong = replies.filter((r) => r.status === 401).length;
+  assert.ok(wrong <= 5, `${wrong} wrong PINs were looked at`);
+  assert.ok(replies.every((r) => r.status === 401 || r.status === 429));
+  assert.equal((await world.call('/admin/pin', { body: { pre: login.body.pre, pin: PIN } })).status, 429);
+});
+
+test('pin: records from v1.1.0 (a counter object) in the database are ignored, not mistaken for attempts', async () => {
+  const world = await makeWorld();
+  await claimed(world);
+  for (const [scope, value] of [['pin-ip', '203.0.113.7'], ['pin-account', OWNER.sub]]) {
+    world.rtdb.setAt(`sec/${await counterKey(world.env.SESSION_KEY, scope, value)}`, { n: 9, w: world.now - 5, l: world.now + 500, e: world.now + 1000 });
+  }
+  assert.equal((await world.unlock(OWNER)).status, 200);
+});
+
+test('database failures: the answer stays generic, the log says what failed, and a failed claim leaves the door open to retry', async () => {
+  const lines = [];
+  const original = console.log;
+  console.log = (line) => lines.push(JSON.parse(line));
+  try {
+    const world = await makeWorld();
+    const login = await world.signIn(OWNER);
+    world.rtdb.failNext = { method: 'PUT', prefix: 'adm/', status: 403 };
+    const failed = await world.call('/admin/pin', { body: { pre: login.body.pre, pin: PIN } });
+    assert.deepEqual([failed.status, failed.body], [500, { ok: false, error: 'server_error' }]);
+    const entry = lines.find((l) => l.event === 'db_error');
+    assert.deepEqual([entry.status, entry.reason, entry.route], [403, 'PUT adm', '/admin/pin']);
+    assert.equal(world.rtdb.getAt('claim'), null, 'the claim was released');
+    assert.equal(world.rtdb.getAt('adm'), null);
+    world.now += 130; // the failed try used one of the attempts; start again with a fresh proof
+    assert.equal((await world.unlock(OWNER)).status, 200, 'the first admin can still be claimed');
+  } finally {
+    console.log = original;
+  }
 });
 
 test('pin: the lock follows the IP too, so a new sign-in does not reset it', async () => {

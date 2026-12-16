@@ -19,7 +19,8 @@ Hidden door, Google sign-in, whitelist by Google account id, 6-digit PIN, short 
 | Link preview bots consuming links | Validation happens by JS calling the Worker; bots fetch static HTML only |
 | Cross-site abuse of the Worker | Origin allow-list, no cookies, bearer tokens only |
 | Replaying a stolen Google ID token | Bound to the door ticket's nonce, `iat` within 10 minutes, ticket lives 15 minutes |
-| Two people racing to be the first admin | Conditional database write (`if-match`), exactly one wins; the PIN is still required |
+| Two people racing to be the first admin | A `first-wins` race on database timestamps, exactly one wins; the PIN is still required |
+| A burst of parallel PIN guesses | The attempt is counted and re-read before the PIN is checked, so a burst gets at most one check per free slot and then the lock |
 | An admin who is removed or revoked | Every admin call re-reads `adm/<sub>`; sessions and proofs issued before the revocation die at once |
 | Door-path probing | Wrong guesses look like any 404, 30 per IP per hour, then 429; the path is only a keyed hash in a secret |
 
@@ -52,7 +53,7 @@ Inputs validated and size-limited; every endpoint rate limited; no secret or id 
 | Invite | 12 characters, single use, 24 hours, 5 unused per admin |
 | Wrong door guesses | 30 per IP per hour |
 | Refused Google sign-ins | 10 per IP per hour |
-| Wrong PINs | lock after 5 in a row: 1 min, 5 min, 15 min, 1 h, 6 h, 24 h (per account and per IP) |
+| Wrong PINs | lock after 5 attempts in a row: 1 min, 5 min, 15 min, 1 h, 6 h, 24 h, from the newest attempt (per account and per IP); counted before the PIN is checked |
 | In-isolate burst guard (best effort) | door 20, login 12, pin 12, session 60, admin 60, hello 60 per IP per minute |
 Secrets are compared in constant time. Responses never contain the PIN hash, the path hash, any secret or a Google account id (tests assert it). The page never stores the PIN. Session data lives in sessionStorage (this tab only) and dies with the tab.
 

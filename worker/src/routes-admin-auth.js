@@ -5,9 +5,10 @@
  * Added: v1.1.0
  * Notes: after a claim or an invite the PIN answer carries a fresh admin-mode proof (`pre`), because the claim proof is single-purpose.
  *   A Google account that is not whitelisted, not the very first claimant and not holding a valid invite is refused
- *   with the generic `denied` and nothing is written except a per-IP counter. The PIN is compared in constant time as a
- *   keyed hash. The first claim and an invite are completed only after a correct PIN, with database transactions, so two
- *   people cannot both become the first admin and an invite cannot be used twice.
+ *   with the generic `denied` and nothing is written except a per-IP attempt. The PIN is compared in constant time as a
+ *   keyed hash, and only after the attempt has been counted (limits.js), so parallel guesses cannot outrun the lockout. The
+ *   first claim and an invite are completed only after a correct PIN, decided by first-wins.js, so two people cannot both
+ *   become the first admin and an invite cannot be used twice. No conditional database writes are used (v1.1.1).
  */
 import { readJson, isText } from './body.js';
 import { sameSecret } from './secret-compare.js';
@@ -17,8 +18,8 @@ import { verifyGoogleIdToken } from './google-id-token.js';
 import { POLICY } from './admin-policy.js';
 import { SUB_PATTERN, adminOnly, cleanName, maskEmail, requireAdmin } from './admin-auth.js';
 import { inviteKey, normalizeInvite } from './invites.js';
-import { addHit, clearRecord, counterKey, lockRemaining, memoryHit, peekWindow, recordFailure } from './limits.js';
-import { attemptsLeft, lockedFor } from './lockout.js';
+import { addHit, clearAttempts, counterKey, memoryHit, peekWindow, reserveAttempts } from './limits.js';
+import { firstWins } from './first-wins.js';
 import { HttpError, bad, denied, tooMany, unauthorized } from './respond.js';
 
 const burst = (ctx, scope) => {
@@ -90,22 +91,21 @@ async function pin(ctx) {
   const db = ctx.db();
   const accountKey = await counterKey(env.SESSION_KEY, 'pin-account', pre.sub);
   const ipKey = await counterKey(env.SESSION_KEY, 'pin-ip', ctx.ip);
-  const waiting = Math.max(await lockRemaining(db, accountKey, now), await lockRemaining(db, ipKey, now));
-  if (waiting > 0) throw new HttpError(429, 'locked', { retryAfter: waiting });
+
+  // The attempt is counted BEFORE the PIN is looked at. If either key is locked, or another request slipped in at the same
+  // moment (a parallel burst), nobody gets to verify: the PIN is never compared outside the lock rules.
+  const gate = await reserveAttempts(db, [accountKey, ipKey], now);
+  if (!gate.ok) throw new HttpError(429, 'locked', { retryAfter: gate.retryAfter });
 
   const given = await hashPin(env.PIN_PEPPER, body.pin);
   if (!(await sameSecret(given, env.ADMIN_PIN_HASH))) {
-    const byAccount = await recordFailure(db, accountKey, now);
-    const byIp = await recordFailure(db, ipKey, now);
-    const locked = Math.max(lockedFor(byAccount, now), lockedFor(byIp, now));
-    if (locked > 0) throw new HttpError(429, 'locked', { retryAfter: locked });
-    throw new HttpError(401, 'wrong_pin', { left: Math.min(attemptsLeft(byAccount, now), attemptsLeft(byIp, now)) });
+    if (gate.lockAfter > 0) throw new HttpError(429, 'locked', { retryAfter: gate.lockAfter });
+    throw new HttpError(401, 'wrong_pin', { left: gate.left });
   }
   try {
-    await clearRecord(db, accountKey);
-    await clearRecord(db, ipKey);
+    await Promise.all([clearAttempts(db, accountKey), clearAttempts(db, ipKey)]);
   } catch {
-    // The PIN was right. A counter that could not be cleared only expires later; it must not turn success into failure.
+    // The PIN was right. Old attempts that could not be cleared only expire later; they must not turn success into failure.
   }
 
   let record;
@@ -114,15 +114,31 @@ async function pin(ctx) {
     record = await currentRecordFor(db, pre);
     if (!(now - (record.t || 0) < 600)) await db.patch(`adm/${pre.sub}`, { t: now });
   } else if (pre.m === 'claim') {
-    const { value, etag } = await db.getWithEtag('adm');
+    // The whitelist must still be empty, and exactly one of several parallel claimants wins (first-wins.js).
+    if ((await db.shallow('adm')) !== null) throw denied();
+    const race = await firstWins(db, 'claim');
+    if (!race.won) throw denied();
     record = { l: pre.em || '', n: pre.nm || '', c: now, t: now };
-    if (value !== null || !(await db.putIf('adm', { [pre.sub]: record }, etag))) throw denied();
+    try {
+      await db.put(`adm/${pre.sub}`, record);
+    } catch (error) {
+      await db.remove('claim').catch(() => {}); // let the next try win instead of leaving the door shut
+      throw error;
+    }
     first = true;
   } else if (pre.m === 'invite' && isText(pre.iv, 1, 64, /^[A-Za-z0-9_-]+$/)) {
-    const used = await db.transaction(`inv/${pre.iv}`, (current) => (current && current.e > now ? null : undefined));
-    if (!used.committed) throw denied();
+    const invite = await db.get(`inv/${pre.iv}`);
+    if (!invite || !(invite.e > now)) throw denied();
+    const race = await firstWins(db, `inv/${pre.iv}/use`);
+    if (!race.won) throw denied();
     record = { l: pre.em || '', n: pre.nm || '', c: now, t: now };
-    await db.put(`adm/${pre.sub}`, record);
+    try {
+      await db.put(`adm/${pre.sub}`, record);
+    } catch (error) {
+      await db.remove(`inv/${pre.iv}/use`).catch(() => {}); // the invite stays usable
+      throw error;
+    }
+    await db.remove(`inv/${pre.iv}`); // single use: gone
   } else {
     throw unauthorized();
   }

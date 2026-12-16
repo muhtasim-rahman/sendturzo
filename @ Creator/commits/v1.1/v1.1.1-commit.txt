@@ -1,0 +1,11 @@
+fix: v1.1.1 PIN step no longer fails on the live database
+
+- Remove ETag and conditional writes from the database client (only plain GET, PUT, PATCH, DELETE remain)
+- Count PIN attempts as separate child records and reserve each attempt before the PIN is checked
+- Decide the first-admin claim and invite redemption with a first-wins race on database timestamps
+- Release the claim and the invite when the admin record cannot be written, so a retry can succeed
+- Log database failures with status and a short label, and unexpected errors with their name
+- Ignore old v1.1.0 counter records under sec/
+- Make the test database refuse conditional headers and shuffle parallel calls
+- Add tests for parallel PIN bursts, first-wins, legacy records and failure logging (122 tests)
+- Update architecture, security, testing docs and context files

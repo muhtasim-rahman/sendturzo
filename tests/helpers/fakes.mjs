@@ -1,7 +1,7 @@
 /*
  * Purpose: test doubles for the Worker: a fake Google (public keys, ID tokens, OAuth token endpoint), a fake Realtime Database
- *   that follows the REST rules the client relies on (ETag, If-Match, shallow, PUT/PATCH/DELETE), and a `makeWorld` that wires
- *   a complete environment, a fake clock and a request helper.
+ *   that follows the plain REST rules the client relies on (shallow, server timestamps, PUT/PATCH/DELETE; it REFUSES conditional
+ *   headers on purpose), and a `makeWorld` that wires a complete environment, a fake clock and a request helper.
  * Added: v1.1.0
  * Notes: RSA keys are generated at test time; nothing secret is stored in this file. Not a test file itself (no `.test.`).
  */
@@ -71,18 +71,19 @@ export class FakeGoogle {
 
 /* ---------- fake Realtime Database ---------- */
 
-const hashText = (text) => {
-  let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
-  return `e${(h >>> 0).toString(16)}${text.length}`;
-};
-
 export class FakeRtdb {
   constructor() {
     this.data = {};
     this.requests = 0;
     this.writes = 0;
     this.log = [];
+    this.ticks = 0;
+    this.failNext = null; // { method, prefix, status } makes the next matching call fail once
+  }
+
+  /** The database's own clock for `{".sv": "timestamp"}`: strictly increasing, like commit order. */
+  serverTime() {
+    return 1_800_000_000_000 + ++this.ticks;
   }
 
   getAt(path) {
@@ -116,33 +117,35 @@ export class FakeRtdb {
     }
   }
 
-  etagAt(path) {
-    const value = this.getAt(path);
-    return value === null ? 'null_etag' : hashText(JSON.stringify(value));
-  }
-
+  /** Behaves like the REST API for the plain calls the Worker uses. Anything else is refused, so a change that starts using
+   *  conditional writes (ETag, if-match) fails the tests instead of failing on the live database. */
   async handle(url, init = {}) {
     this.requests++;
+    for (let i = 0; i < this.requests % 4; i++) await new Promise((resolve) => setImmediate(resolve)); // shake up the order of parallel calls
     const method = init.method || 'GET';
     const headers = new Headers(init.headers || {});
     if (headers.get('Authorization') !== 'Bearer fake-access-token') return new Response('{"error":"Permission denied"}', { status: 401 });
+    if (headers.has('if-match') || headers.has('x-firebase-etag')) return new Response('{"error":"conditional requests are not used by this Worker"}', { status: 400 });
     const parsed = new URL(url);
+    for (const key of parsed.searchParams.keys()) if (!['shallow', 'print'].includes(key)) return new Response('{"error":"unexpected query"}', { status: 400 });
     const path = decodeURIComponent(parsed.pathname.replace(/^\//, '').replace(/\.json$/, ''));
     this.log.push(`${method} ${path}`);
-    const match = headers.get('if-match');
-    if (match && match !== this.etagAt(path)) return new Response(JSON.stringify(this.getAt(path)), { status: 412 });
+    if (this.failNext && this.failNext.method === method && path.startsWith(this.failNext.prefix)) {
+      const { status } = this.failNext;
+      this.failNext = null;
+      return new Response('{"error":"injected"}', { status });
+    }
 
     if (method === 'GET') {
       let value = this.getAt(path);
       if (parsed.searchParams.get('shallow') === 'true' && value && typeof value === 'object') value = Object.fromEntries(Object.keys(value).map((k) => [k, true]));
-      const res = new Response(JSON.stringify(value), { status: 200 });
-      if (headers.get('X-Firebase-ETag') === 'true') res.headers.set('ETag', this.etagAt(path));
-      return res;
+      return new Response(JSON.stringify(value), { status: 200 });
     }
     this.writes++;
     const silent = parsed.searchParams.get('print') === 'silent';
-    if (method === 'PUT') this.setAt(path, JSON.parse(init.body));
-    else if (method === 'PATCH') for (const [k, v] of Object.entries(JSON.parse(init.body))) this.setAt(`${path}/${k}`, v);
+    const resolve = (value) => (value && typeof value === 'object' && value['.sv'] === 'timestamp' ? this.serverTime() : value);
+    if (method === 'PUT') this.setAt(path, resolve(JSON.parse(init.body)));
+    else if (method === 'PATCH') for (const [k, v] of Object.entries(JSON.parse(init.body))) this.setAt(`${path}/${k}`, resolve(v));
     else if (method === 'DELETE') this.setAt(path, null);
     else return new Response('{}', { status: 405 });
     return silent ? new Response(null, { status: 204 }) : new Response('null', { status: 200 });

@@ -1,7 +1,7 @@
 /*
- * Purpose: tests for the Realtime Database client: token caching, retry on a revoked token, path safety, transactions
- *   that cannot lose an update, conditional writes, and errors that never carry response text.
- * Added: v1.1.0
+ * Purpose: tests for the Realtime Database client: token caching, retry on a revoked token, path safety, patch with null,
+ *   and errors that carry only a status and a short label, never response text.
+ * Added: v1.1.0 (transaction and conditional write tests removed in v1.1.1 with the feature)
  * Notes: runs against the fake database in tests/helpers/fakes.mjs. No network.
  */
 import test from 'node:test';
@@ -64,43 +64,27 @@ test('rtdb: unsafe paths never leave the Worker', async () => {
   assert.equal(world.rtdb.requests, before);
 });
 
+test('rtdb: a failed call says what failed (method, first path segment, status) and nothing else', async () => {
+  const world = await makeWorld();
+  const db = await dbOf(world);
+  world.rtdb.failNext = { method: 'PUT', prefix: 'sec/', status: 403 };
+  await assert.rejects(db.put('sec/abc123/def456', 1), (e) => e instanceof DbError && e.status === 403 && e.op === 'PUT sec' && !String(e.stack).includes('abc123'));
+  await assert.rejects(db.get('bad path'), (e) => e.op === 'GET path' && e.status === 0);
+});
+
+test('rtdb: patch with null deletes a child', async () => {
+  const world = await makeWorld();
+  const db = await dbOf(world);
+  await db.put('n', { a: 1, b: 2 });
+  await db.patch('n', { a: null, c: 3 });
+  assert.deepEqual(await db.get('n'), { b: 2, c: 3 });
+});
+
 test('rtdb: errors are generic and carry no response text', async () => {
   const world = await makeWorld();
   const failing = async (url, init) => (String(url).startsWith(DB_URL) ? new Response('secret details here', { status: 500 }) : world.fetchFn(url, init));
   const db = createDb(world.env, { fetchFn: failing, nowMs: () => world.now * 1000 });
   await assert.rejects(db.get('a'), (error) => error instanceof DbError && error.message === 'database_error' && error.status === 500 && !String(error.stack).includes('secret details'));
-});
-
-test('rtdb: conditional write succeeds on the current version and fails on a stale one', async () => {
-  const world = await makeWorld();
-  const db = await dbOf(world);
-  const missing = await db.getWithEtag('lock');
-  assert.equal(missing.value, null);
-  assert.equal(missing.etag, 'null_etag');
-  assert.equal(await db.putIf('lock', { by: 'a' }, missing.etag), true);
-  assert.equal(await db.putIf('lock', { by: 'b' }, missing.etag), false);
-  assert.deepEqual(await db.get('lock'), { by: 'a' });
-  const current = await db.getWithEtag('lock');
-  assert.equal(await db.removeIf('lock', 'stale'), false);
-  assert.equal(await db.removeIf('lock', current.etag), true);
-});
-
-test('rtdb: transactions never lose an update, even when run in parallel', async () => {
-  const world = await makeWorld();
-  const db = await dbOf(world);
-  const bump = () => db.transaction('counter', (n) => (n || 0) + 1);
-  await Promise.all([bump(), bump(), bump(), bump()]);
-  assert.equal(await db.get('counter'), 4);
-});
-
-test('rtdb: a transaction can abort, delete and report', async () => {
-  const world = await makeWorld();
-  const db = await dbOf(world);
-  await db.put('v', 5);
-  assert.deepEqual(await db.transaction('v', () => undefined), { committed: false, value: 5 });
-  assert.equal(await db.get('v'), 5);
-  assert.deepEqual(await db.transaction('v', () => null), { committed: true, value: null });
-  assert.equal(await db.get('v'), null);
 });
 
 test('service account: bad JSON and bad URL give fixed messages', async () => {

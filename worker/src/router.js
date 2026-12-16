@@ -8,7 +8,7 @@
 import { corsHeaders, isAllowedOrigin } from './cors.js';
 import { json, notFound, forbidden, methodNotAllowed, serverError, fromHttpError, HttpError } from './respond.js';
 import { log } from './log.js';
-import { createDb } from './rtdb.js';
+import { createDb, DbError } from './rtdb.js';
 import { ipOf } from './admin-auth.js';
 import { publicRoutes } from './routes-public.js';
 import { adminAuthRoutes } from './routes-admin-auth.js';
@@ -55,7 +55,9 @@ export async function handle(request, env, deps = {}) {
       log('info', 'refused', { route: url.pathname, status: error.status, reason: error.code, ms: Date.now() - started });
       return fromHttpError(error, cors);
     }
-    log('error', 'unhandled', { route: url.pathname, status: 500, ms: Date.now() - started });
+    // A database failure says what failed (method, first path segment, HTTP status) so it can be found in the Cloudflare log.
+    if (error instanceof DbError) log('error', 'db_error', { route: url.pathname, status: error.status, reason: error.op, ms: Date.now() - started });
+    else log('error', 'unhandled', { route: url.pathname, status: 500, reason: String((error && error.name) || 'Error').slice(0, 40), ms: Date.now() - started });
     return serverError(cors);
   }
 }
