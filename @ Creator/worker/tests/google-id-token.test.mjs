@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyGoogleIdToken, resetGoogleCaches } from '../worker/src/google-id-token.js';
+import { verifyGoogleIdToken, resetGoogleCaches } from '../src/google-id-token.js';
 import { FakeGoogle, CLIENT_ID } from './helpers/fakes.mjs';
 
 const NOW = 1_800_000_000;

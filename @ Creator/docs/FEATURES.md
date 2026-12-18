@@ -54,7 +54,7 @@ Status: `planned` until built. Version = the major part that delivers it.
 | ID | Feature | Ver |
 |---|---|---|
 | W-01 | CI: hosting and rules deploy, smoke test | 1.0 |
-| W-02 | Worker auto deploy (Workers Builds) | 1.0 |
+| W-02 | Worker deploy: by hand, one pasteable file per version in `@ Creator/worker/` (Workers Builds dropped in v1.1.2) | 1.0 |
 | W-03 | Gate: `check.mjs` and tests | 1.0 |
 | W-04 | Rate limiter | 1.1 |
 | S-01 | CSP and security headers | 1.0 |

@@ -20,7 +20,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 else
   find . -type f \
     -not -path './.git/*' -not -path './node_modules/*' -not -path './@ Versions/*' -not -path './@ TEST/*' \
-    -not -path './.temp_files/*' -not -path './.wrangler/*' -not -path './.firebase/*' \
+    -not -path './.temp_files/*' -not -path '*/.wrangler/*' -not -path '*/.firebase/*' \
     -not -name '*.env' -not -name '.env' -not -name '.env.*' -not -name '*.zip' -not -name '*.log' \
     -not -name '.DS_Store' -not -name 'Thumbs.db' -print0 \
     | sed -z 's|^\./||' | xargs -0 zip -X -q "$out" --

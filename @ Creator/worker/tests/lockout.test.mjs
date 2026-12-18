@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCK_STEPS, FREE_ATTEMPTS, attemptsIn, attemptsLeft, lockRemaining, lockSecondsFor, staleIds, windowCount, windowRetryAfter } from '../worker/src/lockout.js';
+import { LOCK_STEPS, FREE_ATTEMPTS, attemptsIn, attemptsLeft, lockRemaining, lockSecondsFor, staleIds, windowCount, windowRetryAfter } from '../src/lockout.js';
 
 const NOW = 1_800_000_000;
 /** An attempt list with `count` attempts at `at` seconds. */

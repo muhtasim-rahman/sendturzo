@@ -2,15 +2,15 @@
 /*
  * Purpose: make the two secret hashes the Worker needs for the admin door (ADMIN_PIN_HASH and ADMIN_PATH_HASH), and
  *   optionally a fresh random secret or door path. Runs on the owner's own machine (Termux or computer); nothing is sent anywhere.
- * Added: v1.1.0
+ * Added: v1.1.0 (moved to `@ Creator/worker/tools/` in v1.1.2)
  * Notes: Node built-ins only (R1). The PIN, the pepper and the door path are typed with the screen hidden and are never
  *   written to a file or printed again; only the two hashes are printed. The hash code is the Worker's own
- *   (worker/src/admin-secrets.js), so the two cannot disagree.
- *   Usage: `node tools/make-pin-hash.mjs` (asks), `--new-key` (random SESSION_KEY or PIN_PEPPER value), `--new-path` (random door path).
+ *   (`@ Creator/worker/src/admin-secrets.js`), so the two cannot disagree.
+ *   Usage: `node "@ Creator/worker/tools/make-pin-hash.mjs"` (asks), `--new-key` (random SESSION_KEY or PIN_PEPPER value), `--new-path` (random door path).
  */
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { hashDoorPath, hashPin, isValidDoorPath, isValidPin } from '../worker/src/admin-secrets.js';
+import { hashDoorPath, hashPin, isValidDoorPath, isValidPin } from '../src/admin-secrets.js';
 
 /** A PIN that is too easy to guess: one repeated digit, a run up or down, or a repeated pair or triple. */
 export function weakPin(pin) {
@@ -35,7 +35,7 @@ export const randomSecret = (bytes = 32) => crypto.randomBytes(bytes).toString('
 let leftover = ''; // text already read from a piped stdin but not yet used (several answers can arrive in one chunk)
 
 /** Read one line without echoing it. Falls back to plain lines when stdin is not a terminal (pipes, tests). */
-function readHidden(question, stdin = process.stdin, stdout = process.stdout) {
+export function readHidden(question, stdin = process.stdin, stdout = process.stdout) {
   return new Promise((resolve, reject) => {
     stdout.write(question);
     if (!stdin.isTTY) {

@@ -16,5 +16,5 @@ Files go up byte for byte (no compression, no re-encoding), in chunks, with live
 Commands: `Start v1.x.0` · `Continue v1.x.y` · `Fix: <what>` · `Review` · `Plan: <topic>` · `Setup help`
 
 ## Folders
-See `@ Creator/STRUCTURE.md`. Short version: `public/` is the website, `worker/` is the Cloudflare Worker,
-`database/` holds RTDB rules, `tools/` and `tests/` hold the gate scripts, `@ Creator/` is the AI workspace.
+See `@ Creator/STRUCTURE.md`. Short version: `public/` is the website, `database/` holds the RTDB rules, `tools/` and `tests/` hold the gate scripts and
+the site tests, and `@ Creator/` is the AI workspace. The Cloudflare Worker lives inside it (`@ Creator/worker/`), one pasteable file per version.

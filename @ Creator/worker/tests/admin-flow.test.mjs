@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld, DOOR_PATH, PIN, SITE } from './helpers/fakes.mjs';
-import { counterKey } from '../worker/src/limits.js';
+import { counterKey } from '../src/limits.js';
 
 const OWNER = { sub: '100000000000000000001', email: 'owner@example.com', name: 'Owner One' };
 const SECOND = { sub: '100000000000000000002', email: 'second@example.com', name: 'Second Two' };

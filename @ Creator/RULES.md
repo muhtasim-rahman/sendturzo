@@ -22,7 +22,7 @@ Hard rules. A gate failure or a rule break blocks delivery.
 - Constant-time comparison for PIN, tokens and hashes. Hash PIN with a pepper. Lockout escalates on wrong attempts.
 - Admin session token lives in memory plus `sessionStorage` through `store.js`, expires, and is revocable.
 - No `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `eval` with any non-constant string. User text uses `textContent`. File names from receivers are always untrusted.
-- Browser storage only through `js/core/store.js` (small prefs in localStorage, queues and sessions in IndexedDB). One listed exception: `js/core/theme-boot.js` reads the saved theme key before first paint so there is no flash (it is on the gate's allow-list).
+- Browser storage only through `js/core/store.js` (small prefs in localStorage, queues and sessions in IndexedDB).
 - Strict CSP, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `noindex` on every page. Details: `docs/SECURITY.md`.
 
 ## R4 Privacy
@@ -70,3 +70,9 @@ Hard rules. A gate failure or a rule break blocks delivery.
 ## R12 Working style
 - Plan first, build after approval. Iterate in small steps. Be honest about limits. Prefer the simplest design that is secure.
 - Free tools only. Fewest platforms. If something needs a paid plan, say so and offer a free path.
+
+## Amendments (append-only; each one adds to or changes the rule above it, dated)
+- **A1 (2026-12-16, v1.1.0)** to R3 browser storage: one listed exception, `public/js/core/theme-boot.js` reads the saved theme key before first paint so there is no flash. It is on the gate's allow-list.
+- **A2 (2026-12-16, v1.1.2)** to R3, R10 and the paths in this file: the Worker no longer lives in `worker/`. Its source is `@ Creator/worker/src/` (so `worker/src/log.js` is now `@ Creator/worker/src/log.js`, `worker/src/version.js` is `@ Creator/worker/src/version.js`). The Worker is deployed by hand: each version has a single file `@ Creator/worker/v<version>/worker.js` that the owner pastes into the Cloudflare dashboard. Old version files are never edited or deleted. The gate checks that the file of the current version equals a fresh bundle of the source (`node "@ Creator/worker/tools/bundle.mjs"` makes it). Cloudflare Workers Builds and any GitHub step that waits for the Worker are not used.
+- **A3 (2026-12-16, v1.1.2)** to D-18 (nothing outside `@ Creator/` may depend on it): everything that needs the Worker source (its tests, the PIN hash tool, the door check, the bundler) lives in `@ Creator/worker/`, so deleting `@ Creator/` leaves a repo whose gate and tests still pass. A test of this is part of every delivery (copy the project, delete `@ Creator/`, run `node tools/check.mjs --tests`).
+

@@ -1,0 +1,11 @@
+chore: v1.1.2 deploy the Worker by hand and keep it inside @ Creator
+
+- Remove the worker-health job from deploy.yml; the workflow no longer waits for or deploys the Worker
+- Move the Worker source, its tests and tools into "@ Creator/worker/" so deleting @ Creator removes them together
+- Add a dependency-free bundler and one pasteable worker.js per version (v1.1.1 and v1.1.2 stored)
+- Make the gate check that the current worker.js equals a fresh bundle, that no old-layout files are left, and that it passes without @ Creator
+- Run the end-to-end Worker tests against the bundle itself
+- Add check-door tool and door outcome logging to tell a wrong path from a broken Worker
+- Fix the Google sign-in button showing a light backdrop in dark mode
+- Restore the empty STRUCTURE.md and move the RULES.md storage exception into an appended amendment
+- Shorten the manual Worker smoke check; update setup guide, architecture, security and context files

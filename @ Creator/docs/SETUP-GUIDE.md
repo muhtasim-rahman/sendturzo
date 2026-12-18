@@ -22,9 +22,9 @@ GitHub repo (private), Firebase project `sendturzo`, Cloudflare Worker `sendturz
 | `FIREBASE_SERVICE_ACCOUNT` | Secret | v1.0.0 | `sendturzo-worker` service account-এর JSON key (পুরো JSON)। Firebase-এর ডিফল্ট Admin SDK key-ও চলে, কিন্তু ওটার ক্ষমতা অনেক বেশি; Worker-এর জন্য শুধু Realtime Database Admin role-এর আলাদা account নিরাপদ |
 | `SPIKE_KEY` | Secret | v1.0.0 (অস্থায়ী) | **v1.1.0-এ আর লাগে না, মুছে দাও** (spike পাতা আর Worker route সরানো হয়েছে) |
 | `GOOGLE_CLIENT_ID` | Text | v1.1 (আগে spike-এও লেগেছিল) | Google Cloud → OAuth client (শুধু public id)। v1.1.0 থেকে Worker এটা শুধু দরজা পেরোনো ব্যক্তিকে দেয় |
-| `SESSION_KEY` | Secret | v1.1 | `node tools/make-pin-hash.mjs --new-key` (কমপক্ষে ৩২ অক্ষর; এই মান বদলালে সব session আর proof একসঙ্গে বাতিল হয়) |
+| `SESSION_KEY` | Secret | v1.1 | `node "@ Creator/worker/tools/make-pin-hash.mjs" --new-key` (কমপক্ষে ৩২ অক্ষর; এই মান বদলালে সব session আর proof একসঙ্গে বাতিল হয়) |
 | `PIN_PEPPER` | Secret | v1.1 | একই কমান্ডে আলাদা একটা মান (কমপক্ষে ১৬ অক্ষর)। **একবার ঠিক করে আর বদলাবে না**; বদলালে PIN আর path hash আবার বানাতে হবে |
-| `ADMIN_PIN_HASH` | Secret | v1.1 | `node tools/make-pin-hash.mjs` (নিচের ধাপ ৩) |
+| `ADMIN_PIN_HASH` | Secret | v1.1 | `node "@ Creator/worker/tools/make-pin-hash.mjs"` (নিচের ধাপ ৩) |
 | `ADMIN_PATH_HASH` | Secret | v1.1 | একই কমান্ড, তোমার লম্বা গোপন path থেকে |
 | `GOOGLE_CLIENT_SECRET` | Secret | v1.2 | Google Cloud → OAuth client |
 | `TOKEN_KEY` | Secret | v1.2 | নিজে বানানো random |
@@ -47,7 +47,7 @@ Random মান বানানোর উপায় (Termux বা কম্�
    - প্রতিটার Keys → Add key → JSON নামাও। ফাইল project-এর বাইরে রাখো।
 4. JSON মান বসাও: `sendturzo-worker`-এর পুরো JSON → Cloudflare secret `FIREBASE_SERVICE_ACCOUNT`; `sendturzo-ci`-এর পুরো JSON → GitHub secret `FIREBASE_SERVICE_ACCOUNT`।
 5. Cloudflare variable বসাও: `PUBLIC_SITE`, `DB_URL`।
-6. **Cloudflare Workers Builds**: Worker `sendturzo` → Settings → Builds → Connect → GitHub repo `muhtasim-rahman/sendturzo`, branch `main`, root directory `worker`। (Cloudflare-এর GitHub app-কে private repo-র access দিতে হবে।) Dashboard-এ Worker-এর নাম আর `wrangler.toml`-এর `name` এক হতে হবে।
+6. (v1.1.2 থেকে বাদ, নিচের "v1.1.2" অংশ দেখো) **Cloudflare Workers Builds**: Worker `sendturzo` → Settings → Builds → Connect → GitHub repo `muhtasim-rahman/sendturzo`, branch `main`, root directory `worker`। (Cloudflare-এর GitHub app-কে private repo-র access দিতে হবে।) Dashboard-এ Worker-এর নাম আর `wrangler.toml`-এর `name` এক হতে হবে।
 7. **Google Cloud → APIs & Services → Library**: **Google Drive API** Enable।
 8. (Spike S-1/S-2-র জন্য) OAuth consent screen: User type External, app name `SendTurzo`, scope `.../auth/drive.file`, তারপর **Publish app → In production**। এটা না করলে refresh token ৭ দিনে মরে যায় (v1.2-তে লাগবে)। Spike-এর জন্য Testing অবস্থায়ও চলবে, শুধু তোমার নিজের Google account **Test users**-এ যোগ করে নিও।
 9. Credentials → Create → **OAuth client ID** → Web application। Authorized JavaScript origin: `https://sendturzo.web.app`। Redirect URI এখন লাগবে না (v1.2-তে লাগবে)। Client id Cloudflare variable `GOOGLE_CLIENT_ID`-এ বসাও আর `.env`-এ রাখো। Client secret এখন লাগবে না; v1.2-তে শুধু Cloudflare secret-এ যাবে।
@@ -68,7 +68,7 @@ Repo-তে `.github/workflows/deploy.yml` আছে। `main`-এ প্রত�
 প্রথম run-এ কী দেখলে কী বুঝবে:
 - **Deploy hosting সবুজ:** সাইট live, security header ঠিক।
 - **Deploy database rules লাল, error-এ 401 বা "Permission denied":** কিছু setup-এ service account দিয়ে Realtime Database rules deploy হয় না। তখন `database/rules.json`-এর লেখা Firebase Console → Realtime Database → Rules-এ বসাও, আর workflow-এর `rules` job-এ `if: false` দাও। Database locked mode-এ আছে, তাই এর মধ্যে কিছু খোলা থাকে না।
-- **Worker health লাল:** Cloudflare Workers Builds হয়তো এখনো শেষ হয়নি বা যুক্ত হয়নি। Job নিজে ৪ মিনিট অপেক্ষা করে retry করে। Dashboard-এ Worker-এর deployment আছে কি না দেখো।
+- **Worker health লাল:** (v1.1.2 থেকে এই job নেই। Worker নিয়ে এখন কোনো job অপেক্ষা করে না।)
 - **Gate লাল:** error-এ ফাইল আর লাইন লেখা থাকবে। আমাকে দিও।
 
 ## v1.0.0: spike (শেষ, আর চালাতে হবে না)
@@ -77,10 +77,10 @@ Spike-এর ফল `context/CONTEXT-v1.0.md`-এ লেখা আছে। `/sp
 ## v1.1.0 শুরুর আগে (push করার **আগে**)
 Worker প্রতিটা push-এ নিজে deploy হয়ে যায়। তাই নিচের secret আগে বসাও; নইলে admin দরজা বন্ধ (404) থেকে যাবে। (কিছু বাদ থাকলে Worker log-এ `admin_dark` লাইনে বাদ পড়া variable-এর **নাম** লেখা থাকে, মান না।)
 1. Project folder-এ (Termux বা কম্পিউটারে) চালাও:
-   - `node tools/make-pin-hash.mjs --new-key` **দুবার**। দুটো আলাদা মান পাবে: একটা `SESSION_KEY`, একটা `PIN_PEPPER`। দুটোই তোমার secrets folder-এ (project-এর বাইরে) লিখে রাখো।
-   - `node tools/make-pin-hash.mjs --new-path` একবার। এটা তোমার গোপন admin path (৪৩ অক্ষর)। secrets folder-এ রাখো। chat-এ দেবে না, কোথাও link করবে না, শুধু তোমার browser-এর bookmark-এ থাকতে পারে।
+   - `node "@ Creator/worker/tools/make-pin-hash.mjs" --new-key` **দুবার**। দুটো আলাদা মান পাবে: একটা `SESSION_KEY`, একটা `PIN_PEPPER`। দুটোই তোমার secrets folder-এ (project-এর বাইরে) লিখে রাখো।
+   - `node "@ Creator/worker/tools/make-pin-hash.mjs" --new-path` একবার। এটা তোমার গোপন admin path (৪৩ অক্ষর)। secrets folder-এ রাখো। chat-এ দেবে না, কোথাও link করবে না, শুধু তোমার browser-এর bookmark-এ থাকতে পারে।
 2. ৬ সংখ্যার একটা PIN ঠিক করো (123456, 111111, 654321-এর মতো সহজ PIN tool মানবে না)। মনে রাখো, কোথাও লিখে chat-এ দেবে না।
-3. `node tools/make-pin-hash.mjs` চালাও। পর্দায় কিছু দেখা যাবে না; পরপর দাও: `PIN_PEPPER`, PIN (দুবার), গোপন path। শেষে দুটো লাইন ছাপবে: `ADMIN_PIN_HASH=...` আর `ADMIN_PATH_HASH=...`।
+3. `node "@ Creator/worker/tools/make-pin-hash.mjs"` চালাও। পর্দায় কিছু দেখা যাবে না; পরপর দাও: `PIN_PEPPER`, PIN (দুবার), গোপন path। শেষে দুটো লাইন ছাপবে: `ADMIN_PIN_HASH=...` আর `ADMIN_PATH_HASH=...`।
 4. Cloudflare → Workers & Pages → `sendturzo` → Settings → Variables and Secrets: **Secret** হিসেবে যোগ করো `SESSION_KEY`, `PIN_PEPPER`, `ADMIN_PIN_HASH`, `ADMIN_PATH_HASH`। `GOOGLE_CLIENT_ID` (Text) আছে কি না দেখো।
 5. Cloudflare-এর `SPIKE_KEY` secret মুছে দাও।
 6. Google Cloud → APIs & Services → Credentials → তোমার OAuth client: Authorized JavaScript origins-এ `https://sendturzo.web.app` আছে কি না দেখো। OAuth consent screen যদি **Testing** অবস্থায় থাকে, তোমার Google account **Test users**-এ থাকতে হবে। পরে আরেকজনকে admin ইনভাইট করলে তার Google account-ও Test users-এ যোগ করতে হবে (অথবা app-কে **In production** করো; শুধু basic sign-in scope থাকলে সাধারণত আলাদা যাচাই লাগে না [যাচাই বাকি])।
@@ -99,7 +99,36 @@ Worker প্রতিটা push-এ নিজে deploy হয়ে যায
 - GitHub account-এ **2-step verification** চালু রাখো। এটাই সবচেয়ে বড় সুরক্ষা। কাউকে collaborator করবে না।
 - Repo → Settings → Code security: **Secret scanning** আর **Push protection** চালু করো (free)।
 - Zip বা screenshot যার-তার সঙ্গে শেয়ার করবে না।
-- Public করতে চাইলে আগে `docs/SECURITY.md`-এর ৯ নম্বর অংশ পড়ো, আর আমাকে বলো; তখন `worker/` আর rules আলাদা private repo-তে সরানোর পথ আছে।
+- Public করতে চাইলে আগে `docs/SECURITY.md`-এর ৯ নম্বর অংশ পড়ো, আর আমাকে বলো; তখন শুধু `@ Creator` মুছে দিলেই Worker-এর কোড আর docs বেরিয়ে যায় (v1.1.2 থেকে)। Git history থেকেও মুছতে চাইলে আমাকে বলো।
+
+## v1.1.2: Worker এখন নিজে paste করবে (Cloudflare-এর auto-deploy বন্ধ)
+### ১. পুরনো ফাইল মুছো (zip কখনো পুরনো ফাইল মোছে না)
+Zip খোলার **আগে** project folder-এ (`.git`, `.env` ছোঁবে না) এগুলো মুছে দাও, নইলে CI লাল হবে (gate নিজেই বলবে কোন ফাইল পড়ে আছে):
+```
+rm -rf worker tests/helpers tools/make-pin-hash.mjs
+rm -f tests/tokens.test.mjs tests/lockout.test.mjs tests/limits.test.mjs tests/rtdb.test.mjs tests/google-id-token.test.mjs tests/admin-flow.test.mjs tests/worker.test.mjs
+```
+তারপর zip-এর সব ফাইল project-এ বসাও।
+### ২. Cloudflare থেকে GitHub খুলে ফেলো
+1. Cloudflare → Workers & Pages → `sendturzo` → **Settings → Builds** → Git repository → **Disconnect**। Cloudflare-এর নিয়ম অনুযায়ী আগের deployment চলতেই থাকে।
+2. (পরিষ্কার রাখতে, ঐচ্ছিক) GitHub → Settings → Applications → Installed GitHub Apps → Cloudflare-এর app → Configure → এই repo-র access সরাও [মেনুর ঠিক নাম যাচাই বাকি]।
+3. Worker-এর Settings → Variables and Secrets আগের মতোই থাকে (সেগুলো Worker-এর, Builds-এর নয়)। একবার দেখে নাও।
+4. আর কিছু লাগে না। `wrangler.toml` আর `worker` folder repo থেকে সরে গেছে, GitHub Actions-এ Worker-এর কোনো job নেই।
+### ৩. প্রতিটি version-এ Worker বদলানো (প্রতিবার)
+1. Zip-এ `@ Creator/worker/v<version>/worker.js` ফাইলটা খোলো, পুরোটা কপি করো (Select all, Copy)।
+2. Cloudflare → Workers & Pages → `sendturzo` → **Edit code** → আগের কোড সব মুছে paste → **Deploy**।
+3. `https://sendturzo.programs-turzo.workers.dev/health` খুলে `version` মিলিয়ে নাও।
+4. পুরনো version-এ ফিরতে চাইলে সেই version-এর `worker.js` একইভাবে paste করো। পুরনো সব version ওই folder-এ থাকে, কখনো মোছা হয় না।
+5. Edit code বোতাম না এলে বা paste নিলে না: [যাচাই বাকি, প্রথমবার দেখা হবে] আমাকে বলো। বিকল্প হিসেবে `@ Creator/worker/wrangler.toml` আছে (Termux থেকে `wrangler deploy`)।
+### ৪. "দরজার path দিলে page not found" হলে কীভাবে দেখবে
+1. `https://sendturzo.programs-turzo.workers.dev/health` ব্রাউজারে খোলো। `{"ok":true,...,"version":"..."}` আসলে Worker চলছে, আর version বলে দেয় কোনটা চলছে।
+2. `node "@ Creator/worker/tools/check-door.mjs"` চালাও, পর্দায় কিছু না দেখিয়ে গোপন path চাইবে। শেষে সাদা কথায় বলবে দরজা খোলা, বন্ধ, না Worker ভাঙা।
+3. ব্রাউজারে সেই পাতায় F12 → Network → `door` নামের request-এ ক্লিক করে Status আর Response দেখো।
+4. Cloudflare → Worker → Logs: `door` লাইনে `reason` থাকে: `opened`, `wrong_path`, `bad_shape`, `blocked`। `db_error` বা `unhandled` লাইন মানে Worker ভেতরে ভেঙেছে।
+### ৫. Google Cloud: publish আটকে গেলে
+- **এখনকার admin sign-in-এর জন্য Publish লাগে না।** Google-এর নিয়মে শুধু name, email আর profile (openid) চাইলে ব্যবহারকারীকে test user তালিকায় থাকতে হয় না, সতর্কবার্তা আসে না, আর authorization ৭ দিনে মরে না।
+- **v1.2 (Drive)-এ সমস্যা:** Testing অবস্থায় Drive-এর মতো অন্য scope চাইলে refresh token ৭ দিনে মরে যায়। তখন হয় Publish করতে হবে, নয়তো প্রতি সপ্তাহে Drive আবার সংযুক্ত করতে হবে। Publish আটকালে v1.2-তে আমি "Drive আবার সংযুক্ত করুন" বোতাম রাখব।
+- Publish চেষ্টা করতে চাইলে Branding পাতায় logo সরিয়ে শুধু app name আর support email রাখো। Google লিখেছে name আর logo দেখাতে হলেই brand verification লাগে। তবু কিছু মানুষের ক্ষেত্রে Publish বোতাম আটকে থাকে বলে Google-এর community-তে রিপোর্ট আছে, নিশ্চিত সমাধান নেই।
 
 ## v1.2 শুরুর আগে
 - Google Cloud → Credentials → OAuth client: Redirect URI যোগ করো (`https://sendturzo.programs-turzo.workers.dev/...`, AI সঠিক path বলবে)।

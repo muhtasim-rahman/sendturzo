@@ -1,6 +1,7 @@
 /*
  * Purpose: tests for the browser-side logic that needs no DOM: storage wrapper, language resolver and strings, idle clock,
  *   PIN reducer, soft deterrent, API wrapper, theme choice, relative time, and consistency checks between code and i18n files.
+ *   Nothing here may import from `@ Creator/` (D-18): the Worker's own tests live in `@ Creator/worker/tests/`.
  * Added: v1.1.0
  * Notes: runs in Node with fakes. The DOM screens are covered by the manual checks in docs/TESTING.md (v1.1 section).
  */
@@ -19,8 +20,6 @@ import { formatRelative } from '../public/js/core/format.js';
 import { readClaims } from '../public/js/hub/token-view.js';
 import { messageFor } from '../public/js/hub/signin.js';
 import { hasIcon } from '../public/js/core/icons.js';
-import { buildHashes, weakPin, randomSecret } from '../tools/make-pin-hash.mjs';
-import { hashPin, hashDoorPath } from '../worker/src/admin-secrets.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -203,24 +202,6 @@ test('token view: reads display claims, never throws', () => {
   for (const junk of ['', 'x', null, undefined, '###.x', `${Buffer.from('[1]').toString('base64url')}.x`]) assert.ok(typeof readClaims(junk) === 'object');
 });
 
-/* ---------- make-pin-hash ---------- */
-
-test('make-pin-hash: the tool and the Worker compute the same hashes, bad input is refused with a plain message', async () => {
-  const pepper = 'pepper-value-0123456789';
-  const doorPath = 'D'.repeat(40);
-  const out = await buildHashes({ pepper, pin: '482916', path: doorPath });
-  assert.equal(out.pinHash, await hashPin(pepper, '482916'));
-  assert.equal(out.pathHash, await hashDoorPath(pepper, doorPath));
-  await assert.rejects(buildHashes({ pepper: 'short', pin: '482916', path: doorPath }), /at least 16/);
-  await assert.rejects(buildHashes({ pepper, pin: '4829', path: doorPath }), /exactly 6 digits/);
-  await assert.rejects(buildHashes({ pepper, pin: '123456', path: doorPath }), /too easy/);
-  await assert.rejects(buildHashes({ pepper, pin: '482916', path: 'short' }), /32 to 128/);
-  assert.equal(weakPin('482916'), null);
-  assert.ok(weakPin('000000') && weakPin('987654') && weakPin('121212'));
-  assert.match(randomSecret(32), /^[A-Za-z0-9_-]{43}$/);
-  assert.notEqual(randomSecret(), randomSecret());
-});
-
 /* ---------- code and files agree ---------- */
 
 test('every string key used in code or HTML exists in both language files', () => {
@@ -250,10 +231,10 @@ test('every icon used in code exists in the icon table', () => {
   for (const name of used) assert.equal(hasIcon(name), true, `icon ${name}`);
 });
 
-test('versions agree: Worker, app.json and the service worker', async () => {
-  const { VERSION } = await import('../worker/src/version.js');
-  assert.equal(JSON.parse(read('public/app.json')).version, VERSION);
-  assert.match(read('public/sw.js'), new RegExp(`const VERSION = '${VERSION.replace(/\./g, '\\.')}'`));
+test('versions agree: app.json and the service worker', () => {
+  const version = JSON.parse(read('public/app.json')).version;
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.match(read('public/sw.js'), new RegExp(`const VERSION = '${version.replace(/\./g, '\\.')}'`));
 });
 
 test('the hub page and the 404 page start with the same visible markup (nothing reveals an admin area)', () => {

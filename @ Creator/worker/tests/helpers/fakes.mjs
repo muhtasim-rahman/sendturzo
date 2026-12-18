@@ -2,15 +2,15 @@
  * Purpose: test doubles for the Worker: a fake Google (public keys, ID tokens, OAuth token endpoint), a fake Realtime Database
  *   that follows the plain REST rules the client relies on (shallow, server timestamps, PUT/PATCH/DELETE; it REFUSES conditional
  *   headers on purpose), and a `makeWorld` that wires a complete environment, a fake clock and a request helper.
- * Added: v1.1.0
+ * Added: v1.1.0 (moved to `@ Creator/worker/tests/` in v1.1.2)
  * Notes: RSA keys are generated at test time; nothing secret is stored in this file. Not a test file itself (no `.test.`).
  */
-import { handle } from '../../worker/src/router.js';
-import { b64u } from '../../worker/src/crypto-util.js';
-import { hashDoorPath, hashPin } from '../../worker/src/admin-secrets.js';
-import { resetDbCaches } from '../../worker/src/rtdb.js';
-import { resetGoogleCaches } from '../../worker/src/google-id-token.js';
-import { resetMemoryLimits } from '../../worker/src/limits.js';
+import { makeHandler, installGlobals } from './target.mjs';
+import { b64u } from '../../src/crypto-util.js';
+import { hashDoorPath, hashPin } from '../../src/admin-secrets.js';
+import { resetDbCaches } from '../../src/rtdb.js';
+import { resetGoogleCaches } from '../../src/google-id-token.js';
+import { resetMemoryLimits } from '../../src/limits.js';
 
 export const SITE = 'https://site.example';
 export const DB_URL = 'https://test-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -187,6 +187,8 @@ export async function makeWorld({ without = [], overrides = {} } = {}) {
     return new Response('unexpected', { status: 599 });
   };
   world.deps = { fetchFn: world.fetchFn, nowSec: () => world.now };
+  const handle = await makeHandler();
+  installGlobals(world);
 
   /** Send a request to the Worker. Defaults: POST JSON from the site origin. */
   world.call = async (path, { method = 'POST', body, bearer, origin = SITE, ip = '203.0.113.7', type = 'application/json', cf, raw } = {}) => {

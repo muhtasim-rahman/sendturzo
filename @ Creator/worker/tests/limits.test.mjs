@@ -6,9 +6,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDb } from '../worker/src/rtdb.js';
-import { addHit, clearAttempts, counterKey, peekWindow, reserveAttempts, memoryHit, resetMemoryLimits } from '../worker/src/limits.js';
-import { firstWins } from '../worker/src/first-wins.js';
+import { createDb } from '../src/rtdb.js';
+import { addHit, clearAttempts, counterKey, peekWindow, reserveAttempts, memoryHit, resetMemoryLimits } from '../src/limits.js';
+import { firstWins } from '../src/first-wins.js';
 import { makeWorld } from './helpers/fakes.mjs';
 
 const dbOf = async () => {

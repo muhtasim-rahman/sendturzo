@@ -3,9 +3,10 @@
  * Purpose: post-deploy smoke test. `hosting <site-url>` checks the deployed site (status codes, security headers,
  *   version, 404 behaviour, the /hub/ header override); `worker <site-url>` checks the Worker (/health, version, CORS
  *   allow-list, /hello, the admin door answers).
- * Added: v1.0.0 (hub and admin door checks replaced the spike checks in v1.1.0)
- * Notes: Node built-ins only (R1). Reads public/app.json for the expected version and the Worker URL. Retries because
- *   Firebase Hosting and Cloudflare Workers Builds finish at different times. Exit code 1 when any check fails.
+ * Added: v1.0.0 (hub and admin door checks replaced the spike checks in v1.1.0; Worker mode became a manual check in v1.1.2)
+ * Notes: Node built-ins only (R1). Reads public/app.json for the expected version and the Worker URL. Hosting mode retries because the CDN
+ *   needs a moment after a deploy; Worker mode retries only briefly, because a Worker pasted into the Cloudflare dashboard is live at once.
+ *   CI runs hosting mode only; run Worker mode by hand after pasting a new Worker. Exit code 1 when any check fails.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,7 +122,7 @@ export function hostingChecks(site, version, options = {}) {
 /** Checks of the Worker. `site` is the allowed browser origin (PUBLIC_SITE). */
 export function workerChecks(api, site, version, options = {}) {
   const get = options.fetchFn || fetch;
-  const wait = options.retryOptions || { tries: 12, delayMs: 20000 };
+  const wait = options.retryOptions || { tries: 3, delayMs: 5000 };
   return [
     ['/health answers with the expected version', () => retry(async () => {
       const res = await get(`${api}/health`, { cache: 'no-store' });

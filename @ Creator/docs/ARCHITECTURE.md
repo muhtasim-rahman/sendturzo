@@ -8,7 +8,7 @@
 | RTDB (rules: deny-all) | Compact data, reached only by the Worker's service account |
 | Google Drive | Storage. Browser uploads chunks directly to Google |
 | GitHub Actions | Deploy hosting and rules |
-| Cloudflare Workers Builds | Deploy the Worker on push |
+| The owner (by hand) | Pastes the single-file Worker of each version into the Cloudflare dashboard (`@ Creator/worker/v<version>/worker.js`) |
 | Cloudflare Turnstile | Bot check, only on suspicion |
 | FCM | Push notifications to admin devices |
 

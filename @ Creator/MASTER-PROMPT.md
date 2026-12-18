@@ -77,3 +77,7 @@ They live in `context/CONTEXT-00-universal.md` (decision log). Do not reopen a l
 
 ## 11. When blocked
 If an owner action is needed (console setup, secret, device test), stop that slice, say exactly what and why, and continue with slices that do not depend on it. If a limit makes a requested feature impossible, say so plainly and offer the nearest honest alternative.
+
+## Amendment (2026-12-16, v1.1.2, appended)
+The stack line above says the Worker deploys through Cloudflare Workers Builds. That is no longer true. From v1.1.2 the Worker is deployed by hand: the AI keeps the modular source in `@ Creator/worker/src/`, writes tests in `@ Creator/worker/tests/`, and every delivery includes the single-file `@ Creator/worker/v<version>/worker.js` made by `node "@ Creator/worker/tools/bundle.mjs"`; the owner pastes it into the Cloudflare dashboard. Older version folders stay untouched. GitHub Actions deploys only Hosting and the database rules. Anything that needs the Worker source lives inside `@ Creator/` so the folder can be deleted before the repo goes public (see RULES amendments A2 and A3).
+

@@ -6,8 +6,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDb, DbError, getAccessToken, resetDbCaches } from '../worker/src/rtdb.js';
-import { parseAccount, checkDbUrl, signJwt } from '../worker/src/service-account.js';
+import { createDb, DbError, getAccessToken, resetDbCaches } from '../src/rtdb.js';
+import { parseAccount, checkDbUrl, signJwt } from '../src/service-account.js';
 import { makeWorld, DB_URL, FakeRtdb, makeServiceAccount } from './helpers/fakes.mjs';
 
 const dbOf = async (world) => createDb(world.env, { fetchFn: world.fetchFn, nowMs: () => world.now * 1000 });

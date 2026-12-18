@@ -5,12 +5,13 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handle } from '../worker/src/router.js';
-import { VERSION } from '../worker/src/version.js';
-import { allowedOrigins, isAllowedOrigin, corsHeaders } from '../worker/src/cors.js';
-import { sameSecret } from '../worker/src/secret-compare.js';
-import { log } from '../worker/src/log.js';
+import { makeHandler } from './helpers/target.mjs';
+import { VERSION } from '../src/version.js';
+import { allowedOrigins, isAllowedOrigin, corsHeaders } from '../src/cors.js';
+import { sameSecret } from '../src/secret-compare.js';
+import { log } from '../src/log.js';
 
+const handle = await makeHandler();
 const SITE = 'https://site.example';
 const ENV = { PUBLIC_SITE: SITE };
 const req = (path, init = {}) => new Request(`https://w.example${path}`, init);

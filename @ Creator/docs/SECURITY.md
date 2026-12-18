@@ -44,7 +44,7 @@ Soft deterrent only (context menu and common DevTools shortcuts disabled outside
 ## 7. Review checklist (every version before delivery)
 Inputs validated and size-limited; every endpoint rate limited; no secret or id leaks in responses; errors generic; CSP still holds; no new third-party host; storage only via `store.js`; tests cover the new logic; run the `code-review` skill on Worker and auth code.
 
-## 8. Admin door numbers (v1.1.0, `worker/src/admin-policy.js`)
+## 8. Admin door numbers (v1.1.0, `@ Creator/worker/src/admin-policy.js`)
 | Item | Value |
 |---|---|
 | Door ticket life | 15 minutes |
@@ -64,6 +64,6 @@ Secrets are compared in constant time. Responses never contain the PIN hash, the
 **What is not hidden by a private repo anyway:** `public/` is served to every visitor, so the browser code (including `js/admin/`, which is only *loaded* after sign-in, not *protected*) is readable by anyone who guesses its path. The `database/rules.json` file is deny-all and reveals nothing but that. Only the Worker source is truly server-side.
 **Options, cheapest first:**
 1. *Keep the repo private (current, D-03).* Only the owner can see it. Turn on 2-step verification, add no collaborators, enable secret scanning and push protection, never share zips. This is enough for a personal tool.
-2. *Split the repo if it must become public.* A private repo keeps `worker/`, `database/` and `@ Creator/`; a second repo (public or private) holds only `public/` and the Hosting config. Cloudflare Workers Builds reads any private repo, so the Worker still deploys itself. Cost: two repos and two CI setups, and the rules deploy job moves to the private one. Do this only if a public repo is really wanted (D-18).
+2. *Delete `@ Creator/` before the repo goes public (done in v1.1.2).* The Worker source, its tests, the version files and every doc now live inside `@ Creator/`, and nothing outside it depends on it (the gate and the remaining tests pass with it deleted, and this is tested). The Worker is pasted by hand into Cloudflare, so no workflow or Cloudflare connection needs the repo. What stays public then: `public/`, `firebase.json`, `database/rules.json` (deny-all), the CI file, the gate and the site tests. The history still contains `@ Creator/`; remove it from history first (D-18, `git filter-repo`) or start the public repo from a clean copy.
 3. *Public showcase only.* Keep everything private and publish a separate hand-made repo with the front-end screens and a README for the portfolio. No auto-sync; the real code stays private.
 Not recommended: hiding code by obfuscation, encrypting the repo, or inventing secret schemes. They add risk and maintenance and stop nothing a keyed hash and a PIN do not already stop.

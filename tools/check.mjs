@@ -4,7 +4,8 @@
  *   syntax, JSON validity, emojis, forbidden APIs, secret patterns, private .env values, header comments,
  *   file size, inline HTML, i18n parity, version consistency, firebase.json headers and CSP, deny-all rules.
  * Added: v1.0.0
- * Notes: v1.1.0 added the third-party path rule and the API base check. Node built-ins only (R1). Run `node tools/check.mjs` (add --tests to also run `node --test`, which finds tests/*.test.mjs by itself).
+ * Notes: v1.1.0 added the third-party path rule and the API base check; v1.1.2 moved the Worker into `@ Creator/worker/` and made the
+ *   gate check that the stored single-file Worker equals a fresh bundle. Node built-ins only (R1). Run `node tools/check.mjs` (add --tests to also run `node --test`, which finds tests/*.test.mjs by itself).
  *   It must pass with `@ Creator/` absent (D-18), so the commit-file and context checks are skipped then.
  *   Exit code 1 when any FAIL is printed; WARN never fails the gate.
  */
@@ -12,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as R from './gate/rules.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,11 +22,12 @@ const TEXT_EXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.webmanifest
 const TEXT_NAMES = new Set(['.gitignore', '.env.example']);
 const CODE_EXT = new Set(['.js', '.mjs', '.css', '.html', '.sh', '.yml', '.yaml', '.toml']);
 const CREATOR = '@ Creator';
+const WORKER_SRC = `${CREATOR}/worker/src`;
 
 /** Files allowed to touch browser storage or the console. theme-boot.js reads the saved theme before first paint (no flash). */
 const ALLOW = {
   storage: new Set(['public/js/core/store.js', 'public/js/core/theme-boot.js']),
-  logging: new Set(['public/js/core/log.js', 'worker/src/log.js']),
+  logging: new Set(['public/js/core/log.js', `${WORKER_SRC}/log.js`]),
 };
 
 const findings = [];
@@ -80,8 +82,9 @@ function checkFile(abs, privateValues) {
   if (!isText(abs)) return;
   const text = fs.readFileSync(abs, 'utf8');
   const inSite = relPath.startsWith('public/');
-  const inWorker = relPath.startsWith('worker/');
-  const inTools = relPath.startsWith('tools/') || relPath.startsWith('tests/');
+  const inWorker = relPath.startsWith(`${WORKER_SRC}/`);
+  const inBundle = /^@ Creator\/worker\/v\d+\.\d+\.\d+\/worker\.js$/.test(relPath); // generated; only the syntax is checked
+  const inTools = relPath.startsWith('tools/') || relPath.startsWith('tests/') || relPath.startsWith(`${CREATOR}/worker/tests/`) || relPath.startsWith(`${CREATOR}/worker/tools/`);
 
   for (const h of R.findEmoji(text)) fail(relPath, h.line, `emoji ${h.found} (R5)`);
   for (const h of R.findSecrets(text)) fail(relPath, h.line, `secret pattern: ${h.rule} (R3, R4)`);
@@ -102,8 +105,8 @@ function checkFile(abs, privateValues) {
   }
 
   const isJs = ext === '.js' || ext === '.mjs';
-  if (isJs && (inSite || inWorker || inTools)) syntaxCheck(abs, relPath);
-  if (isJs && (inSite || relPath.startsWith('worker/src/'))) {
+  if (isJs && (inSite || inWorker || inTools || inBundle)) syntaxCheck(abs, relPath);
+  if (isJs && (inSite || inWorker)) {
     for (const h of R.findForbiddenApis(text, relPath, ALLOW)) fail(relPath, h.line, h.rule);
   }
   if (inSite && ext === '.html') {
@@ -123,13 +126,28 @@ function checkI18n() {
   for (const k of diff.placeholderMismatch) fail('public/i18n', 0, `placeholders differ for ${k}`);
 }
 
-function checkVersions() {
+/** Files the v1.1.2 layout moved into `@ Creator/worker/`. If a zip was unpacked over an old checkout they stay behind and break CI. */
+const LEFTOVERS = [
+  'worker', 'tests/helpers', 'tools/make-pin-hash.mjs', 'tests/tokens.test.mjs', 'tests/lockout.test.mjs', 'tests/limits.test.mjs',
+  'tests/rtdb.test.mjs', 'tests/google-id-token.test.mjs', 'tests/admin-flow.test.mjs', 'tests/worker.test.mjs',
+];
+function checkLeftovers() {
+  for (const item of LEFTOVERS) {
+    if (fs.existsSync(path.join(ROOT, item))) fail(item, 0, 'left over from v1.1.1: it moved into "@ Creator/worker/" in v1.1.2. Delete it (a zip never deletes old files)');
+  }
+}
+
+async function checkVersions() {
   const app = readJson('public/app.json');
   if (!app || !/^\d+\.\d+\.\d+$/.test(app.version || '')) return fail('public/app.json', 0, 'missing or invalid "version"');
   const sw = fs.existsSync(path.join(ROOT, 'public/sw.js')) ? R.swVersion(fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8')) : null;
-  const wk = fs.existsSync(path.join(ROOT, 'worker/src/version.js')) ? R.workerVersion(fs.readFileSync(path.join(ROOT, 'worker/src/version.js'), 'utf8')) : null;
+  const workerVersionFile = path.join(ROOT, WORKER_SRC, 'version.js');
   if (sw !== app.version) fail('public/sw.js', 0, `VERSION ${sw} does not match app.json ${app.version} (R10)`);
-  if (wk !== app.version) fail('worker/src/version.js', 0, `VERSION ${wk} does not match app.json ${app.version} (R10)`);
+  if (fs.existsSync(workerVersionFile)) {
+    const wk = R.workerVersion(fs.readFileSync(workerVersionFile, 'utf8'));
+    if (wk !== app.version) fail(`${WORKER_SRC}/version.js`, 0, `VERSION ${wk} does not match app.json ${app.version} (R10)`);
+    await checkWorkerBundle(app.version);
+  }
 
   const creator = path.join(ROOT, CREATOR);
   if (!fs.existsSync(creator)) return;
@@ -142,6 +160,21 @@ function checkVersions() {
   const latest = ctxFiles.at(-1);
   const ctx = latest ? R.latestContextVersion(fs.readFileSync(path.join(ctxDir, latest), 'utf8')) : null;
   if (ctx !== app.version) fail(`${CREATOR}/context/${latest || ''}`, 0, `latest context entry is ${ctx}, app.json is ${app.version} (R10)`);
+}
+
+/** The single-file Worker for the current version must exist and equal a fresh bundle of the source (the file the owner pastes). */
+async function checkWorkerBundle(version) {
+  const stored = path.join(ROOT, CREATOR, 'worker', `v${version}`, 'worker.js');
+  const storedRel = rel(stored);
+  const tool = path.join(ROOT, CREATOR, 'worker', 'tools', 'bundle.mjs');
+  if (!fs.existsSync(tool)) return fail(`${CREATOR}/worker/tools/bundle.mjs`, 0, 'missing');
+  if (!fs.existsSync(stored)) return fail(storedRel, 0, 'missing: run node "@ Creator/worker/tools/bundle.mjs"');
+  try {
+    const { buildBundle } = await import(pathToFileURL(tool).href);
+    if (fs.readFileSync(stored, 'utf8') !== buildBundle(path.join(ROOT, WORKER_SRC)).code) fail(storedRel, 0, 'out of date: it differs from a fresh bundle of the source. Run node "@ Creator/worker/tools/bundle.mjs"');
+  } catch (error) {
+    fail(storedRel, 0, `bundle check could not run: ${error.message}`);
+  }
 }
 
 function checkFirebase() {
@@ -191,7 +224,8 @@ function checkGitignore() {
 const privateValues = loadPrivateValues();
 for (const abs of walk(ROOT)) checkFile(abs, privateValues);
 checkI18n();
-checkVersions();
+checkLeftovers();
+await checkVersions();
 checkFirebase();
 checkApiBase();
 checkGitignore();
@@ -199,7 +233,7 @@ checkGitignore();
 const fails = findings.filter((f) => f.level === 'FAIL');
 const warns = findings.filter((f) => f.level === 'WARN');
 for (const f of findings) console.log(`${f.level} ${f.file}${f.line ? ':' + f.line : ''}  ${f.msg}`);
-if (!fs.existsSync(path.join(ROOT, CREATOR))) console.log(`NOTE ${CREATOR} is absent: commit-file and context checks were skipped (D-18).`);
+if (!fs.existsSync(path.join(ROOT, CREATOR))) console.log(`NOTE ${CREATOR} is absent: the commit-file, context, Worker and bundle checks were skipped (D-18).`);
 console.log(`\nGate: ${fails.length} fail, ${warns.length} warn, ${privateValues.length} private .env value(s) matched against the tree.`);
 
 let code = fails.length ? 1 : 0;

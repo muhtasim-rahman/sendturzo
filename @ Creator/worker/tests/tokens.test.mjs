@@ -5,9 +5,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signToken, verifyToken } from '../worker/src/tokens.js';
-import { b64u, b64uDecode, randomCode, hmacB64u } from '../worker/src/crypto-util.js';
-import { hashPin, hashDoorPath, isValidPin, isValidDoorPath } from '../worker/src/admin-secrets.js';
+import { signToken, verifyToken } from '../src/tokens.js';
+import { b64u, b64uDecode, randomCode, hmacB64u } from '../src/crypto-util.js';
+import { hashPin, hashDoorPath, isValidPin, isValidDoorPath } from '../src/admin-secrets.js';
 
 const KEY = 'k'.repeat(40);
 const NOW = 1_800_000_000;
