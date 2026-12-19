@@ -1,6 +1,6 @@
 /*
  * Purpose: the browser side of the Worker API: one fetch wrapper with timeout and typed errors, and a named function per route.
- * Added: v1.1.0
+ * Added: v1.1.0 (resume, invite check, device, Drive and link routes added in v1.2.0)
  * Notes: API_BASE is the one environment value that stays in code (D-17): the browser calls it and the CSP lists it; the gate
  *   checks it equals public/app.json "api". No cookies are sent (credentials omitted); the admin session travels as a Bearer
  *   header. Errors carry only the Worker's short code, a status and small numbers such as retryAfter.
@@ -48,9 +48,24 @@ export async function call(path, { method = 'POST', body, bearer, fetchFn = (...
 export const hello = (opts) => call('/hello', { method: 'GET', ...opts });
 export const door = (p, opts) => call('/door', { body: { p }, ...opts });
 export const login = (ticket, credential, invite, opts) => call('/admin/login', { body: { ticket, credential, ...(invite ? { invite } : {}) }, ...opts });
-export const pin = (pre, code, opts) => call('/admin/pin', { body: { pre, pin: code }, ...opts });
+export const pin = (pre, code, opts = {}) => call('/admin/pin', { body: { pre, pin: code, ...(opts.remember ? { remember: true } : {}) }, ...opts });
 export const refreshSession = (token, opts) => call('/admin/session', { bearer: token, ...opts });
 export const revokeSessions = (token, opts) => call('/admin/revoke', { bearer: token, ...opts });
 export const createInvite = (token, opts) => call('/admin/invite', { bearer: token, ...opts });
 export const listAdmins = (token, opts) => call('/admin/admins', { bearer: token, ...opts });
 export const removeAdmin = (token, hid, opts) => call('/admin/admins/remove', { bearer: token, body: { hid }, ...opts });
+export const resume = (device, opts) => call('/admin/resume', { body: { device }, ...opts });
+export const checkInvite = (ticket, invite, opts) => call('/admin/invite/check', { body: { ticket, invite }, ...opts });
+export const listDevices = (token, opts) => call('/admin/devices', { bearer: token, ...opts });
+export const removeDevice = (token, id, opts) => call('/admin/devices/remove', { bearer: token, body: { id }, ...opts });
+export const driveStatus = (token, opts) => call('/admin/drive', { bearer: token, ...opts });
+export const driveConnect = (token, opts) => call('/admin/drive/connect', { bearer: token, ...opts });
+export const driveDisconnect = (token, opts) => call('/admin/drive/disconnect', { bearer: token, ...opts });
+export const drivePicker = (token, opts) => call('/admin/drive/picker', { bearer: token, ...opts });
+export const driveFolder = (token, body, opts) => call('/admin/drive/folder', { bearer: token, body, ...opts });
+export const driveNewFolder = (token, opts) => call('/admin/drive/newfolder', { bearer: token, ...opts });
+export const listLinks = (token, opts) => call('/admin/links', { bearer: token, ...opts });
+export const saveLink = (token, body, opts) => call('/admin/links/save', { bearer: token, body, ...opts });
+export const setLinkStatus = (token, code, status, opts) => call('/admin/links/status', { bearer: token, body: { code, status }, ...opts });
+export const deleteLink = (token, code, opts) => call('/admin/links/delete', { bearer: token, body: { code }, ...opts });
+export const linkInfo = (code, opts) => call(`/link?c=${encodeURIComponent(code)}`, { method: 'GET', ...opts });

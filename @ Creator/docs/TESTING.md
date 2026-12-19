@@ -16,6 +16,10 @@ The fake database REFUSES conditional headers and unknown query parameters on pu
 
 Every delivery also checks that the project still works with `@ Creator/` deleted: copy the project, delete `@ Creator/`, run `node tools/check.mjs --tests` (it skips the checks that need `@ Creator/` and passes).
 
+## 3c. What the automated tests cover now (v1.2.0)
+Worker: remembered devices (every way a token can die: forged, tampered, expired, sliding and absolute expiry, removed device, signed out everywhere, admin removed, the sign-out stamp alone, the limit of 10, rate limit, origin), the invite pre-check (consumes nothing, needs the ticket, expired equals wrong, shares the guess counter), token crypto (round trip, fresh IV, context binding, tampering), the Drive routes against a fake Google (not configured, consent address, callback with a forged or expired state, sealed token never in the database, status and quota, reconnect, folder verification, Picker token, new folder, disconnect, another account), and the link rules and routes (limits, custom and reserved codes, regenerate, passcode hash, folder per link, states, the public view). Site: `/admin` classification, invite input formatting and caret, device store, resume outcomes, API bodies, the QR encoder (bit for bit equal to an independent implementation, which a real decoder also read back). Several of the new checks were verified by breaking them on purpose.
+Outside the repo (the repo may have no dependencies): the screens were run once in jsdom against the real Worker code: invite sheet, first login with "remember", `/admin` with a remembered device, with no device and with a dead one (no request for a stranger), the panel (Drive view, create and edit a link with passcode and prefill, share sheet with QR, copy, devices), and the sender page for ready, paused and invalid links.
+
 ## 4. Abuse checklist (v1.4 must pass)
 Wrong PIN 10 times; wrong Google account; guessed link codes in a loop; expired, paused and stopped links; oversize and over-count sends; declared size lies; replayed session URL after completion; parallel sends from one IP; very long or odd file names; messages with HTML and script; stop while uploading; kill switch; admin idle lock; invite reuse and expiry; first-admin claim only once.
 
@@ -24,3 +28,11 @@ Every delivery message ends with a short checklist of what the owner should try 
 
 ## 6. v1.1.0 manual checks (real phone, real Google)
 Door and claim (do these first, right after the deploy and before anyone else could): open the secret path; sign in with Google; enter the PIN; see "You are the first admin". Wrong path: a plain 404. `/hub/` opened directly: looks like the 404 page. A second Google account without an invite: "This account cannot sign in here." Five wrong PINs: the keypad locks with a countdown. Leave the panel untouched for 10 minutes: it locks and shows only the PIN. Reload within 10 minutes: the panel returns without the PIN. Make an invite, sign in with a second account and the code, then try the same code again: refused. Sign out of all devices: the other tab is locked out. Light and dark, Bangla and English, install as PWA, update prompt after a new deploy.
+
+## 7. v1.2.0 manual checks (real phone, real Google)
+1. Sign in through the secret path, tick "Remember this device", unlock. Close the tab, open `sendturzo.web.app/admin`: only the PIN keypad appears. In a private window (nothing remembered) `/admin` looks like any 404.
+2. Panel, Account: your device is listed as "This device"; forget it; `/admin` is a plain 404 again.
+3. Invite: make a code, open the sheet in another browser, type it with spaces, lower case and a paste: it formats and, once checked, enables the Google step; a wrong code keeps it locked.
+4. Drive tab: Connect, accept Google's consent (drive.file), land back on the panel with "connected", the quota bar shows; Choose folder (Picker) and pick `projects/SendTurzo`; if the Picker does not open, tell the AI what the browser console says (CSP) and use "Create a new folder".
+5. Links: create one, scan its QR with another phone, open it: the ready screen; pause it: "This link is paused"; edit its address: the old one stops.
+6. Google Auth Platform, Branding: add the privacy link, click "I have fixed the issues" (after the 24-hour wait for ownership).

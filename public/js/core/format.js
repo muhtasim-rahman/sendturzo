@@ -1,7 +1,7 @@
 /*
  * Purpose: small formatting helpers for sizes and durations shown to people.
  * Added: v1.0.0
- * Notes: Pure, tested in tests/core.test.mjs. Latin digits in every language (open decision O-03 default). formatRelative added in v1.1.0.
+ * Notes: Pure, tested in tests/core.test.mjs. Latin digits in every language (open decision O-03 default). formatRelative added in v1.1.0, formatDay in v1.2.0.
  */
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
@@ -38,4 +38,11 @@ export function formatRelative(thenSec, nowSec, lang = 'en') {
   if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
   return rtf.format(Math.round(diff / 86400), 'day');
+}
+
+/** "12 Jan 2027" in the page language with Latin digits (O-03). `sec` is epoch seconds; empty text when there is no time. */
+export function formatDay(sec, lang = 'en') {
+  if (!Number.isFinite(sec) || sec <= 0) return '';
+  const locale = lang === 'bn' ? 'bn-BD-u-nu-latn' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(sec * 1000));
 }

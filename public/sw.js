@@ -5,7 +5,7 @@
  *   the offline shell arrives in v1.5. A new worker does NOT take over by itself: core/update.js shows "A new version is ready"
  *   and, when the person taps Reload, posts {type: 'skip-waiting'}. A first install has no old worker, so it activates at once.
  */
-const VERSION = '1.1.2';
+const VERSION = '1.2.0';
 
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 // A fetch listener that does nothing, so every request is handled by the browser as usual.

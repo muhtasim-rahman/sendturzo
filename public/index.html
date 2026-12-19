@@ -1,7 +1,8 @@
 <!doctype html>
-<!-- Purpose: landing page (/): logo, name and one line, no actions.
-     Added: v1.0.0 (shared shell, theme boot and ui.css in v1.1.0)
-     Notes: Text comes from /i18n via js/entry.js and core/shell.js. -->
+<!-- Purpose: landing page (/): logo, name, one line, a two-sentence description and one quiet link to the privacy policy; no actions.
+     Added: v1.0.0 (shared shell, theme boot and ui.css in v1.1.0, the visible description and the links in v1.2.0)
+     Notes: Text comes from /i18n via js/entry.js and core/shell.js, but the English text is also written here in plain HTML so a visitor
+     or a reviewer without scripts (Google's app verification) sees what the site is and where the privacy policy is. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -27,7 +28,11 @@
     <path class="ui-mark-axis" d="M24 9v30"/>
   </svg>
   <h1 class="ui-entry-name">SendTurzo</h1>
-  <p class="ui-entry-line" data-i18n="landing.line" hidden></p>
+  <p class="ui-entry-line" data-i18n="landing.line">A private place to send files. Open the link you were given.</p>
+  <p class="ui-entry-about" data-i18n="landing.about">SendTurzo lets one person receive files, photos and messages from people they choose. Whoever is given a private link can send to the owner, and everything is saved in the owner's own Google Drive.</p>
+  <nav class="ui-entry-links" aria-label="Privacy">
+    <a href="/privacy/" data-i18n="landing.privacy">Privacy policy</a>
+  </nav>
 </main>
 <script type="module" src="/js/entry.js"></script>
 </body>

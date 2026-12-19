@@ -1,6 +1,6 @@
 /*
- * Purpose: layout for the entry pages: landing (/), the 404 page and the /send placeholder.
- * Added: v1.0.0
+ * Purpose: layout for the entry pages: landing (/), the 404 page and the loading state of /send.
+ * Added: v1.0.0 (the landing description and links in v1.2.0)
  * Notes: Class prefix ui-. One quiet moment only: the right half of the logo slides in from the mirror axis once.
  */
 .ui-entry {
@@ -37,3 +37,8 @@
 .ui-entry-line { margin: 0; max-width: 28ch; color: var(--muted); font-size: 16px; }
 
 .ui-entry-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: 16px; }
+
+/* v1.2.0: the visible description and the legal links of the landing page */
+.ui-entry-about { margin: 0; max-width: 44ch; color: var(--muted); font-size: 15px; }
+.ui-entry-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 12px; }
+.ui-entry-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; color: var(--muted); font-size: 14px; }

@@ -67,3 +67,18 @@ Secrets are compared in constant time. Responses never contain the PIN hash, the
 2. *Delete `@ Creator/` before the repo goes public (done in v1.1.2).* The Worker source, its tests, the version files and every doc now live inside `@ Creator/`, and nothing outside it depends on it (the gate and the remaining tests pass with it deleted, and this is tested). The Worker is pasted by hand into Cloudflare, so no workflow or Cloudflare connection needs the repo. What stays public then: `public/`, `firebase.json`, `database/rules.json` (deny-all), the CI file, the gate and the site tests. The history still contains `@ Creator/`; remove it from history first (D-18, `git filter-repo`) or start the public repo from a clean copy.
 3. *Public showcase only.* Keep everything private and publish a separate hand-made repo with the front-end screens and a README for the portfolio. No auto-sync; the real code stays private.
 Not recommended: hiding code by obfuscation, encrypting the repo, or inventing secret schemes. They add risk and maintenance and stop nothing a keyed hash and a PIN do not already stop.
+
+## 10. v1.2.0: remembered devices, Drive, links
+| Risk | Control |
+|---|---|
+| A stolen or copied browser profile with a device token | The token only yields a Google-stage proof; the 6-digit PIN (with lockout) is still needed. The admin can forget a device or sign out everywhere (kills all). Tokens stop 30 days after last use and at 90 days at most. |
+| Someone probing `/admin` | Without a token in the browser the page makes no request and is a normal 404 (real 404 status). A forged or dead token gets the same generic refusal; 20 tries a minute per address. |
+| Device tokens read from the database | The database holds only a coarse label and times; the token itself is never stored. It is signed, so it cannot be made up. |
+| Guessing invite codes through the pre-check | Needs the door ticket, shares the 10-per-hour refused counter of sign-in, one generic answer, 60-bit codes. |
+| Drive refresh token theft from the database | Sealed with AES-256-GCM, key from `TOKEN_KEY` (a Cloudflare secret), bound to its record; never returned by any route; revoked at Google on disconnect. |
+| Forged Drive callback | The signed `state` (10 minutes, one admin, `k:'drv'`) and a still-whitelisted admin are required; every failure ends at the hub with a short word. |
+| Folder chosen by a client | The Worker verifies it with Drive before saving; ids are matched against a strict pattern before they reach a URL or query. |
+| Link code guessing | 10 characters of a 31-letter alphabet (about 50 bits), per-address limit on `/link`, unknown and malformed codes look the same. |
+| What a sender learns from a link | The public view has no folder, label, passcode hash or admin; passcodes are stored as salted keyed hashes. |
+| Picker CSP | The hub path (and only it) also allows `apis.google.com` for scripts and connections and `docs.google.com` and `content.googleapis.com` for frames; the gate allow-list is `PICKER_FRAME_ORIGINS`. Exact hosts to be confirmed on a real device. |
+Numbers are in `@ Creator/worker/src/admin-policy.js` (`deviceSec`, `deviceMaxSec`, `deviceMax`, `deviceTouchSec`, `burst`).

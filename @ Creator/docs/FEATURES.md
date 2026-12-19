@@ -1,12 +1,13 @@
 # FEATURES
 
 Status: `planned` until built. Version = the major part that delivers it.
-**Built in v1.1.0:** A-01, A-02, A-03, A-04, W-04 (rate limiter: in-isolate guard plus durable counters), S-04, and the foundation (theme, language, storage, icons, update flow). Everything else is still planned.
+**Built in v1.1.0:** A-01, A-02, A-03, A-04, W-04 (rate limiter: in-isolate guard plus durable counters), S-04, and the foundation (theme, language, storage, icons, update flow).
+**Built in v1.2.0:** A-05 (one account), A-06, A-07, A-08, A-09 (everything except the limits, which v1.4 enforces), A-10, A-11, A-12, and the new A-19 and A-20. Everything else is still planned.
 
 ## Admin (A)
 | ID | Feature | Ver | Notes |
 |---|---|---|---|
-| A-01 | Hidden door path, `/admin` is a plain 404 | 1.1 | Worker holds a hash of the path |
+| A-01 | Hidden door path; `/admin` is a plain 404 for everybody except a remembered device | 1.1 / 1.2 | Worker holds a hash of the path |
 | A-02 | Google sign-in, whitelist by Google account id | 1.1 | No Firebase Auth users are created |
 | A-03 | 6-digit PIN, auto lock after 10 min idle | 1.1 | Hash in Cloudflare secret; lockout escalates |
 | A-04 | First-admin claim, invite codes for new admins | 1.1 | Invite single use, 24 h |
@@ -24,6 +25,9 @@ Status: `planned` until built. Version = the major part that delivers it.
 | A-16 | Kill switch: pause all links | 1.4 | |
 | A-17 | Audit log of admin actions | 1.4 | |
 | A-18 | Always-on small-data link | later | Needs rate limits |
+| A-19 | Remembered device: `/admin` opens the PIN screen without the secret path or Google; list and forget devices | 1.2 | 30 days sliding, 90 days at most, 10 per admin; PIN is still asked |
+| A-20 | Invite code sheet: code formatted while typed, checked before the Google step is enabled | 1.2 | `POST /admin/invite/check`, consumes nothing |
+| A-21 | Admin accounts mirrored in Firebase Authentication (record plus kill switch) | 1.2.1 (proposed) | Waiting for the owner's OK, see CONTEXT-v1.2 |
 
 ## Sender (R)
 | ID | Feature | Ver |

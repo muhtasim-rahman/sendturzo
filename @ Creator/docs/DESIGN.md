@@ -56,3 +56,6 @@ Short, kind, plain. Bangla first-class: real Bangla strings, not machine-like. E
 - **PIN screen:** six dots, a 3 x 4 keypad with 56 px keys, hardware keyboard and paste supported, shake on a wrong PIN (static under reduced motion), a counting lockout message. Digits are cleared after every attempt.
 - **Panel:** compact header (mark, language, theme, lock), "Your account" card, "Admins" list with one primary action. A muted line says what arrives next. Empty and error states use the same error view.
 - Icons: Font Awesome Free solid subset (CC BY 4.0, attribution in `js/core/icons.js`).
+
+## 10. v1.2.0 additions
+Panel navigation: three icon tabs (Links, Drive, Account), a bar fixed at the bottom on phones and under the header from 720px. Switches for yes/no options, round segmented choices for days, language and status, one hairline-bordered group per topic. The link form shows a live preview beside it (from 900px) or below it, the very drawing the sender gets. The invite sheet has two numbered steps; the Google step is a grey button until the code is accepted. The share sheet shows a black-on-white QR code, the address and Copy/Share. Sender page: one card, at most 420px, flat. Legal page: one column of 68ch. Files: `css/admin.css`, `css/send.css`, `css/doc.css`.

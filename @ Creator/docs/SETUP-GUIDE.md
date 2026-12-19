@@ -29,7 +29,8 @@ GitHub repo (private), Firebase project `sendturzo`, Cloudflare Worker `sendturz
 | `GOOGLE_CLIENT_SECRET` | Secret | v1.2 | Google Cloud → OAuth client |
 | `TOKEN_KEY` | Secret | v1.2 | নিজে বানানো random |
 | `DEFAULT_FOLDER_ID` | Text | v1.2 | private `.env`-এর `DRIVE_DEFAULT_FOLDER_ID` |
-| `TIMEZONE` | Text | v1.2 | `Asia/Dhaka` |
+| `PICKER_API_KEY` | Text | v1.2 | Google Cloud → Credentials → API key (নিচের v1.2.0 ধাপ ৩)। Worker এটা শুধু admin-কে দেয় |
+| `TIMEZONE` | Text | v1.3 (v1.2.0-এ লাগে না) | `Asia/Dhaka`; v1.3-এ ফোল্ডারের নামে তারিখ বসাতে লাগবে |
 | `TURNSTILE_SECRET` | Secret | v1.4 | Cloudflare Turnstile widget |
 
 Random মান বানানোর উপায় (Termux বা কম্পিউটারে, Node থাকলে): `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`। প্রতিটার জন্য আলাদা আলাদা মান।
@@ -136,6 +137,32 @@ rm -f tests/tokens.test.mjs tests/lockout.test.mjs tests/limits.test.mjs tests/r
 - Credentials → Create → **API key** (Picker-এর জন্য): Application restriction = HTTP referrers (`https://sendturzo.web.app/*`), API restriction = Google Picker API।
 - Google Cloud → Library: **Google Picker API** Enable।
 - Drive যুক্ত করার সময় Picker দিয়ে `projects/SendTurzo` folder-টা একবার বেছে দিতে হবে।
+
+## v1.2.0: deploy করার ধাপ (এই build-এর জন্য)
+### ১. Worker বদলাও (আগের v1.1.2 ধাপ ৩-এর মতোই)
+`@ Creator/worker/v1.2.0/worker.js` পুরোটা কপি করে Cloudflare → `sendturzo` → **Edit code** → paste → **Deploy**। তারপর `/health` খুলে `version` যে `1.2.0` দেখাচ্ছে তা মিলিয়ে নাও। **এখনই সব variable না থাকলেও চলবে:** Drive ছাড়া বাকি সব (remembered device, invite sheet) আগের variable দিয়েই চলে; Drive পাতা শুধু বলবে কোন variable নেই।
+### ২. Cloudflare variable (Drive চালু করতে)
+Workers & Pages → `sendturzo` → Settings → Variables and Secrets:
+- `GOOGLE_CLIENT_SECRET` (Secret): Google Cloud → Google Auth Platform → Clients → তোমার web client → Client secret।
+- `TOKEN_KEY` (Secret): নিজে বানাও, কমপক্ষে ৩২ অক্ষর: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`। **একবার ঠিক করে বদলাবে না**; বদলালে Drive আবার যুক্ত করতে হবে।
+- `PICKER_API_KEY` (Text): ধাপ ৩-এর key।
+- `DEFAULT_FOLDER_ID` (Text, ঐচ্ছিক): `projects/SendTurzo` folder-এর id (Drive-এ folder খুলে ঠিকানার শেষ অংশ)।
+### ৩. Google Cloud (প্রজেক্ট sendturzo)
+1. **APIs & Services → Library**: **Google Drive API** আর **Google Picker API** দুটোই Enable।
+2. **Google Auth Platform → Clients → web client → Authorized redirect URIs** → Add: `https://sendturzo.programs-turzo.workers.dev/admin/drive/callback` (হুবহু, শেষে slash ছাড়া)। Save।
+3. **Google Auth Platform → Data Access → Add or remove scopes**: `.../auth/drive.file` যোগ করো (non-sensitive scope)। App যদি **Testing** অবস্থায় থাকে, **Audience → Test users**-এ তোমার Drive-এর Gmail যোগ করো। মনে রেখো: Testing-এ Drive-এর token ৭ দিনে মরে; তখন Drive পাতায় **আবার যুক্ত করুন** চাপলেই হবে।
+4. **Credentials → Create credentials → API key**: Application restrictions = Websites → `https://sendturzo.web.app/*`; API restrictions = **Google Picker API**। এই key-ই `PICKER_API_KEY`।
+### ৪. Site push করো (আগের মতোই git push; Action Hosting deploy করবে)
+Zip-এর সব ফাইল project-এ বসাও (কোনো ফাইল মুছতে হবে না, `public/terms` এই build-এ বানানোই হয়নি)।
+### ৫. প্রথম চালানো
+1. গোপন path খুলে Google আর PIN দিয়ে ঢোকো। PIN পাতায় **"এই ডিভাইস 30 দিন মনে রাখুন"** টিক থাকবে (বন্ধ করতে পারো)।
+2. পরের বার শুধু `https://sendturzo.web.app/admin` খুললেই PIN চাইবে। গোপন path আর Google লাগবে না।
+3. **Drive** ট্যাব → **Google Drive যুক্ত করুন** → Google-এর পাতায় অনুমতি দিলে panel-এ ফিরে আসবে → **ফোল্ডার বাছুন** (Picker) দিয়ে `projects/SendTurzo` বাছো। Picker না খুললে **নতুন ফোল্ডার বানান** চাপো আর browser console-এর লাল লেখাটা আমাকে দাও।
+4. **Links** ট্যাব → **নতুন লিংক**।
+### ৬. Google branding verification (Image-এ দেখা তিন সমস্যা)
+1. আজই Search Console (search.google.com/search-console) → Add property → **URL prefix** `https://sendturzo.web.app/` → যাচাইয়ের পদ্ধতি **HTML tag** বা **HTML file**। তোমার Cloud project-এর owner Google account দিয়েই করো। Tag বা ফাইলের নাম আমাকে দিও [`web.app` subdomain যাচাই হয় কিনা যাচাই বাকি]। Google লিখেছে যাচাইয়ের পর ২৪ ঘণ্টা অপেক্ষা করতে হয়।
+2. Site deploy হলে Google Auth Platform → **Branding**: Application home page = `https://sendturzo.web.app/`, Privacy policy link = `https://sendturzo.web.app/privacy/`। Terms link ফাঁকা রাখো। তারপর **I have fixed the issues**।
+3. Home page এখন login ছাড়াই খোলে আর app কী করে লেখা আছে; privacy page একই domain-এ।
 
 ## v1.3 শুরুর আগে
 - সম্ভব হলে Turnstile এখনই বানাও (v1.4-এ লাগবে): Cloudflare → Turnstile → Add widget → hostname `sendturzo.web.app`, mode Managed। Site key public, secret key পরে `TURNSTILE_SECRET`।

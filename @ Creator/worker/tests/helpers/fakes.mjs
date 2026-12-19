@@ -175,9 +175,14 @@ export async function makeWorld({ without = [], overrides = {} } = {}) {
   };
   for (const name of without) delete world.env[name];
 
+  world.hooks = []; // extra fake services (Google Drive, v1.2.0): a hook returns a Response or null
   world.fetchFn = async (url, init) => {
     const target = String(url);
     world.calls.push(target);
+    for (const hook of world.hooks) {
+      const answer = await hook(target, init);
+      if (answer) return answer;
+    }
     if (target.startsWith(DB_URL)) return rtdb.handle(target, init);
     if (target === 'https://oauth2.googleapis.com/token') {
       google.tokenFetches++;
@@ -188,11 +193,13 @@ export async function makeWorld({ without = [], overrides = {} } = {}) {
   };
   world.deps = { fetchFn: world.fetchFn, nowSec: () => world.now };
   const handle = await makeHandler();
+  world.handle = (request) => handle(request, world.env, world.deps); // used by the screen run of the site modules
   installGlobals(world);
 
   /** Send a request to the Worker. Defaults: POST JSON from the site origin. */
-  world.call = async (path, { method = 'POST', body, bearer, origin = SITE, ip = '203.0.113.7', type = 'application/json', cf, raw } = {}) => {
+  world.call = async (path, { method = 'POST', body, bearer, origin = SITE, ip = '203.0.113.7', type = 'application/json', cf, raw, ua } = {}) => {
     const headers = { 'CF-Connecting-IP': ip };
+    if (ua) headers['User-Agent'] = ua;
     if (origin) headers.Origin = origin;
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
     if (type) headers['Content-Type'] = type;
@@ -224,7 +231,7 @@ export async function makeWorld({ without = [], overrides = {} } = {}) {
   world.unlock = async (options = {}) => {
     const login = await world.signIn(options);
     if (login.status !== 200) return login;
-    return world.call('/admin/pin', { body: { pre: login.body.pre, pin: options.pin || PIN }, ip: options.ip });
+    return world.call('/admin/pin', { body: { pre: login.body.pre, pin: options.pin || PIN, ...(options.remember ? { remember: true } : {}) }, ip: options.ip, ua: options.ua });
   };
   return world;
 }

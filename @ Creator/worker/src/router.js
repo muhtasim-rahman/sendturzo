@@ -1,6 +1,6 @@
 /*
  * Purpose: the Worker request router: origin check, preflight, method check, route table, error handling, request context.
- * Added: v1.0.0 (route modules, context and rate-limit plumbing added in v1.1.0)
+ * Added: v1.0.0 (route modules, context and rate-limit plumbing added in v1.1.0; ready Response results in v1.2.0)
  * Notes: a pure `handle(request, env, deps)` so tests can call it with plain fakes (deps.fetchFn, deps.nowSec). Routes that
  *   change anything require a browser Origin on the allow-list. Handlers return an object (sent as 200 JSON) or throw an
  *   HttpError; anything else becomes a generic 500. Logging carries only route, status, time and a short reason code.
@@ -13,8 +13,12 @@ import { ipOf } from './admin-auth.js';
 import { publicRoutes } from './routes-public.js';
 import { adminAuthRoutes } from './routes-admin-auth.js';
 import { adminPeopleRoutes } from './routes-admin-people.js';
+import { adminDeviceRoutes } from './routes-admin-device.js';
+import { adminDriveRoutes } from './routes-admin-drive.js';
+import { adminLinkRoutes } from './routes-admin-links.js';
+import { publicLinkRoutes } from './routes-public-link.js';
 
-const ROUTES = { ...publicRoutes, ...adminAuthRoutes, ...adminPeopleRoutes };
+const ROUTES = { ...publicRoutes, ...publicLinkRoutes, ...adminAuthRoutes, ...adminPeopleRoutes, ...adminDeviceRoutes, ...adminDriveRoutes, ...adminLinkRoutes };
 
 function makeContext(request, env, url, deps) {
   const fetchFn = deps.fetchFn || ((...args) => fetch(...args));
@@ -48,6 +52,11 @@ export async function handle(request, env, deps = {}) {
     if (route.origin && origin === null) return forbidden();
 
     const result = await route.run(makeContext(request, env, url, deps));
+    // A handler may return a ready Response (the Drive consent callback redirects the browser); everything else is JSON.
+    if (result instanceof Response) {
+      log('info', 'request', { route: url.pathname, status: result.status, ms: Date.now() - started });
+      return result;
+    }
     log('info', 'request', { route: url.pathname, status: 200, ms: Date.now() - started });
     return json(result, 200, cors);
   } catch (error) {

@@ -2,8 +2,11 @@
  * Purpose: the sign-in chain of the admin door: POST /admin/login (door ticket + Google ID token), POST /admin/pin
  *   (Google proof + 6-digit PIN, with lockout, first-admin claim and invite redemption), POST /admin/session (keep alive,
  *   the idle clock) and POST /admin/revoke (end every session of this admin).
- * Added: v1.1.0
- * Notes: after a claim or an invite the PIN answer carries a fresh admin-mode proof (`pre`), because the claim proof is single-purpose.
+ * Added: v1.1.0 (resume, invite/check and device memory added in v1.2.0)
+ * Notes: v1.2.0 adds POST /admin/resume (a remembered device gets a Google-stage proof back, the PIN is still asked) and
+ *   POST /admin/invite/check (is this invite code good? asked before Google, consumes nothing), and lets the PIN answer carry a
+ *   device token when the page asked to remember the device (device-trust.js). Signing out everywhere also forgets every device.
+ *   After a claim or an invite the PIN answer carries a fresh admin-mode proof (`pre`), because the claim proof is single-purpose.
  *   A Google account that is not whitelisted, not the very first claimant and not holding a valid invite is refused
  *   with the generic `denied` and nothing is written except a per-IP attempt. The PIN is compared in constant time as a
  *   keyed hash, and only after the attempt has been counted (limits.js), so parallel guesses cannot outrun the lockout. The
@@ -20,6 +23,7 @@ import { SUB_PATTERN, adminOnly, cleanName, maskEmail, requireAdmin } from './ad
 import { inviteKey, normalizeInvite } from './invites.js';
 import { addHit, clearAttempts, counterKey, memoryHit, peekWindow, reserveAttempts } from './limits.js';
 import { firstWins } from './first-wins.js';
+import { issueDevice, resolveDevice } from './device-trust.js';
 import { HttpError, bad, denied, tooMany, unauthorized } from './respond.js';
 
 const burst = (ctx, scope) => {
@@ -153,6 +157,16 @@ async function pin(ctx) {
     result.preExp = now + POLICY.preAdminSec;
     result.pre = await signToken(env.SESSION_KEY, { k: 'pre', sub: pre.sub, m: 'admin', nm: record.n || '', em: record.l || '', iat: now, exp: result.preExp });
   }
+  if (body.remember === true) {
+    // Remember this browser (v1.2.0). A failure here must never undo a correct PIN: the person is in, just not remembered.
+    try {
+      const device = await issueDevice(ctx, pre.sub, now);
+      result.device = device.token;
+      result.deviceExp = device.exp;
+    } catch {
+      result.deviceFailed = true;
+    }
+  }
   return result;
 }
 
@@ -170,7 +184,46 @@ async function session(ctx) {
 async function revoke(ctx) {
   burst(ctx, 'admin');
   const admin = await requireAdmin(ctx);
-  await ctx.db().patch(`adm/${admin.sub}`, { r: ctx.nowSec() });
+  await ctx.db().patch(`adm/${admin.sub}`, { r: ctx.nowSec(), d: null }); // every session, Google proof and remembered device dies
+  return { ok: true };
+}
+
+/** A remembered browser comes back: hand it a Google-stage proof so it can go to the PIN. Every failure looks the same. */
+async function resume(ctx) {
+  burst(ctx, 'resume');
+  const now = ctx.nowSec();
+  const body = await readJson(ctx.request, 2048);
+  if (!body || !isText(body.device, 1, 1024)) throw bad();
+  const found = await resolveDevice(ctx, body.device, now);
+  if (!found) throw denied();
+  const claims = { k: 'pre', sub: found.sub, m: 'admin', nm: cleanName(found.record.n), em: typeof found.record.l === 'string' ? found.record.l.slice(0, 80) : '', iat: now, exp: now + POLICY.preAdminSec };
+  return { ok: true, pre: await signToken(ctx.env.SESSION_KEY, claims), exp: claims.exp, me: { n: claims.nm, l: claims.em } };
+}
+
+/**
+ * Is this invite code good? Asked by the sign-in sheet BEFORE the Google button is enabled. It needs the door ticket, it shares
+ * the refused-attempt counter of /admin/login (so guessing codes here costs the same as guessing there), it answers only yes or
+ * the generic `denied`, and it consumes nothing: the real check and the single use still happen at sign-in and after the PIN.
+ */
+async function inviteCheck(ctx) {
+  const { env } = ctx;
+  const now = ctx.nowSec();
+  burst(ctx, 'login');
+  const body = await readJson(ctx.request, 4096);
+  if (!body || !isText(body.ticket, 1, 2048)) throw bad();
+  const ticket = await verifyToken(env.SESSION_KEY, body.ticket, 'door', now);
+  if (!ticket) throw denied();
+  const db = ctx.db();
+  const key = await counterKey(env.SESSION_KEY, 'login', ctx.ip);
+  const state = await peekWindow(db, key, POLICY.loginFails, now);
+  if (state.blocked) throw tooMany(state.retryAfter);
+  const code = normalizeInvite(body.invite);
+  const hash = code ? await inviteKey(env.SESSION_KEY, code) : null;
+  const found = hash ? await db.get(`inv/${hash}`) : null;
+  if (!found || !(found.e > now)) {
+    await addHit(db, key, POLICY.loginFails, now);
+    throw denied();
+  }
   return { ok: true };
 }
 
@@ -179,4 +232,6 @@ export const adminAuthRoutes = {
   '/admin/pin': { methods: ['POST'], origin: true, run: adminOnly(pin) },
   '/admin/session': { methods: ['POST'], origin: true, run: adminOnly(session) },
   '/admin/revoke': { methods: ['POST'], origin: true, run: adminOnly(revoke) },
+  '/admin/resume': { methods: ['POST'], origin: true, run: adminOnly(resume) },
+  '/admin/invite/check': { methods: ['POST'], origin: true, run: adminOnly(inviteCheck) },
 };

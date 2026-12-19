@@ -290,6 +290,8 @@ export function checkCsp(value, apiOrigin) {
 
 /** Path rules that may carry a CSP with third-party hosts (D-22). v1.4 adds the receiver page for Turnstile. */
 export const THIRD_PARTY_PATHS = ['/hub/**'];
+/** v1.2.0: frames the Google Picker opens (not scripts), allowed on the hub path only. */
+export const PICKER_FRAME_ORIGINS = ['https://docs.google.com', 'https://content.googleapis.com'];
 
 /**
  * The catch-all CSP must name no third-party host, and only the listed path rules may add one, from the allow-list of
@@ -309,7 +311,7 @@ export function checkThirdPartyPaths(headerRules, apiOrigin) {
           if (origin === apiOrigin) continue;
           if (catchAll) issues.push(`${rule.source}: global CSP ${directive} names the third-party host ${origin} (D-22)`);
           else if (!THIRD_PARTY_PATHS.includes(rule.source)) issues.push(`${rule.source}: only ${THIRD_PARTY_PATHS.join(', ')} may add third-party hosts, found ${origin} (D-22)`);
-          else if (!ALLOWED_SCRIPT_ORIGINS.includes(origin)) issues.push(`${rule.source}: ${origin} is not on the host allow-list (R1)`);
+          else if (!ALLOWED_SCRIPT_ORIGINS.includes(origin) && !PICKER_FRAME_ORIGINS.includes(origin)) issues.push(`${rule.source}: ${origin} is not on the host allow-list (R1)`);
         }
       }
     }

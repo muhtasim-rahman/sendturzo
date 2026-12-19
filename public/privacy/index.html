@@ -1,0 +1,93 @@
+<!doctype html>
+<!-- Purpose: the privacy policy page (/privacy/).
+     Added: v1.2.0
+     Notes: Static HTML, no scripts except the theme boot file, so it reads the same for people and for reviewers. English only for now. It
+     describes what SendTurzo does with data; keep it true when features change (docs/PRIVACY-RULES.md, section 3). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy policy - SendTurzo</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="How SendTurzo handles information, including Google user data.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F5F6F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1112" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<script src="/js/core/theme-boot.js"></script>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/ui.css">
+<link rel="stylesheet" href="/css/entry.css">
+<link rel="stylesheet" href="/css/doc.css">
+</head>
+<body>
+<main class="doc">
+  <div class="doc-head">
+    <a href="/">
+      <svg class="ui-entry-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <path class="ui-mark-left" d="M6 12a3 3 0 0 1 3-3h6l4 4v23a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/>
+        <path class="ui-mark-right" d="M42 12a3 3 0 0 0-3-3h-6l-4 4v23a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3z"/>
+        <path class="ui-mark-axis" d="M24 9v30"/>
+      </svg>
+      <span>SendTurzo</span>
+    </a>
+  </div>
+  <h1>Privacy policy</h1>
+  <p class="doc-meta">Last updated: 19 December 2026</p>
+
+  <h2>1. What SendTurzo is</h2>
+  <p>SendTurzo (<a href="https://sendturzo.web.app/">sendturzo.web.app</a>) is a small private service that lets one person, the owner, receive files, photos and messages from people they choose. The owner shares a private link. Whoever opens that link can send to the owner. Everything that is sent is saved in the owner's own Google Drive. The service is run by Muhtasim Rahman (known as Turzo), an individual developer in Bangladesh. It has no advertising and no public sign-up.</p>
+
+  <h2>2. Who this policy is about</h2>
+  <ul>
+    <li><strong>Senders</strong>: people who open a private link and send something to the owner.</li>
+    <li><strong>Admins</strong>: the owner and any person the owner invites to help manage the service. They sign in with Google.</li>
+  </ul>
+
+  <h2>3. What we collect</h2>
+  <p><strong>From senders</strong>, when they send through a link:</p>
+  <ul>
+    <li>the name and message they type, and the files they choose, with each file's name, size and result;</li>
+    <li>technical details of the connection and device, kept for the owner's records: IP address; the country, region, city, network name and time zone that Cloudflare derives from the connection; the browser, platform, screen size, language list, time zone and connection type reported by the page; and the time of each action.</li>
+  </ul>
+  <p>SendTurzo sets no cookies for senders and uses no analytics, tracking or advertising tools.</p>
+  <p><strong>From admins</strong>, when they sign in with Google:</p>
+  <ul>
+    <li>the Google account name, email address and account identifier that Google confirms at sign-in. They are used only to recognise an authorised admin. The email address is kept only in a masked form (for example t***@gmail.com) and shown only to other admins;</li>
+    <li>a secret PIN, stored only as a one-way hash, never in readable form;</li>
+    <li>if the admin chooses &ldquo;remember this device&rdquo;, a device record with a coarse browser and system label (for example &ldquo;Chrome, Windows&rdquo;) and the time it was last used.</li>
+  </ul>
+
+  <h2>4. Google user data and Google Drive</h2>
+  <p>The owner can connect a Google Drive account. SendTurzo asks for one narrow permission, <code>drive.file</code>, together with the basic sign-in information (name and email address). With that permission SendTurzo can create folders and files in the owner's Drive and use the folders the owner chooses; it cannot see or read any other file in the Drive. It also reads the Drive's storage quota to show how much space is left.</p>
+  <p>The Google refresh token that keeps the connection working is stored encrypted (AES-256-GCM) with a key that is kept apart from the database. It is used only to save received files to the owner's Drive and to show the quota. It is never shown to anyone and never shared.</p>
+  <p>SendTurzo's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Google user data is not sold, not used for advertising, not used to train AI or machine learning models, and no person reads it except as needed to operate the service, to keep it secure or to follow the law.</p>
+
+  <h2>5. How the information is used</h2>
+  <p>Only to run the service: to let an admin sign in safely, to save what senders send into the owner's Drive, to show the owner who sent what and when, and to protect the service from misuse. It is not sold and not shared for marketing.</p>
+
+  <h2>6. Who else handles it</h2>
+  <p>SendTurzo runs on Google Firebase (website hosting and a database) and Cloudflare (the service that processes requests). Files go to Google Drive. These providers process data on our behalf, under their own terms. Nobody else receives it.</p>
+
+  <h2>7. Security</h2>
+  <p>Connections are encrypted. The admin area is hidden from the public and needs Google sign-in and a PIN. Drive access tokens are encrypted, PINs are hashed, and every request is checked and rate limited. No system is perfectly secure, but the service is built to keep the collected information to the minimum it needs.</p>
+
+  <h2>8. How long it is kept</h2>
+  <p>Records about what was sent are kept until the owner deletes them. Files stay in the owner's Drive until the owner deletes them there. Admin records are removed when the admin is removed. When the owner disconnects Google Drive in the admin area, the stored token is deleted and Google is told to revoke it. The owner can also remove SendTurzo's access at any time in the Google Account permissions page.</p>
+
+  <h2>9. Your choices</h2>
+  <p>A sender can choose not to send. An admin can remove their own device records, sign out of every device, or ask to be removed as an admin. Anyone who sent something through a link can ask for the records about them to be corrected or deleted by writing to the owner (see Contact). Files already saved to the owner's Drive are the owner's to manage.</p>
+
+  <h2>10. Children</h2>
+  <p>SendTurzo is not meant for children under 13 and does not knowingly collect information from them.</p>
+
+  <h2>11. Changes</h2>
+  <p>If this policy changes, the new version is published on this page with a new date.</p>
+
+  <h2>12. Contact</h2>
+  <p>Muhtasim Rahman (Turzo). Please reach out through the contact details on <a href="https://mdturzo.web.app/">mdturzo.web.app</a>.</p>
+  <p class="doc-foot"><a href="/">SendTurzo</a> &middot; <a href="/privacy/">Privacy policy</a></p>
+</main>
+</body>
+</html>

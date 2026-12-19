@@ -45,6 +45,12 @@ Tokens are HMAC-SHA256 signed with `SESSION_KEY`, format `<base64url JSON>.<base
 11. **Dark mode of the door.** If any of `SESSION_KEY` (32+ chars), `PIN_PEPPER` (16+ chars), `ADMIN_PIN_HASH`, `ADMIN_PATH_HASH`, `GOOGLE_CLIENT_ID`, `DB_URL`, `FIREBASE_SERVICE_ACCOUNT` is missing, every admin route is a plain 404 and the Worker log carries `admin_dark` with the names of the missing variables.
 12. Later (v1.4): Turnstile after repeated failures, push alert to admins on failed sign-ins, audit log.
 
+### 3b. v1.2.0 additions to the admin flow
+- **Remembered device.** At the PIN the page may ask to remember the browser (`remember: true`). The Worker answers with a device token (`{k:'dev', sub, did, iat, exp}`, signed with `SESSION_KEY`, exp 90 days) and writes `adm/<sub>/d/<did> = {l label, c created, u last used, e sliding expiry}` (30 days, written at most once a day). The page keeps the token in localStorage (`prefs` key `dev`, through `store.js`).
+- **Coming back.** `/admin` is an unknown path, so Firebase serves `404.html` with a real 404 status. `pages/not-found.js` checks for a device token in this browser: with none it makes NO request and stays a plain 404. With one it calls `POST /admin/resume`; the Worker accepts only a token whose child still exists, is not expired, whose admin is still whitelisted and who has not signed out everywhere (`adm/<sub>/r`). It answers a Google-stage proof (`pre`, 12 hours) and nothing else, so the PIN screen follows and the panel runs on that very page under the strict global CSP (no Google script is needed). `/hub/` does the same when it has no door ticket but a device token.
+- **Ending a device.** Forgetting it in the panel deletes the child; "Sign out of all devices" and removing the admin delete them all; a token that fails is dropped from the browser.
+- **Invite pre-check.** `POST /admin/invite/check {ticket, invite}` needs the door ticket, shares the refused-attempt counter of `/admin/login`, consumes nothing and answers `{ok:true}` or the generic `denied`. The sheet (`hub/invite-sheet.js`) enables its own Google step only after a yes. The single use still happens after the PIN.
+
 ## 4. Send flow
 1. `/send/<code>`: Worker `link/open` returns only what the page needs (title, message, prefill, limits, flags, language). No folder ids.
 2. Passcode (if set): Worker `pass` returns a signed token for the link, 24 h, kept in the browser.
@@ -78,10 +84,21 @@ sec/<hash>               rate and lock counters with an expiry stamp (pruned laz
 v1.1.x fills `adm`, `inv`, `sec` and `claim` only. `adm/<sub>` also carries `r` (sessions revoked at, epoch seconds, optional). `sec/<key>/<attempt id>` = epoch seconds of one attempt (one child per attempt, so parallel writers never overwrite each other); `<key>` is the first 22 characters of `base64url(HMAC(SESSION_KEY, "sec:<scope>:<value>"))`, so no IP or account id appears in the database. Scopes: `door`, `login`, `pin-account`, `pin-ip`. `inv/<key>`: the key is a keyed hash of the code; `inv/<key>/use/<id>` holds redeemers racing for it. `claim/<id>` = database timestamp of a first-admin contender. Attempts older than their window are deleted when seen. v1.1.0 wrote counter objects `{n, w, e}` under `sec/<key>`; v1.1.1 ignores them (harmless leftovers, can be deleted). All timestamps are epoch seconds except the `claim` and `use` ones (database milliseconds). Rules stay deny-all; only the Worker reads and writes. The Worker uses only plain GET, PUT, PATCH and DELETE (no ETag, no conditional writes).
 Never store: PIN, plain refresh tokens, session URLs after completion, full user agents beyond what is listed.
 
+### 6b. v1.2.0 additions to the schema
+| Path | Value |
+|---|---|
+| `adm/<sub>/d/<did>` | remembered device: `l` coarse label ("Chrome, Windows"), `c` created, `u` last used, `e` expiry (sliding). No IP, no user agent. |
+| `drv/<id>` | Drive account (`id` = first 12 characters of a hash of the Google account id): `rt` refresh token sealed with AES-GCM (`v1.<iv>.<ciphertext>`, bound to `drv:<id>`), `em` masked email, `c` connected |
+| `cfg/drive` | `a` account id, `f`/`fn` main folder id and name, `d` id of the `default-send` folder inside it |
+| `lnk/<code>` | link: `s` a/p/x, `e` expiry, `c` created, `u` updated, `t` label, `f`/`fn` own folder id and name (`''` = default-send), `sf` subfolder per send, `ag` send again, `pn`/`pm` prefill name and message, `lk` lock, `rn`/`rm` required, `pw`/`ps` passcode hash and salt, `lg` language |
+
 ## 7. Worker API (proposal; the build finalises names)
 Built in v1.1.0 (JSON in and out; every POST needs a browser `Origin` on the allow-list and `Content-Type: application/json`): `GET /health`, `GET /hello` (country hint, no data), `POST /door`, `POST /admin/login`, `POST /admin/pin`, `POST /admin/session`, `POST /admin/revoke`, `POST /admin/invite`, `POST /admin/admins`, `POST /admin/admins/remove`. Errors are `{ok:false, error:<code>}` with these codes: `not_found`, `bad_request`, `denied`, `unauthorized`, `rate_limited` (with `retryAfter`), `locked` (with `retryAfter`), `wrong_pin` (with `left`), `too_many_invites`, `cannot_remove_self`, `last_admin`, `forbidden`, `method_not_allowed`, `server_error`.
 Still proposals: public `POST link/open`, `link/pass`, `send/start`, `file/start`, `file/status`, `file/done`, `send/end`, `GET send/status`; admin `links/*`, `sends/*`, `drive/*`, `push/*`, `live`.
 Every response is JSON with generic error codes. CORS allows only `https://sendturzo.web.app` (and localhost in dev).
+
+### 7b. v1.2.0 routes (all POST with the site origin and an admin session unless noted)
+`/admin/resume` (device token, no session), `/admin/invite/check` (door ticket), `/admin/devices`, `/admin/devices/remove`, `/admin/drive` (status and quota), `/admin/drive/connect` (consent address), `GET /admin/drive/callback` (Google's redirect; trusts only the signed `state`), `/admin/drive/disconnect`, `/admin/drive/picker` (short access token, API key and project number for the Picker), `/admin/drive/folder` (`{id}` or `{useDefault:true}`), `/admin/drive/newfolder`, `/admin/links`, `/admin/links/save`, `/admin/links/status`, `/admin/links/delete`; public `GET /link?c=<code>` (the sender's small view: no folder, label, hash or admin).
 
 ## 8. Worker request budget (free plan: 100k per day, 10 ms CPU, 50 subrequests)
 | Event | Calls |
@@ -97,6 +114,12 @@ A 100-file send is about 200 to 250 calls. Cache the Google and Drive access tok
 - Consent screen must be "In production" or refresh tokens die after 7 days.
 - Folder ids and tokens stay in the Worker and RTDB; never in public JS.
 - One-way: no listing or download endpoint exists for senders.
+
+### 9b. v1.2.0 Drive notes
+- Scope `drive.file` plus `openid email`. The consent address is built by the Worker; the redirect address is the Worker's own `/admin/drive/callback`, which must be listed in the OAuth client. The callback ends with a 302 to `/hub/#drive=ok|denied|fail`.
+- The access token is cached in the isolate (about 59 minutes); a dead refresh token (`invalid_grant`) becomes `drive_reconnect` and the panel offers "Connect again". In Testing mode Google ends Drive refresh tokens after 7 days (D-40).
+- With `drive.file` the app sees only what it created or what the admin picked. The Picker (Google's window, script `https://apis.google.com/js/api.js`, hub path only) grants the chosen folder; the Worker then checks it with Drive (`files.get`: a folder, not trashed, can add children) and creates `default-send` inside it. If the Picker cannot be used, "Create a new folder" makes `SendTurzo` in My Drive instead.
+- Calls per panel action are few; the quota comes from `about.get`. CPU: the extra work is one AES-GCM decrypt plus a token request at most once an hour (still to be measured on the real plan).
 
 ## 10. Spike results and what is still unverified
 **v1.0.0 spike results** (run by the owner on an Android 10 phone, Chrome 159, on 2026-12-15; full text and decisions in `context/CONTEXT-v1.0.md`):

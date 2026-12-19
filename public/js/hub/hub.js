@@ -1,8 +1,11 @@
 /*
  * Purpose: the admin hub page (/hub/): decides which screen to show and moves between them: not found (no door ticket, no
  *   proof), Google sign-in, PIN, and the admin panel. Holds the sign-in proof in sessionStorage via store.js.
- * Added: v1.1.0
- * Notes: without a valid door ticket, sign-in proof or session, this page is indistinguishable from the 404 page, so /hub/
+ * Added: v1.1.0 (remembered devices added in v1.2.0)
+ * Notes: v1.2.0: a browser that holds a remembered-device token needs neither the secret path nor Google to come back: this
+ *   page (and /admin, through pages/not-found.js) asks the Worker to resume it and goes straight to the PIN. The token is saved
+ *   after a PIN when the "remember this device" box is on, and forgotten by "Use another account" and "Sign out of all devices".
+ *   Without a valid door ticket, sign-in proof or session, this page is indistinguishable from the 404 page, so /hub/
  *   shows nothing about an admin area to a stranger. The admin code (admin/app.js) is imported only after the PIN succeeds
  *   and is dropped again on every lock. Locking keeps the 12-hour Google proof, so only the PIN is asked again.
  */
@@ -12,6 +15,8 @@ import { session as store } from '../core/store.js';
 import { pin as pinApi, refreshSession, revokeSessions } from '../core/api.js';
 import { renderSignin } from './signin.js';
 import { renderPin } from './pin.js';
+import { dropDevice, getDevice, saveDevice } from './device-store.js';
+import { resumeDevice } from './resume.js';
 import { readClaims } from './token-view.js';
 
 const DOOR = 'door';
@@ -29,7 +34,7 @@ export async function mount(ctx) {
     stop = render() || (() => {});
   };
 
-  function showNotFound() {
+  function showNotFound(retry = false) {
     show(() => {
       clear(root);
       root.classList.add('ui-entry');
@@ -38,6 +43,7 @@ export async function mount(ctx) {
         el('h1', { class: 'ui-entry-name', text: 'SendTurzo' }),
         el('p', { class: 'ui-entry-line', text: t('notFound.line') }),
         el('a', { class: 'ui-entry-link', href: '/', text: t('notFound.home') }),
+        retry ? el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => location.reload() } }, t('notFound.retry')) : null,
       );
     });
   }
@@ -57,26 +63,31 @@ export async function mount(ctx) {
     } }));
   }
 
-  function showPin(notice) {
+  async function showPin(notice) {
     root.classList.remove('ui-entry');
-    const pre = store.get(PRE);
+    let pre = store.get(PRE);
+    if (!alive(pre) && getDevice() && (await resumeDevice()) === 'ok') pre = store.get(PRE); // the 12-hour Google proof ran out: a remembered device renews it
     if (!alive(pre)) return showSignin(notice);
     const claims = readClaims(pre.token);
     show(() => renderPin(ctx, {
       email: claims.em || '',
       notice,
-      submit: (code) => pinApi(pre.token, code),
+      canRemember: !getDevice(),
+      submit: (code, remember) => pinApi(pre.token, code, { remember }),
       onUnlocked: (result) => {
         // After a first claim or an invite the Worker hands over a normal 12-hour proof; keep it for the next unlock.
         if (typeof result.pre === 'string') store.set(PRE, { token: result.pre, exp: result.preExp });
+        if (typeof result.device === 'string' && Number.isInteger(result.deviceExp)) saveDevice(result.device, result.deviceExp);
         enterApp({ token: result.session, exp: result.exp }, { first: result.first === true, me: result.me });
       },
       onExpired: (denied) => {
         forget();
+        dropDevice(); // a refused proof usually means the admin or the device is gone on the server
         showSignin(denied ? t('hub.errors.denied') : t('hub.pin.expired'));
       },
       onOther: () => {
         forget();
+        dropDevice(); // another account takes over this browser: its own device token will replace this one
         showSignin();
       },
     }));
@@ -115,6 +126,7 @@ export async function mount(ctx) {
     app = null;
     closeOverlays();
     forget();
+    dropDevice();
     showSignin(t('admin.signedOut'));
   }
 
@@ -130,5 +142,10 @@ export async function mount(ctx) {
   }
   if (alive(store.get(PRE))) return showPin();
   if (alive(store.get(DOOR))) return showSignin();
+  if (getDevice()) {
+    const outcome = await resumeDevice();
+    if (outcome === 'ok') return showPin();
+    if (outcome === 'retry') return showNotFound(true);
+  }
   return showNotFound();
 }

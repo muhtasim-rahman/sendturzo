@@ -12,10 +12,11 @@ SendTurzo/
 │   │   └── CONTEXT-v1.0.md ...       One file per major version (created when that version starts)
 │   ├── docs/                  FEATURES, ARCHITECTURE, SECURITY, PRIVACY-RULES, DESIGN, TESTING, SETUP-GUIDE
 │   ├── commits/v1.x/          One commit-message file per delivered build
-│   ├── worker/                The Cloudflare Worker (v1.1.2). Deployed BY HAND: the owner pastes one file per version into the dashboard.
+│   ├── worker/                The Cloudflare Worker (v1.2.0). Deployed BY HAND: the owner pastes one file per version into the dashboard.
 │   │   ├── src/               Modular source (the working copy). Tests and tools import from here.
 │   │   ├── v1.1.1/worker.js   Stored single-file Worker, one folder per version, never edited or deleted. Paste-ready, comments kept.
-│   │   ├── v1.1.2/worker.js   The current version (the gate checks it equals a fresh bundle of src/).
+│   │   ├── v1.1.2/worker.js   Stored, never edited.
+│   │   ├── v1.2.0/worker.js   The current version (the gate checks it equals a fresh bundle of src/).
 │   │   ├── tests/             The Worker's tests and test doubles (fake Google, fake database). Also run against the bundle.
 │   │   ├── tools/             bundle.mjs (src to one file), make-pin-hash.mjs, check-door.mjs
 │   │   └── wrangler.toml      Only for a command-line deploy, if the dashboard editor is ever unavailable
@@ -25,9 +26,10 @@ SendTurzo/
 ├── @ Versions/  @ TEST/  .temp_files/    GIT-IGNORED owner scratch. The AI never reads or edits them.
 ├── .github/workflows/         deploy.yml (gate, Hosting, RTDB rules, smoke test of the site). It does not touch the Worker.
 ├── public/                    Firebase Hosting root. ONLY this folder is deployed to the site.
-│   ├── index.html             Landing (simple, no actions)
+│   ├── index.html             Landing (logo, name, a short description, one privacy link, no actions)
 │   ├── 404.html               Router for short links and the hidden admin door (see ARCHITECTURE)
-│   ├── send/                  Receiver page (placeholder until v1.3)
+│   ├── send/                  Receiver page (the ready screen in v1.2.0, sending files in v1.3)
+│   ├── privacy/               Privacy policy (static, English; linked from the landing page)
 │   ├── hub/                   Admin hub page (/hub/): looks like the 404 page until a door ticket, proof or session exists. Reached from the secret door path, never linked
 │   ├── css/  js/  assets/  icons/  i18n/   (no fonts/ yet: system font stack)
 │   │     js/core/ shared modules (store, log, api, lang, theme, ui, icons, idle, shell, ...), js/pages/ entry pages, js/hub/ sign-in and PIN screens, js/admin/ the panel (loaded only after the PIN)

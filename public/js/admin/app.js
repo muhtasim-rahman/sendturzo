@@ -1,21 +1,37 @@
 /*
- * Purpose: the admin panel shell shown after the PIN: header (brand, language, theme, lock), your account, the admin list, and
- *   the idle clock that locks the panel after 10 minutes without activity.
- * Added: v1.1.0
+ * Purpose: the admin panel shell shown after the PIN: header (brand, language, theme, lock), the three views (Links, Drive, Account) with
+ *   their navigation, and the idle clock that locks the panel after 10 minutes without activity.
+ * Added: v1.1.0 (the navigation and the Links and Drive views added in v1.2.0)
  * Notes: imported only after a successful PIN (hub.js) and dropped on every lock. Locking removes all admin content from the
  *   page and the session token from memory and sessionStorage. The session is kept alive with a ping at most once a minute
  *   while the person is active; before any call the token is refreshed if the last ping is old. A 401 from the Worker means
- *   the session ended: the panel locks and the PIN is asked again. Links, Drive and sends come in v1.2 and later.
+ *   the session ended: the panel locks and the PIN is asked again. The Drive consent returns to /hub/#drive=ok|denied|fail: the result
+ *   is shown once and the address is cleaned. Sends and the inbox come in v1.3 and later.
  */
-import { el, clear, skeleton, confirmSheet, announce } from '../core/ui.js';
+import { el, clear, announce, toast } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { brandMark } from '../core/brand.js';
 import { session as store } from '../core/store.js';
 import { ApiError, refreshSession } from '../core/api.js';
 import { idleState, needsRefreshBeforeCall, shouldPing } from '../core/idle.js';
-import { mountPeople } from './people.js';
+import { mountLinks } from './links.js';
+import { mountDrive } from './drive.js';
+import { mountAccount } from './account.js';
 
 const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
+const VIEWS = [
+  { name: 'links', icon: 'link', mount: mountLinks },
+  { name: 'drive', icon: 'cloud', mount: mountDrive },
+  { name: 'account', icon: 'user', mount: mountAccount },
+];
+
+/** The result Google's consent screen left in the address (`#drive=ok`), read once and removed. */
+function takeDriveResult() {
+  const value = new URLSearchParams(location.hash.slice(1)).get('drive');
+  if (value === null) return null;
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  return ['ok', 'denied', 'fail'].includes(value) ? value : null;
+}
 
 /**
  * @param {object} ctx shell context
@@ -29,6 +45,8 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   let lastActive = Date.now();
   let timer = null;
   let ended = false;
+  let current = '';
+  let stopView = null;
 
   const touch = () => {
     lastActive = Date.now();
@@ -78,40 +96,55 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   function stop() {
     ended = true;
     clearInterval(timer);
+    stopView?.();
+    stopView = null;
     for (const name of ACTIVITY) document.removeEventListener(name, touch, true);
     document.removeEventListener('visibilitychange', onVisible);
   }
 
-  const account = el('section', { class: 'adm-section', 'aria-labelledby': 'acct-title' }, el('h2', { id: 'acct-title', class: 'adm-h2', text: t('admin.account.title') }), skeleton(2));
-  const peopleHost = el('section', { class: 'adm-section', 'aria-labelledby': 'people-title' });
+  const heading = el('h1', { class: 'adm-h1' });
+  const content = el('div', { class: 'adm-view' });
+  const navButtons = new Map();
 
-  function paintAccount(mine) {
-    const name = (mine && mine.n) || (me && me.n) || '';
-    const email = (mine && mine.l) || (me && me.l) || '';
-    account.replaceChildren(
-      el('h2', { id: 'acct-title', class: 'adm-h2', text: t('admin.account.title') }),
-      el(
-        'div',
-        { class: 'adm-card-flat' },
-        el('div', { class: 'adm-person' }, el('p', { class: 'adm-person-name', text: name || t('admin.account.signedIn') }), email ? el('p', { class: 'adm-muted', text: email }) : null),
-        el(
-          'div',
-          { class: 'ui-actions' },
-          el('button', { class: 'ui-btn', type: 'button', on: { click: () => lock('manual') } }, icon('lock', { size: 16 }), t('admin.lock')),
-          el('button', { class: 'ui-btn', type: 'button', on: { click: signOut } }, icon('right-from-bracket', { size: 16 }), t('admin.signOutAll')),
-        ),
-      ),
-    );
-  }
-
-  async function signOut() {
-    const yes = await confirmSheet({ title: t('admin.signOutAll'), text: t('admin.signOutText'), confirmLabel: t('admin.signOutConfirm'), cancelLabel: t('common.cancel'), closeLabel: t('common.close'), danger: true });
-    if (yes) {
+  const api = {
+    callAdmin,
+    first,
+    me,
+    lock,
+    signOut: () => {
       stop();
       clear(root);
       onSignOut(token);
+    },
+    go,
+    setTitle: (text) => {
+      heading.textContent = text;
+    },
+  };
+
+  function go(name) {
+    const view = VIEWS.find((v) => v.name === name) || VIEWS[0];
+    stopView?.();
+    current = view.name;
+    for (const [key, button] of navButtons) {
+      if (key === current) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
     }
+    heading.textContent = t(`admin.nav.${view.name}`);
+    clear(content);
+    stopView = view.mount(ctx, content, api) || null;
+    window.scrollTo(0, 0);
   }
+
+  const nav = el(
+    'nav',
+    { class: 'adm-nav', 'aria-label': t('admin.nav.label') },
+    VIEWS.map((view) => {
+      const button = el('button', { class: 'adm-nav-item', type: 'button', on: { click: () => go(view.name) } }, icon(view.icon, { size: 22 }), el('span', { text: t(`admin.nav.${view.name}`) }));
+      navButtons.set(view.name, button);
+      return button;
+    }),
+  );
 
   clear(root);
   root.append(
@@ -124,19 +157,14 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
         el('div', { class: 'adm-header-brand' }, brandMark(28), el('span', { class: 'adm-header-name', text: 'SendTurzo' })),
         el('div', { class: 'adm-header-actions' }, ctx.langToggle(), ctx.themeToggle(), el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.lock'), on: { click: () => lock('manual') } }, icon('lock'))),
       ),
-      el(
-        'main',
-        { class: 'adm-main', id: 'admin-main' },
-        el('h1', { class: 'adm-h1', text: t('admin.title') }),
-        first ? el('p', { class: 'adm-notice', role: 'status', text: t('admin.first') }) : null,
-        account,
-        peopleHost,
-        el('p', { class: 'adm-muted adm-next', text: t('admin.next') }),
-      ),
+      nav,
+      el('main', { class: 'adm-main', id: 'admin-main' }, heading, content),
     ),
   );
-  paintAccount(null);
-  mountPeople(ctx, peopleHost, { callAdmin, onMe: paintAccount });
+
+  const drive = takeDriveResult();
+  go(drive ? 'drive' : first ? 'account' : 'links');
+  if (drive) toast(t(`admin.drive.result.${drive}`), { ms: 5000 });
   if (first) announce(t('admin.first'));
 
   for (const name of ACTIVITY) document.addEventListener(name, touch, { capture: true, passive: true });

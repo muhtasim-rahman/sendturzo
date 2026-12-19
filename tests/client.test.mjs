@@ -20,6 +20,13 @@ import { formatRelative } from '../public/js/core/format.js';
 import { readClaims } from '../public/js/hub/token-view.js';
 import { messageFor } from '../public/js/hub/signin.js';
 import { hasIcon } from '../public/js/core/icons.js';
+import { pin as pinCall, resume as resumeCall, checkInvite } from '../public/js/core/api.js';
+import { cleanInvite, groupInvite, formatTyping, isCompleteInvite, INVITE_ALPHABET } from '../public/js/hub/invite-format.js';
+import { getDevice, saveDevice, dropDevice } from '../public/js/hub/device-store.js';
+import { resumeDevice } from '../public/js/hub/resume.js';
+import { session as sessionStore } from '../public/js/core/store.js';
+import { qrMatrix } from '../public/js/admin/qr.js';
+import { createHash } from 'node:crypto';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -240,4 +247,149 @@ test('versions agree: app.json and the service worker', () => {
 test('the hub page and the 404 page start with the same visible markup (nothing reveals an admin area)', () => {
   const body = (file) => read(file).split('<body')[1].replace(/data-route="[^"]*"/, '').trim();
   assert.equal(body('public/hub/index.html'), body('public/404.html'));
+});
+
+/* ---------- v1.2.0: remembered device, invite code input ---------- */
+
+test('invite input: upper case, only allowed characters, dashes every four, never more than twelve', () => {
+  assert.equal(cleanInvite('abcd efgh-jklm'), 'ABCDEFGHJKLM');
+  assert.equal(cleanInvite('a0o1i b'), 'AB'); // 0, O, 1 and I are not in the alphabet
+  assert.equal(cleanInvite('ABCDEFGHJKLMNPQ'), 'ABCDEFGHJKLM');
+  assert.equal(cleanInvite(null), '');
+  assert.equal(groupInvite('ABCDEFGHJKLM'), 'ABCD-EFGH-JKLM');
+  assert.equal(groupInvite('ABCDE'), 'ABCD-E');
+  assert.equal(groupInvite(''), '');
+  assert.equal(INVITE_ALPHABET.length, 32);
+  assert.equal(isCompleteInvite('ABCDEFGHJKLM'), true);
+  assert.equal(isCompleteInvite('ABCDEFGHJKL'), false);
+  // the same rules as the Worker's: what the page calls complete the Worker also accepts
+  assert.match('ABCDEFGHJKLM', new RegExp(`^[${INVITE_ALPHABET}]{12}$`));
+});
+
+test('invite input: typing, pasting and editing keep the caret where the person expects it', () => {
+  assert.deepEqual(formatTyping('a', 1), { value: 'A', clean: 'A', caret: 1 });
+  assert.deepEqual(formatTyping('abcde', 5), { value: 'ABCD-E', clean: 'ABCDE', caret: 6 });
+  assert.deepEqual(formatTyping('abcd', 4), { value: 'ABCD', clean: 'ABCD', caret: 4 });
+  // a paste with spaces and a trailing newline, caret at the end
+  assert.deepEqual(formatTyping('abcd efgh jklm\n', 15), { value: 'ABCD-EFGH-JKLM', clean: 'ABCDEFGHJKLM', caret: 14 });
+  // a character typed in the middle: ABCD-EFGH, the person types X after "AB" -> ABXC-DEFG-H, caret after the X
+  assert.deepEqual(formatTyping('ABXCD-EFGH', 3), { value: 'ABXC-DEFG-H', clean: 'ABXCDEFGH', caret: 3 });
+  // deleting the dash itself: the code re-groups and the caret stays after the fourth character
+  assert.deepEqual(formatTyping('ABCDEFGH', 4), { value: 'ABCD-EFGH', clean: 'ABCDEFGH', caret: 4 });
+  assert.deepEqual(formatTyping('', 0), { value: '', clean: '', caret: 0 });
+  assert.deepEqual(formatTyping('!!!', 3), { value: '', clean: '', caret: 0 });
+  assert.deepEqual(formatTyping(undefined, undefined), { value: '', clean: '', caret: 0 });
+  assert.equal(formatTyping('ABCDEFGHJKLMNP', 14).clean.length, 12);
+});
+
+test('device store: keeps a live token, forgets an expired or broken one, drops on request', () => {
+  dropDevice();
+  assert.equal(getDevice(), null);
+  const soon = Math.floor(Date.now() / 1000) + 600;
+  assert.equal(saveDevice('tok.sig', soon), true);
+  assert.deepEqual(getDevice(), { token: 'tok.sig', exp: soon });
+  saveDevice('old.sig', Math.floor(Date.now() / 1000) - 5);
+  assert.equal(getDevice(), null);
+  assert.equal(getDevice(), null); // and it was removed, not just hidden
+  saveDevice('x', 'not a number');
+  assert.equal(getDevice(), null);
+  saveDevice('tok.sig', soon);
+  dropDevice();
+  assert.equal(getDevice(), null);
+});
+
+test('resume: no token means no request; a good answer is kept as the Google-stage proof', async () => {
+  dropDevice();
+  sessionStore.remove('pre');
+  let calls = 0;
+  const ok = async () => {
+    calls++;
+    return { ok: true, pre: 'pre.tok', exp: 4102444800 };
+  };
+  assert.equal(await resumeDevice(ok), 'none');
+  assert.equal(calls, 0);
+  saveDevice('tok.sig', Math.floor(Date.now() / 1000) + 600);
+  assert.equal(await resumeDevice(ok), 'ok');
+  assert.equal(calls, 1);
+  assert.deepEqual(sessionStore.get('pre'), { token: 'pre.tok', exp: 4102444800 });
+  assert.ok(getDevice(), 'a good resume keeps the device');
+  dropDevice();
+  sessionStore.remove('pre');
+});
+
+test('resume: a refusal forgets the device; a network failure or a slow-down keeps it; a bad answer is a refusal', async () => {
+  const soon = Math.floor(Date.now() / 1000) + 600;
+  const fail = (error) => async () => { throw error; };
+  saveDevice('tok.sig', soon);
+  assert.equal(await resumeDevice(fail(new ApiError(0, 'network'))), 'retry');
+  assert.ok(getDevice());
+  assert.equal(await resumeDevice(fail(new ApiError(429, 'rate_limited', { retryAfter: 30 }))), 'retry');
+  assert.ok(getDevice());
+  assert.equal(await resumeDevice(async () => ({ ok: true })), 'none');
+  assert.equal(getDevice(), null);
+  saveDevice('tok.sig', soon);
+  assert.equal(await resumeDevice(fail(new ApiError(403, 'denied'))), 'none');
+  assert.equal(getDevice(), null);
+  saveDevice('tok.sig', soon);
+  assert.equal(await resumeDevice(fail(new Error('boom'))), 'none');
+  assert.equal(getDevice(), null);
+  assert.equal(sessionStore.get('pre'), null);
+});
+
+test('api (v1.2.0): remember is sent only when asked for; resume and invite check send what the Worker reads', async () => {
+  const seen = [];
+  const fetchFn = async (url, init) => {
+    seen.push({ url, body: init.body ? JSON.parse(init.body) : null });
+    return new Response('{"ok":true}', { status: 200 });
+  };
+  await pinCall('pre', '123456', { fetchFn });
+  await pinCall('pre', '123456', { fetchFn, remember: false });
+  await pinCall('pre', '123456', { fetchFn, remember: true });
+  assert.deepEqual(seen[0].body, { pre: 'pre', pin: '123456' });
+  assert.deepEqual(seen[1].body, { pre: 'pre', pin: '123456' });
+  assert.deepEqual(seen[2].body, { pre: 'pre', pin: '123456', remember: true });
+  await resumeCall('dev.tok', { fetchFn });
+  assert.deepEqual(seen[3].body, { device: 'dev.tok' });
+  assert.ok(seen[3].url.endsWith('/admin/resume'));
+  await checkInvite('ticket', 'ABCDEFGHJKLM', { fetchFn });
+  assert.deepEqual(seen[4].body, { ticket: 'ticket', invite: 'ABCDEFGHJKLM' });
+  assert.ok(seen[4].url.endsWith('/admin/invite/check'));
+});
+
+/* ---------- v1.2.0: the QR code ---------- */
+
+const fingerprint = (text) => createHash('sha256').update(qrMatrix(text).map((row) => row.map((v) => (v ? 1 : 0)).join('')).join('\n')).digest('hex').slice(0, 16);
+
+test('qr: sizes follow the version, the three finder squares and the timing lines are where the standard puts them', () => {
+  for (const [text, size] of [['a', 21], ['https://sendturzo.web.app/abcdefghjk', 29], ['https://sendturzo.web.app/abcdefghjk?lang=bn', 33], ['x'.repeat(213), 57]]) assert.equal(qrMatrix(text).length, size, text.slice(0, 20));
+  const m = qrMatrix('https://sendturzo.web.app/abcdefghjk');
+  const n = m.length;
+  assert.ok(m.every((row) => row.length === n));
+  for (const [ox, oy] of [[0, 0], [n - 7, 0], [0, n - 7]]) {
+    for (let d = 0; d < 7; d++) {
+      for (const [x, y] of [[ox + d, oy], [ox + d, oy + 6], [ox, oy + d], [ox + 6, oy + d]]) assert.equal(m[y][x], true, 'finder ring');
+    }
+    assert.equal(m[oy + 3][ox + 3], true, 'finder centre');
+    assert.equal(m[oy + 1][ox + 1], false, 'finder gap');
+  }
+  for (let i = 8; i < n - 8; i++) {
+    assert.equal(m[6][i], i % 2 === 0, 'timing row');
+    assert.equal(m[i][6], i % 2 === 0, 'timing column');
+  }
+  assert.equal(m[n - 8][8], true, 'the always-dark module');
+});
+
+test('qr: the output is bit for bit what an independent implementation produced (and a real decoder read it back)', () => {
+  assert.equal(fingerprint('https://sendturzo.web.app/abcdefghjk'), '77b3ade6b10b016e');
+  assert.equal(fingerprint('https://sendturzo.web.app/abcdefghjk?lang=bn'), '85d77b218aeb6884');
+  assert.equal(fingerprint('a'), 'e8ab680854e4019c');
+  assert.equal(fingerprint(`https://sendturzo.web.app/${'m'.repeat(180)}`), '415d1ebd84c8e0d1'); // version 10: block interleaving and version bits
+});
+
+test('qr: the same text always gives the same code, a longer text than version 10 holds is refused', () => {
+  assert.deepEqual(qrMatrix('hello'), qrMatrix('hello'));
+  assert.notDeepEqual(qrMatrix('hello'), qrMatrix('hellp'));
+  assert.equal(qrMatrix('x'.repeat(213)).length, 57);
+  assert.throws(() => qrMatrix('x'.repeat(214)), /qr_too_long/);
+  assert.equal(qrMatrix('বাংলা').length, 25); // 15 bytes of UTF-8
 });

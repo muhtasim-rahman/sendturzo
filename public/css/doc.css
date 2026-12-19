@@ -1,0 +1,18 @@
+/*
+ * Purpose: the plain reading layout of the privacy page (/privacy/).
+ * Added: v1.2.0
+ * Notes: class prefix doc-. One column of at most 68ch, generous line height, flat, light and dark through the shared tokens. No scripts are
+ *   used on these pages (only the theme boot file), so they read the same for a person and for a reviewer.
+ */
+.doc { max-width: 68ch; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); line-height: 1.6; }
+.doc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; font-weight: 650; }
+.doc-head a { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); text-decoration: none; }
+.doc-head svg { width: 28px; height: 28px; }
+.doc-head .ui-mark-right { animation: none; }
+.doc h1 { margin: 0 0 4px; font-size: 28px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
+.doc h2 { margin: 32px 0 8px; font-size: 19px; font-weight: 650; line-height: 1.3; }
+.doc p, .doc li { margin: 0 0 12px; }
+.doc ul { margin: 0 0 12px; padding-left: 22px; }
+.doc .doc-meta { color: var(--muted); font-size: 14px; }
+.doc a { color: var(--accent); text-underline-offset: 3px; }
+.doc-foot { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }

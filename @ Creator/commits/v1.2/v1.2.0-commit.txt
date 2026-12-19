@@ -1,0 +1,16 @@
+feat: v1.2.0 remembered admin devices, invite code sheet, Google Drive connection and send links
+
+- Add remembered devices: /admin opens the PIN screen for a browser holding a valid device token, a stranger gets a plain 404 and no request
+- Add device list and forget in the panel; sign out everywhere also forgets every device
+- Add the invite code sheet: formatted input, code checked before the Google step is enabled (POST /admin/invite/check)
+- Add Google Drive connection in the Worker: OAuth code flow, AES-GCM sealed refresh token, signed state, status with quota, disconnect
+- Add Picker folder choice with use-default and create-folder fallbacks; default-send folder inside the main folder
+- Add send links: create, edit, list, status, delete, custom code, regenerate, expiry, passcode hash, folder per link, language
+- Add the sender ready screen and the public link view; the link form shows the same screen as a live preview
+- Add a dependency-free QR encoder, copy and share sheet
+- Add panel navigation (Links, Drive, Account) and admin.css, send.css, doc.css
+- Add /privacy/ and a short description on the landing page for Google's branding check; no Terms page
+- Allow the Google Picker hosts on /hub/** only (gate list PICKER_FRAME_ORIGINS)
+- Bundle the Worker as @ Creator/worker/v1.2.0/worker.js; bump version to 1.2.0
+- Add tests for devices, invite check, token crypto, Drive routes, links, QR and the new site modules
+- Update setup guide, architecture, security, testing, design, features, plan, rules and context files

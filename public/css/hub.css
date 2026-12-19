@@ -73,3 +73,23 @@
   margin: 4px 0; padding: 18px 12px; border-radius: var(--radius); background: var(--sunken);
   font: 600 26px/1.2 var(--mono); letter-spacing: 0.1em; text-align: center; user-select: all; overflow-wrap: anywhere;
 }
+
+/* v1.2.0: remember-this-device box on the PIN screen */
+.adm-remember { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; margin: 4px 0 0; font-size: 15px; color: var(--muted); cursor: pointer; }
+.adm-check { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+
+/* v1.2.0: invite sheet, two steps */
+.adm-steps { display: grid; gap: 20px; }
+.adm-step { display: grid; gap: 8px; }
+.adm-step-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; font-weight: 650; }
+.adm-step-n { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sunken); border: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+.adm-code-input { font: 600 20px/1.2 var(--mono); letter-spacing: 0.14em; text-align: center; }
+.adm-code-input.is-ok { border-color: var(--ok); }
+.adm-code-input.is-bad { border-color: var(--bad); }
+.adm-code-input[readonly] { background: var(--sunken); }
+.adm-code-state { min-height: 22px; margin: 0; font-size: 14px; color: var(--muted); }
+.adm-code-state.is-ok { color: var(--ok); }
+.adm-code-state.is-bad { color: var(--bad); }
+.adm-step-links { display: flex; gap: 16px; min-height: 0; }
+.adm-gate { width: 100%; }
+.adm-steps .adm-gsi { margin: 4px 0 0; }

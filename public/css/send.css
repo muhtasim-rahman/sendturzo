@@ -1,0 +1,20 @@
+/*
+ * Purpose: the sender's screen (/send/<code>) and the live preview of it in the admin link form.
+ * Added: v1.2.0
+ * Notes: class prefix snd-. Same tokens and flat look as the rest of the site; the card is at most 420px wide and centred.
+ */
+.snd-screen { min-height: 70vh; min-height: 70dvh; display: flex; align-items: center; justify-content: center; padding: 8px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.snd-top { display: flex; justify-content: flex-end; gap: 4px; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+.snd-card { width: 100%; max-width: 420px; padding: 28px 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: left; }
+.snd-brand { display: flex; justify-content: center; margin-bottom: 8px; }
+.snd-title { margin: 8px 0 6px; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.3; text-align: center; }
+.snd-text { margin: 0 0 16px; color: var(--muted); text-align: center; }
+.snd-state { text-align: center; }
+.snd-state-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--sunken); color: var(--muted); }
+.snd-field { margin: 14px 0 4px; }
+.snd-input { text-transform: none; letter-spacing: 0; }
+.snd-input[readonly] { background: var(--sunken); }
+.snd-area { min-height: 84px; padding: 10px 14px; resize: vertical; }
+.snd-req { color: var(--bad); }
+.snd-choose { width: 100%; margin-top: 18px; }
+.snd-soon, .snd-until { margin: 10px 0 0; text-align: center; }

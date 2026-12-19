@@ -73,3 +73,13 @@ Codes often from a phone (Termux). No iPhone. Free tools only, no card. Expects 
 - D-39 D The single file is made by our own bundler (no dependencies), is deterministic, keeps comments, is checked fresh by the gate, and is itself run through the end-to-end Worker tests.
 - D-40 D Google OAuth: the admin sign-in needs no Publish (only openid, email, profile). Drive in v1.2 needs Production or a "reconnect Drive" button because Testing refresh tokens last 7 days. Name and logo on the consent screen need brand verification. Not decided: O-06 static About, Privacy and Terms pages for the branding links.
 - D-41 D A zip never deletes files, so every version that moves or removes a file adds its old paths to the gate's leftover list.
+
+## Entry 2026-12-19 — v1.2.0 decisions (default, change by a new entry)
+- D-42 D Remembered device replaces retyping the secret path: signed device token (30 days sliding, 90 days at most, 10 per admin) plus a child `adm/<sub>/d/<did>`. It yields only a Google-stage proof; the PIN is still asked. `/admin` is served as a real 404 and opens the PIN screen only for a browser holding a valid token; a stranger causes no request. Asked by the owner on 2026-12-18 (secret path "too painful to type each time").
+- D-43 D The invite code is checked before Google (`/admin/invite/check`): door ticket needed, consumes nothing, shares the sign-in guess counter. The Google step is a grey button of our own until the code is accepted (Google's button is an iframe and cannot be disabled).
+- D-44 D Drive: OAuth code flow in the Worker, scope `drive.file` plus `openid email`, refresh token sealed with AES-GCM and `TOKEN_KEY`, stored per account (`drv/<id>`), one account used. Folder by the Picker (the Worker hands over a short access token), with "use DEFAULT_FOLDER_ID" and "create a new folder" as fallbacks.
+- D-45 D Links: 10-character code (31-letter alphabet), custom 6 to 24, reserved words refused, at most 200, open 1 to 365 days (default 7), status a/p/x, passcode as a salted keyed hash, link language travels as `?lang=` in the shared address, `/<code>` keeps the query when it forwards to `/send/<code>`.
+- D-46 L The owner dropped the Terms page (2026-12-19). Only `/privacy/` exists and the landing page links only to it, so nothing on the landing page leads to a missing page. O-06 is closed that way.
+- D-47 D The QR code has its own small encoder (no dependency), checked against an independent implementation and a real decoder.
+- D-48 P Admin accounts mirrored in Firebase Authentication (the owner suggested it on 2026-12-19 "for extra safety"): proposed as v1.2.1, see CONTEXT-v1.2. Not built yet.
+- D-49 D `TIMEZONE` is not needed before v1.3 (folder names). The sender screen is a ready screen only until v1.3.

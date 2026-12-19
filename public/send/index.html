@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- Purpose: placeholder for the receiver page /send/<code>.
-     Added: v1.0.0 (shared shell, theme boot and ui.css in v1.1.0)
-     Notes: Replaced by the real sender flow in v1.3. firebase.json rewrites /send/** to this file. -->
+<!-- Purpose: the receiver page /send/<code>: js/pages/send.js asks the Worker about the link and draws the ready screen.
+     Added: v1.0.0 (shared shell, theme boot and ui.css in v1.1.0, send.css and the ready screen in v1.2.0)
+     Notes: Sending files arrives in v1.3. firebase.json rewrites /send/** to this file. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/entry.css">
 <link rel="stylesheet" href="/css/ui.css">
+<link rel="stylesheet" href="/css/send.css">
 </head>
 <body data-route="send">
 <main id="app" class="ui-entry">
@@ -27,7 +28,6 @@
     <path class="ui-mark-axis" d="M24 9v30"/>
   </svg>
   <h1 class="ui-entry-name">SendTurzo</h1>
-  <p class="ui-entry-line" data-i18n="send.placeholder" hidden></p>
 </main>
 <script type="module" src="/js/entry.js"></script>
 </body>

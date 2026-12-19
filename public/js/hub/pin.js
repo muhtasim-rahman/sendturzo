@@ -1,8 +1,9 @@
 /*
  * Purpose: the PIN screen: six dots, an on-screen keypad and hardware-keyboard input, auto-submit on the sixth digit, a clear
  *   wrong-PIN message, and a counting lockout.
- * Added: v1.1.0
- * Notes: the screen never sees the PIN's hash and never stores the digits; they live in the reducer state until the attempt is
+ * Added: v1.1.0 (the "remember this device" box added in v1.2.0)
+ * Notes: the box is shown only on a browser that has no remembered device yet; it is on by default and is sent with the PIN
+ *   (the Worker hands back the device token in the same answer). The screen never sees the PIN's hash and never stores the digits; they live in the reducer state until the attempt is
  *   sent and are cleared straight after. Paste works (a PIN manager may paste it). The Worker decides everything: this file
  *   only shows `wrong_pin` (with tries left), `locked` (with a countdown) and `unauthorized` (go back to Google sign-in).
  *   Haptics are optional and short. Motion respects prefers-reduced-motion in CSS.
@@ -13,7 +14,7 @@ import { brandMark } from '../core/brand.js';
 import { ApiError } from '../core/api.js';
 import { clock } from '../core/idle.js';
 import { PIN_LENGTH, emptyPin, isComplete, pinReduce } from './pin-state.js';
-import { messageFor } from './signin.js';
+import { messageFor } from './errors.js';
 
 const buzz = (pattern) => {
   try {
@@ -25,10 +26,10 @@ const buzz = (pattern) => {
 
 /**
  * @param {object} ctx shell context
- * @param {{email?: string, notice?: string, submit: (code: string) => Promise<object>, onUnlocked: (result: object) => void, onExpired: (denied: boolean) => void, onOther: () => void}} options
+ * @param {{email?: string, notice?: string, canRemember?: boolean, submit: (code: string, remember: boolean) => Promise<object>, onUnlocked: (result: object) => void, onExpired: (denied: boolean) => void, onOther: () => void}} options
  * @returns {() => void} cleanup
  */
-export function renderPin(ctx, { email, notice, submit, onUnlocked, onExpired, onOther }) {
+export function renderPin(ctx, { email, notice, canRemember = false, submit, onUnlocked, onExpired, onOther }) {
   const { t, root } = ctx;
   let state = emptyPin();
   let busy = false;
@@ -51,6 +52,7 @@ export function renderPin(ctx, { email, notice, submit, onUnlocked, onExpired, o
   pad.push(key('0', () => press('0')));
   pad.push(key(icon('delete-left', { size: 22 }), () => dispatch({ type: 'back' }), { aria: t('hub.pin.delete'), wide: true }));
 
+  const remember = el('input', { id: 'remember-device', class: 'adm-check', type: 'checkbox', checked: true });
   const dotsBox = el('div', { class: 'adm-dots', role: 'group', 'aria-label': t('hub.pin.title') }, dots);
 
   function paint() {
@@ -100,7 +102,7 @@ export function renderPin(ctx, { email, notice, submit, onUnlocked, onExpired, o
     paint();
     say(t('hub.pin.checking'));
     try {
-      const result = await submit(code);
+      const result = await submit(code, canRemember && remember.checked);
       if (gone) return;
       state = emptyPin();
       busy = false;
@@ -169,6 +171,7 @@ export function renderPin(ctx, { email, notice, submit, onUnlocked, onExpired, o
         count,
         status,
         el('div', { class: 'adm-keypad' }, pad),
+        canRemember ? el('label', { class: 'adm-remember', for: 'remember-device' }, remember, el('span', { text: t('hub.pin.remember') })) : null,
         el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => { cleanup(); onOther(); } } }, t('hub.pin.other')),
       ),
     ),

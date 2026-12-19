@@ -21,6 +21,13 @@ test('route: short codes, /s/ prefix, door candidates and plain misses', () => {
   const long = 'x'.repeat(DOOR_MIN_LENGTH);
   assert.deepEqual(classifyPath(`/${long}`), { kind: 'door', path: long });
   assert.equal(classifyPath('/').kind, 'missing');
+  // v1.2.0: /admin is its own kind; nothing else near it is
+  assert.deepEqual(classifyPath('/admin'), { kind: 'admin' });
+  assert.deepEqual(classifyPath('/admin/'), { kind: 'admin' });
+  assert.deepEqual(classifyPath('/ADMIN'), { kind: 'admin' });
+  assert.equal(classifyPath('/administrator').kind, 'code');
+  assert.equal(classifyPath('/admin/x').kind, 'missing');
+  assert.equal(classifyPath('/hub').kind, 'missing');
 });
 
 test('lang: preference order, regions, fallback', () => {
