@@ -3,7 +3,7 @@
  * Added: v1.1.0 (one shared initialize and isDarkTheme added in v1.2.0)
  * Notes: Google allows one `initialize` per page, so it is called once per door visit and its callback hands every credential to
  *   whichever screen asked last (`useCredentialHandler`): the sign-in card, or the invite sheet while it is open. The script is fetched only on the hub sign-in screen, after the door ticket exists, never on any other page. The
- *   CSP rule for /hub/** allows exactly the hosts Google lists for Identity Services. The ticket's nonce is passed to Google,
+ *   CSP rule for /admin/** allows exactly the hosts Google lists for Identity Services. The ticket's nonce is passed to Google,
  *   so the ID token it returns is only valid for this one door visit. Loading has a time limit so the screen can offer a retry.
  */
 const SRC = 'https://accounts.google.com/gsi/client';

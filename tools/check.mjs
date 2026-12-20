@@ -4,7 +4,9 @@
  *   syntax, JSON validity, emojis, forbidden APIs, secret patterns, private .env values, header comments,
  *   file size, inline HTML, i18n parity, version consistency, firebase.json headers and CSP, deny-all rules.
  * Added: v1.0.0
- * Notes: v1.1.0 added the third-party path rule and the API base check; v1.1.2 moved the Worker into `@ Creator/worker/` and made the
+ * Notes: v1.1.0 added the third-party path rule and the API base check; v1.2.1 moved the Worker tests and tools to `@ Creator/tests/` and
+ *   `@ Creator/tools/`, put the latest Worker at `worker/worker.js` with a copy in `worker/history/`, and added the null-insert and
+ *   admin-string checks; v1.1.2 moved the Worker into `@ Creator/worker/` and made the
  *   gate check that the stored single-file Worker equals a fresh bundle. Node built-ins only (R1). Run `node tools/check.mjs` (add --tests to also run `node --test`, which finds tests/*.test.mjs by itself).
  *   It must pass with `@ Creator/` absent (D-18), so the commit-file and context checks are skipped then.
  *   Exit code 1 when any FAIL is printed; WARN never fails the gate.
@@ -83,8 +85,14 @@ function checkFile(abs, privateValues) {
   const text = fs.readFileSync(abs, 'utf8');
   const inSite = relPath.startsWith('public/');
   const inWorker = relPath.startsWith(`${WORKER_SRC}/`);
-  const inBundle = /^@ Creator\/worker\/v\d+\.\d+\.\d+\/worker\.js$/.test(relPath); // generated; only the syntax is checked
-  const inTools = relPath.startsWith('tools/') || relPath.startsWith('tests/') || relPath.startsWith(`${CREATOR}/worker/tests/`) || relPath.startsWith(`${CREATOR}/worker/tools/`);
+  const inBundle = relPath === `${CREATOR}/worker/worker.js` || /^@ Creator\/worker\/history\/worker-v\d+\.\d+\.\d+\.js$/.test(relPath); // generated; only the syntax is checked
+  const inTools = relPath.startsWith('tools/') || relPath.startsWith('tests/') || relPath.startsWith(`${CREATOR}/tests/`) || relPath.startsWith(`${CREATOR}/tools/`);
+  // v1.2.1: Google's site-verification file must stay byte for byte what Google gave, so it cannot carry a header comment or the page meta tags.
+  if (R.isVerificationFile(relPath)) {
+    const problem = R.checkVerificationFile(text, relPath);
+    if (problem) fail(relPath, 1, problem);
+    return;
+  }
 
   for (const h of R.findEmoji(text)) fail(relPath, h.line, `emoji ${h.found} (R5)`);
   for (const h of R.findSecrets(text)) fail(relPath, h.line, `secret pattern: ${h.rule} (R3, R4)`);
@@ -109,6 +117,9 @@ function checkFile(abs, privateValues) {
   if (isJs && (inSite || inWorker)) {
     for (const h of R.findForbiddenApis(text, relPath, ALLOW)) fail(relPath, h.line, h.rule);
   }
+  if (isJs && inSite && relPath !== 'public/js/core/ui.js') {
+    for (const h of R.findNullInserts(text)) fail(relPath, h.line, h.rule);
+  }
   if (inSite && ext === '.html') {
     for (const h of R.checkHtml(text)) fail(relPath, h.line, h.rule);
   }
@@ -126,12 +137,42 @@ function checkI18n() {
   for (const k of diff.placeholderMismatch) fail('public/i18n', 0, `placeholders differ for ${k}`);
 }
 
+/** v1.2.1: the admin panel is English only. Its strings live in admin-en.json; every literal key the admin code asks for must exist there. */
+function checkAdminStrings(files) {
+  const admin = readJson('public/i18n/admin-en.json');
+  if (!admin) return fail('public/i18n/admin-en.json', 0, 'missing or invalid JSON (admin strings, English only)');
+  const en = readJson('public/i18n/en.json') || {};
+  for (const top of ['admin', 'hub']) {
+    if (en[top] !== undefined) fail('public/i18n/en.json', 0, `"${top}" belongs in admin-en.json, not in the sender strings`);
+  }
+  const known = R.flattenStrings(admin);
+  for (const abs of files) {
+    const relPath = rel(abs);
+    if (!relPath.startsWith('public/js/') || !relPath.endsWith('.js')) continue;
+    for (const h of R.findStringKeys(fs.readFileSync(abs, 'utf8'))) {
+      if (!known.has(h.key)) fail(relPath, h.line, `string key ${h.key} is not in admin-en.json`);
+    }
+  }
+}
+
 /** Files the v1.1.2 layout moved into `@ Creator/worker/`. If a zip was unpacked over an old checkout they stay behind and break CI. */
+const LEFTOVERS_V121 = [
+  ['public/hub', 'the admin page is /admin/ since v1.2.1'],
+  [`${CREATOR}/worker/tests`, 'the Worker tests moved to "@ Creator/tests/" in v1.2.1'],
+  [`${CREATOR}/worker/tools`, 'the Worker tools moved to "@ Creator/tools/" in v1.2.1'],
+  [`${CREATOR}/worker/wrangler.toml`, 'the Worker is pasted into the Cloudflare dashboard; wrangler.toml was removed in v1.2.1'],
+  [`${CREATOR}/worker/v1.1.1`, 'old Worker files live in "@ Creator/worker/history/" since v1.2.1'],
+  [`${CREATOR}/worker/v1.1.2`, 'old Worker files live in "@ Creator/worker/history/" since v1.2.1'],
+  [`${CREATOR}/worker/v1.2.0`, 'old Worker files live in "@ Creator/worker/history/" since v1.2.1'],
+];
 const LEFTOVERS = [
   'worker', 'tests/helpers', 'tools/make-pin-hash.mjs', 'tests/tokens.test.mjs', 'tests/lockout.test.mjs', 'tests/limits.test.mjs',
   'tests/rtdb.test.mjs', 'tests/google-id-token.test.mjs', 'tests/admin-flow.test.mjs', 'tests/worker.test.mjs',
 ];
 function checkLeftovers() {
+  for (const [item, why] of LEFTOVERS_V121) {
+    if (fs.existsSync(path.join(ROOT, item))) fail(item, 0, `left over from an older version: ${why}. Delete it (a zip never deletes old files)`);
+  }
   for (const item of LEFTOVERS) {
     if (fs.existsSync(path.join(ROOT, item))) fail(item, 0, 'left over from v1.1.1: it moved into "@ Creator/worker/" in v1.1.2. Delete it (a zip never deletes old files)');
   }
@@ -162,18 +203,29 @@ async function checkVersions() {
   if (ctx !== app.version) fail(`${CREATOR}/context/${latest || ''}`, 0, `latest context entry is ${ctx}, app.json is ${app.version} (R10)`);
 }
 
-/** The single-file Worker for the current version must exist and equal a fresh bundle of the source (the file the owner pastes). */
+/** The single-file Worker (`worker/worker.js`) and its history copy for the current version must exist and equal a fresh bundle of the source. */
 async function checkWorkerBundle(version) {
-  const stored = path.join(ROOT, CREATOR, 'worker', `v${version}`, 'worker.js');
-  const storedRel = rel(stored);
-  const tool = path.join(ROOT, CREATOR, 'worker', 'tools', 'bundle.mjs');
-  if (!fs.existsSync(tool)) return fail(`${CREATOR}/worker/tools/bundle.mjs`, 0, 'missing');
-  if (!fs.existsSync(stored)) return fail(storedRel, 0, 'missing: run node "@ Creator/worker/tools/bundle.mjs"');
+  const latest = path.join(ROOT, CREATOR, 'worker', 'worker.js');
+  const copy = path.join(ROOT, CREATOR, 'worker', 'history', `worker-v${version}.js`);
+  const tool = path.join(ROOT, CREATOR, 'tools', 'bundle.mjs');
+  if (!fs.existsSync(tool)) return fail(`${CREATOR}/tools/bundle.mjs`, 0, 'missing');
   try {
     const { buildBundle } = await import(pathToFileURL(tool).href);
-    if (fs.readFileSync(stored, 'utf8') !== buildBundle(path.join(ROOT, WORKER_SRC)).code) fail(storedRel, 0, 'out of date: it differs from a fresh bundle of the source. Run node "@ Creator/worker/tools/bundle.mjs"');
+    const fresh = buildBundle(path.join(ROOT, WORKER_SRC)).code;
+    for (const stored of [latest, copy]) {
+      if (!fs.existsSync(stored)) fail(rel(stored), 0, 'missing: run node "@ Creator/tools/bundle.mjs"');
+      else if (fs.readFileSync(stored, 'utf8') !== fresh) fail(rel(stored), 0, 'out of date: it differs from a fresh bundle of the source. Run node "@ Creator/tools/bundle.mjs"');
+    }
+    const history = path.join(ROOT, CREATOR, 'worker', 'history');
+    for (const name of fs.existsSync(history) ? fs.readdirSync(history) : []) {
+      const file = path.join(history, name);
+      const head = fs.readFileSync(file, 'utf8').slice(0, 200);
+      const named = /^worker-v(\d+\.\d+\.\d+)\.js$/.exec(name)?.[1];
+      if (!named) fail(rel(file), 0, 'history files are named worker-vX.Y.Z.js');
+      else if (!head.includes(`version ${named}`)) fail(rel(file), 0, `its first lines do not say version ${named}`);
+    }
   } catch (error) {
-    fail(storedRel, 0, `bundle check could not run: ${error.message}`);
+    fail(rel(latest), 0, `bundle check could not run: ${error.message}`);
   }
 }
 
@@ -224,6 +276,7 @@ function checkGitignore() {
 const privateValues = loadPrivateValues();
 for (const abs of walk(ROOT)) checkFile(abs, privateValues);
 checkI18n();
+checkAdminStrings(walk(ROOT));
 checkLeftovers();
 await checkVersions();
 checkFirebase();

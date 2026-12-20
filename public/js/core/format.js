@@ -1,7 +1,8 @@
 /*
  * Purpose: small formatting helpers for sizes and durations shown to people.
  * Added: v1.0.0
- * Notes: Pure, tested in tests/core.test.mjs. Latin digits in every language (open decision O-03 default). formatRelative added in v1.1.0, formatDay in v1.2.0.
+ * Notes: Pure, tested in tests/core.test.mjs. Latin digits in every language (open decision O-03 default). formatRelative added in v1.1.0, formatDay in v1.2.0,
+ *   formatSpan, formatLeft and formatMoment in v1.2.1 (English only: they are used by the admin panel).
  */
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
@@ -45,4 +46,33 @@ export function formatDay(sec, lang = 'en') {
   if (!Number.isFinite(sec) || sec <= 0) return '';
   const locale = lang === 'bn' ? 'bn-BD-u-nu-latn' : 'en-GB';
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(sec * 1000));
+}
+
+/** A length of time in plain English: 1800 -> "30 minutes", 90 * 60 -> "1 h 30 min", 3 * 86400 -> "3 days". Used for the open time of a link. */
+export function formatSpan(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0 minutes';
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  if (seconds < 3600) return plural(Math.round(seconds / 60), 'minute');
+  if (seconds < 86400) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.round((seconds % 3600) / 60);
+    return minutes ? `${hours} h ${minutes} min` : plural(hours, 'hour');
+  }
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.round((seconds % 86400) / 3600);
+  return hours && days < 3 ? `${days} d ${hours} h` : plural(days + (hours >= 12 && days >= 3 ? 1 : 0), 'day');
+}
+
+/** How long a link still has: "29 minutes left", "3 days left". Empty text once the time is over. */
+export function formatLeft(endSec, nowSec) {
+  const left = endSec - nowSec;
+  if (!Number.isFinite(left) || left <= 0) return '';
+  if (left < 60) return 'Less than a minute left';
+  return `${formatSpan(left)} left`;
+}
+
+/** "21 Dec 2026, 14:30" (24-hour, the viewer's time zone): the exact end of a link that may be open only minutes. English, for the admin panel. */
+export function formatMoment(sec) {
+  if (!Number.isFinite(sec) || sec <= 0) return '';
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(sec * 1000));
 }

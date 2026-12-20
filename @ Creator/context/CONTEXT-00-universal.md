@@ -83,3 +83,16 @@ Codes often from a phone (Termux). No iPhone. Free tools only, no card. Expects 
 - D-47 D The QR code has its own small encoder (no dependency), checked against an independent implementation and a real decoder.
 - D-48 P Admin accounts mirrored in Firebase Authentication (the owner suggested it on 2026-12-19 "for extra safety"): proposed as v1.2.1, see CONTEXT-v1.2. Not built yet.
 - D-49 D `TIMEZONE` is not needed before v1.3 (folder names). The sender screen is a ready screen only until v1.3.
+
+## Entry 2026-12-20 — Decisions from v1.2.1
+- D-50 D The admin panel is English only; bn and en stay on the sender pages (admin strings in `admin-en.json`, RULES A7).
+- D-51 D One admin page, `/admin/`; `/hub/` is gone. It looks like the 404 page to a stranger (status 200).
+- D-52 D The panel has app-like back navigation: layers in the browser history, back on Links shows a hint and a second press leaves, unsaved work asks first. Not applied to the sign-in and PIN screens or sender pages.
+- D-53 D A link whose time has ended is Archived (by `e`, regardless of status). Reopen and Extend add time (`extend`), Duplicate makes a new link; stopped or paused links that are still in time stay Active.
+- D-54 D "New folder" asks for a name and a place (top of My Drive or a Picker choice) and reuses a same-name folder; the old "SendTurzo at the top every time" is gone.
+- D-55 D One logo everywhere: the corner-arrow tile. Mirror is kept only in resources.
+- D-56 D The Search Console verification file lives in `public/` (RULES A8).
+- D-57 D Worker layout: `worker/worker.js` newest, `worker/history/` every version, `src/`; tests and tools in `@ Creator/tests` and `@ Creator/tools` (RULES A6).
+- D-58 D The right-click and F12 deterrent is off for an admin browser (device token or session), on for everyone else; it is a hint, not protection.
+- D-59 P Link options to choose from for v1.3.0 (limits: total size, file count, size per file, file types; N senders; one-time link; schedule; instructions and thank-you text; extra fields; subfolder naming; private note; per-link push; receipt). The owner picks later.
+

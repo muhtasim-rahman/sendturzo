@@ -1,6 +1,6 @@
 /*
  * Purpose: design tokens (Rose palette, light and dark, plus success/warning/error colours), reset and base typography shared by every page.
- * Added: v1.0.0 (manual theme switch and status colours in v1.1.0)
+ * Added: v1.0.0 (manual theme switch and status colours in v1.1.0, easing curves in v1.2.1)
  * Notes: Values come from docs/DESIGN.md section 2. System font stack, never a web font (O-02 default). Dark mode follows the system
  *   unless the person chose a theme: `<html data-theme="light|dark">` (set by core/theme.js and, before first paint, theme-boot.js)
  *   overrides the system setting in both directions. Text colours were checked for WCAG AA against --bg and --surface.
@@ -22,6 +22,8 @@
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Bengali", "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --radius: 12px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :root[data-theme="light"] { color-scheme: light; }

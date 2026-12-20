@@ -1,13 +1,15 @@
 /*
  * Purpose: the rules of a send link: its code, its fields and their limits, its state (ready, expired, paused, stopped), and the two
  *   shapes it is shown in (the admin's full view and the sender's small public view).
- * Added: v1.2.0
+ * Added: v1.2.0 (open time in seconds, `extend`, v1.2.1)
  * Notes: stored at `lnk/<code>` with short keys (rule R8): s status a|p|x, e expiry (epoch seconds), c created, u updated, t admin label,
  *   f/fn folder id and name ('' means the default-send folder), sf a subfolder per send, ag send again, pn/pm name and message prefill,
  *   lk prefill locked, rn/rm name and message required, pw/ps passcode hash and its salt, lg link language (en or bn or '').
  *   The public view never contains the folder, the label, the passcode hash or anything about the admin. Codes are 10 characters of a
  *   31-letter alphabet without look-alikes (about 50 bits); a custom code is 6 to 24 of a-z, 0-9, `_`, `-`, and not a reserved word.
- *   All limits are enforced here, never in the page.
+ *   All limits are enforced here, never in the page. v1.2.1: how long a link stays open is sent as `ttl` (seconds, 5 minutes to 365 days,
+ *   counted from now); the old whole-days `days` is still accepted and becomes a ttl. `extend` (seconds) adds time to a link that is
+ *   already saved: to its end when it is still open, to now when it already ended (that is how an old link is reopened).
  */
 import { hmacB64u, randomB64u, randomCode } from './crypto-util.js';
 
@@ -17,6 +19,9 @@ export const CODE_PATTERN = /^[a-z0-9_-]{6,24}$/;
 export const MAX_LINKS = 200;
 export const MAX_DAYS = 365;
 export const DEFAULT_DAYS = 7;
+export const MIN_TTL = 300;
+export const MAX_TTL = MAX_DAYS * 86400;
+export const DEFAULT_TTL = DEFAULT_DAYS * 86400;
 export const STATUSES = ['a', 'p', 'x'];
 /** Words that are real paths of the site or would be confusing: a link may never use them as its code. */
 export const RESERVED = new Set(['assets', 'privacy', 'terms', 'sendturzo', 'manifest', 'favicon', 'robots', 'sitemap', 'static', 'health', 'worker', 'support', 'contact', 'upload', 'uploads', 'public', 'private', 'secure', 'logout', 'signin', 'signup', 'webapp', 'service', 'sw-js', 'index', 'default', 'create']);
@@ -48,9 +53,17 @@ export function readLinkFields(body) {
     if (typeof body.label !== 'string') return { error: 'bad_request' };
     out.t = clean(body.label, 40);
   }
+  const timeFields = ['days', 'ttl', 'extend'].filter((name) => name in body);
+  if (timeFields.length > 1) return { error: 'bad_request' };
   if ('days' in body) {
     if (!Number.isInteger(body.days) || body.days < 1 || body.days > MAX_DAYS) return { error: 'bad_days' };
-    out.days = body.days;
+    out.ttl = body.days * 86400;
+  }
+  for (const name of ['ttl', 'extend']) {
+    if (name in body) {
+      if (!Number.isInteger(body[name]) || body[name] < MIN_TTL || body[name] > MAX_TTL) return { error: 'bad_ttl' };
+      out[name] = body[name];
+    }
   }
   if ('status' in body) {
     if (!STATUSES.includes(body.status)) return { error: 'bad_request' };
@@ -95,7 +108,7 @@ export const newSalt = () => randomB64u(9);
 export function freshLink(fields, now) {
   return {
     s: fields.s || 'a',
-    e: now + (fields.days || DEFAULT_DAYS) * 86400,
+    e: now + (fields.ttl || DEFAULT_TTL),
     c: now,
     u: now,
     t: fields.t || '',

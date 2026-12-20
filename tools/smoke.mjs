@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Purpose: post-deploy smoke test. `hosting <site-url>` checks the deployed site (status codes, security headers,
- *   version, 404 behaviour, the /hub/ header override); `worker <site-url>` checks the Worker (/health, version, CORS
+ *   version, 404 behaviour, the /admin/ header override); `worker <site-url>` checks the Worker (/health, version, CORS
  *   allow-list, /hello, the admin door answers).
  * Added: v1.0.0 (hub and admin door checks replaced the spike checks in v1.1.0; Worker mode became a manual check in v1.1.2)
  * Notes: Node built-ins only (R1). Reads public/app.json for the expected version and the Worker URL. Hosting mode retries because the CDN
@@ -100,11 +100,11 @@ export function hostingChecks(site, version, options = {}) {
         must(res.status === 200, `${p} status ${res.status}`);
       }
     }],
-    ['/hub/ overrides referrer, COOP and CSP (later header rule wins)', async () => {
-      const res = await get(`${site}/hub/`);
+    ['/admin/ overrides referrer, COOP and CSP (later header rule wins)', async () => {
+      const res = await get(`${site}/admin/`);
       must(res.status === 200, `status ${res.status}`);
       headerIssues(res, HUB_HEADERS);
-      must((await res.text()).includes('data-route="hub"'), 'not the hub page');
+      must((await res.text()).includes('data-route="admin"'), 'not the admin page');
     }],
     ['the v1.0.0 spike page is gone', async () => {
       const res = await get(`${site}/spike/`);

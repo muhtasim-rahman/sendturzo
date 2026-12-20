@@ -1,17 +1,24 @@
 /*
- * Purpose: the "Links" view of the panel: the list of send links with their state and expiry, copy and share (QR) buttons, a button for a
- *   new link, and the hand-off to the create / edit form. Tells the admin plainly when Drive must be connected first.
- * Added: v1.2.0
- * Notes: the list and the Drive status are loaded together. Tapping a link opens the edit form; the two icon buttons copy the address and
- *   open the share sheet (QR code). A new link needs Drive connected with a main folder; the Worker enforces it too (`drive_not_ready`).
- *   Every call goes through `api.callAdmin`.
+ * Purpose: the "Links" view of the panel: Active and Archived lists of send links with their state and time left, copy and share (QR)
+ *   buttons, a menu per link (edit, extend, duplicate, delete), a button for a new link, and the hand-off to the create / edit form.
+ * Added: v1.2.0 (Archived, reopen, extend, duplicate and the form as a back-button layer in v1.2.1)
+ * Notes: a link whose time has ended moves to Archived by itself (the list is checked again every 30 seconds). Archived links can be
+ *   reopened at the same address, extended or duplicated into a new link. The form is a layer of the panel's back navigation
+ *   (core/nav.js): the back button leaves it, and asks first when something is unsaved. A new link needs Drive connected with a main
+ *   folder; the Worker enforces it too (`drive_not_ready`). Every call goes through `api.callAdmin`.
  */
-import { el, skeleton, errorView, toast, announce } from '../core/ui.js';
+import { el, fill, skeleton, errorView, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
+import { nav } from '../core/nav.js';
 import { ApiError, driveStatus, listLinks } from '../core/api.js';
-import { formatDay } from '../core/format.js';
+import { formatLeft, formatMoment, formatRelative } from '../core/format.js';
 import { mountLinkForm } from './link-form.js';
 import { copyText, openShare, shareUrl } from './link-share.js';
+import { deleteWithConfirm, openLinkMenu, openTimeSheet } from './link-actions.js';
+
+const nowSec = () => Math.floor(Date.now() / 1000);
+/** Ended by time: the link goes to Archived whatever its status was. */
+export const isArchived = (link, now = nowSec()) => link.expires <= now;
 
 /** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function, go: Function, setTitle: Function}} api */
 export function mountLinks(ctx, host, api) {
@@ -19,63 +26,147 @@ export function mountLinks(ctx, host, api) {
   let links = [];
   let driveReady = false;
   let gone = false;
+  let tab = 'active';
+  let layer = null;
+  let scrollBack = 0;
+  let loaded = false;
 
   async function load() {
-    host.replaceChildren(skeleton(4));
+    fill(host, skeleton(4));
     try {
       const [list, drive] = await Promise.all([api.callAdmin((token) => listLinks(token)), api.callAdmin((token) => driveStatus(token))]);
       if (gone) return;
       links = list.links;
       driveReady = Boolean(drive.connected && drive.folder && !drive.reconnect);
+      loaded = true;
       paint();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
-      host.replaceChildren(errorView({ title: t('error.title'), text: t('admin.links.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
+      fill(host, errorView({ title: t('error.title'), text: t('admin.links.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
     }
   }
 
-  function openForm(link) {
-    api.setTitle(link ? t('admin.links.editTitle') : t('admin.links.newTitle'));
-    mountLinkForm(ctx, host, api, {
+  /* ---------- the form, as a layer of the back navigation ---------- */
+  function closeUi() {
+    layer = null;
+    api.setTitle(t('admin.nav.links'));
+    paint();
+    window.scrollTo(0, scrollBack);
+  }
+  const requestClose = () => {
+    if (layer) nav.dismiss(layer);
+    else closeUi();
+  };
+  function openForm(link, template = null) {
+    scrollBack = window.scrollY;
+    api.setTitle(link ? t('admin.links.editTitle') : template ? t('admin.links.duplicateTitle') : t('admin.links.newTitle'));
+    const form = mountLinkForm(ctx, host, api, {
       link,
+      template,
+      requestClose,
       onDone: (reload) => {
-        api.setTitle(t('admin.nav.links'));
+        form.markClean();
+        if (layer) nav.dismiss(layer, { force: true });
+        else closeUi();
         if (reload) load();
-        else paint();
       },
     });
+    layer = nav.push({ kind: 'screen', dirty: form.isDirty, onPop: closeUi });
+    window.scrollTo(0, 0);
   }
 
+  /* ---------- small actions ---------- */
   async function copy(link) {
     const ok = await copyText(shareUrl(link));
     toast(t(ok ? 'common.copied' : 'admin.links.copyFailed'), { ms: 2500 });
     if (ok) announce(t('common.copied'));
   }
+  const addTime = (link) => openTimeSheet(ctx, api, link, { archived: isArchived(link), onDone: load });
+  async function remove(link) {
+    if (await deleteWithConfirm(ctx, api, link)) load();
+  }
+  const menu = (link) =>
+    openLinkMenu(ctx, link, {
+      archived: isArchived(link),
+      edit: () => openForm(link),
+      share: () => openShare(ctx, link),
+      copy: () => copy(link),
+      extend: () => addTime(link),
+      duplicate: () => openForm(null, link),
+      remove: () => remove(link),
+    });
 
-  function row(link) {
-    const open = el('button', { class: 'adm-link-main', type: 'button', 'aria-label': t('admin.links.editLabel', { name: link.label || link.code }), on: { click: () => openForm(link) } },
-      el('span', { class: 'adm-link-name', text: link.label || link.code }),
+  /* ---------- drawing ---------- */
+  function timeText(link, archived, now) {
+    if (archived) return t('admin.links.endedAgo', { when: formatRelative(link.expires, now, 'en') });
+    return formatLeft(link.expires, now);
+  }
+
+  function row(link, archived, now) {
+    const name = link.label || link.code;
+    const state = archived ? 'expired' : link.state;
+    const main = el(
+      'button',
+      { class: 'adm-link-main', type: 'button', 'aria-label': t(archived ? 'admin.links.menuLabel' : 'admin.links.editLabel', { name }), on: { click: () => (archived ? menu(link) : openForm(link)) } },
+      el('span', { class: 'adm-link-top' }, el('span', { class: `adm-dot-state adm-dot-state-${state}`, 'aria-hidden': 'true' }), el('span', { class: 'adm-link-name', text: name })),
       el('span', { class: 'adm-link-url', text: `${location.host}/${link.code}` }),
-      el('span', { class: 'adm-link-meta' }, el('span', { class: `adm-pill adm-pill-${link.state}`, text: t(`admin.links.state.${link.state}`) }), link.state === 'expired' ? null : el('span', { class: 'adm-muted', text: t('admin.links.ends', { date: formatDay(link.expires, ctx.lang) }) }), link.passcode ? icon('key', { size: 14, label: t('admin.links.passcode') }) : null),
+      el('span', { class: 'adm-link-meta' }, el('span', { class: `adm-pill adm-pill-${state}`, text: t(`admin.links.state.${state}`) }), el('span', { class: 'adm-muted', title: formatMoment(link.expires), text: timeText(link, archived, now) }), link.passcode ? icon('key', { size: 14, label: t('admin.links.passcode') }) : null),
     );
-    return el('li', { class: 'adm-link' }, open, el('div', { class: 'adm-link-actions' },
-      el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.copyLabel', { name: link.label || link.code }), on: { click: () => copy(link) } }, icon('copy')),
-      el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name: link.label || link.code }), on: { click: () => openShare(ctx, link) } }, icon('qrcode')),
-    ));
+    const actions = archived
+      ? [el('button', { class: 'ui-btn adm-small', type: 'button', on: { click: () => addTime(link) } }, icon('rotate', { size: 14 }), t('admin.links.reopen'))]
+      : [
+          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.copyLabel', { name }), on: { click: () => copy(link) } }, icon('copy')),
+          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name }), on: { click: () => openShare(ctx, link) } }, icon('qrcode')),
+        ];
+    actions.push(el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.moreLabel', { name }), on: { click: () => menu(link) } }, icon('ellipsis')));
+    return el('li', { class: `adm-link${archived ? ' is-archived' : ''}` }, main, el('div', { class: 'adm-link-actions' }, actions));
+  }
+
+  function tabs(activeCount, archivedCount) {
+    const item = (key, label, count) =>
+      el('button', { class: 'adm-tab', type: 'button', role: 'tab', id: `lk-tab-${key}`, 'aria-selected': String(tab === key), tabindex: tab === key ? '0' : '-1', on: { click: () => { tab = key; paint(); } } }, el('span', { text: label }), el('span', { class: 'adm-tab-count', text: String(count) }));
+    const list = el('div', { class: 'adm-tabs', role: 'tablist', 'aria-label': t('admin.links.tabsLabel') }, item('active', t('admin.links.tabActive'), activeCount), item('archived', t('admin.links.tabArchived'), archivedCount));
+    list.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      tab = tab === 'active' ? 'archived' : 'active';
+      paint();
+      document.getElementById(`lk-tab-${tab}`)?.focus();
+    });
+    return list;
+  }
+
+  function emptyView() {
+    if (tab === 'archived') return el('div', { class: 'adm-empty' }, el('span', { class: 'adm-empty-icon' }, icon('box-archive', { size: 28 })), el('p', { class: 'adm-person-name', text: t('admin.links.archiveEmptyTitle') }), el('p', { class: 'adm-muted', text: t('admin.links.archiveEmptyText') }));
+    return el('div', { class: 'adm-empty' }, el('span', { class: 'adm-empty-icon' }, icon('link', { size: 28 })), el('p', { class: 'adm-person-name', text: t('admin.links.emptyTitle') }), el('p', { class: 'adm-muted', text: t('admin.links.emptyText') }));
   }
 
   function paint() {
-    host.replaceChildren(
-      driveReady ? null : el('div', { class: 'adm-notice', role: 'status' }, el('p', { class: 'adm-notice-text', text: t('admin.links.needDrive') }), el('button', { class: 'ui-btn', type: 'button', on: { click: () => api.go('drive') } }, icon('cloud', { size: 16 }), t('admin.links.openDrive'))),
-      el('button', { class: 'ui-btn ui-btn-primary adm-wide', type: 'button', disabled: driveReady ? null : true, on: { click: () => openForm(null) } }, icon('plus', { size: 16 }), t('admin.links.new')),
-      links.length
-        ? el('ul', { class: 'adm-list adm-links' }, links.map(row))
-        : el('div', { class: 'adm-empty' }, el('span', { class: 'adm-empty-icon' }, icon('link', { size: 28 })), el('p', { class: 'adm-person-name', text: t('admin.links.emptyTitle') }), el('p', { class: 'adm-muted', text: t('admin.links.emptyText') })),
+    if (layer || !loaded) return;
+    const now = nowSec();
+    const active = links.filter((l) => !isArchived(l, now));
+    const archived = links.filter((l) => isArchived(l, now)).sort((a, b) => b.expires - a.expires);
+    const shown = tab === 'active' ? active : archived;
+    fill(
+      host,
+      el(
+        'div',
+        { class: 'adm-toolbar' },
+        tabs(active.length, archived.length),
+        el('button', { class: 'ui-btn ui-btn-primary adm-new', type: 'button', disabled: driveReady ? null : true, on: { click: () => openForm(null) } }, icon('plus', { size: 16 }), t('admin.links.new')),
+      ),
+      driveReady ? null : el('div', { class: 'adm-notice' }, el('p', { class: 'adm-notice-text', text: t('admin.links.needDrive') }), el('button', { class: 'ui-btn', type: 'button', on: { click: () => api.go('drive') } }, icon('cloud', { size: 16 }), t('admin.links.openDrive'))),
+      shown.length ? el('ul', { class: 'adm-list adm-links', role: 'tabpanel', 'aria-labelledby': `lk-tab-${tab}` }, shown.map((link) => row(link, tab === 'archived', now))) : emptyView(),
     );
   }
 
   load();
+  const tick = setInterval(() => {
+    if (!layer && loaded) paint();
+  }, 30000);
   return () => {
     gone = true;
+    clearInterval(tick);
+    if (layer) nav.dismiss(layer, { force: true });
   };
 }

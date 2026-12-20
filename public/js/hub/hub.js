@@ -1,15 +1,15 @@
 /*
- * Purpose: the admin hub page (/hub/): decides which screen to show and moves between them: not found (no door ticket, no
+ * Purpose: the admin page (/admin/): decides which screen to show and moves between them: not found (no door ticket, no
  *   proof), Google sign-in, PIN, and the admin panel. Holds the sign-in proof in sessionStorage via store.js.
- * Added: v1.1.0 (remembered devices added in v1.2.0)
+ * Added: v1.1.0 as /hub/ (remembered devices added in v1.2.0; the one /admin/ page and the deterrent switch in v1.2.1)
  * Notes: v1.2.0: a browser that holds a remembered-device token needs neither the secret path nor Google to come back: this
- *   page (and /admin, through pages/not-found.js) asks the Worker to resume it and goes straight to the PIN. The token is saved
+ *   page asks the Worker to resume it and goes straight to the PIN. The token is saved
  *   after a PIN when the "remember this device" box is on, and forgotten by "Use another account" and "Sign out of all devices".
- *   Without a valid door ticket, sign-in proof or session, this page is indistinguishable from the 404 page, so /hub/
- *   shows nothing about an admin area to a stranger. The admin code (admin/app.js) is imported only after the PIN succeeds
+ *   Without a valid door ticket, sign-in proof, device token or session, this page is indistinguishable from the 404 page, so
+ *   /admin/ shows nothing about an admin area to a stranger. The admin panel is English only (no language button). The admin code (admin/app.js) is imported only after the PIN succeeds
  *   and is dropped again on every lock. Locking keeps the 12-hour Google proof, so only the PIN is asked again.
  */
-import { el, clear, closeOverlays } from '../core/ui.js';
+import { add, el, clear, closeOverlays } from '../core/ui.js';
 import { brandMark } from '../core/brand.js';
 import { session as store } from '../core/store.js';
 import { pin as pinApi, refreshSession, revokeSessions } from '../core/api.js';
@@ -38,7 +38,8 @@ export async function mount(ctx) {
     show(() => {
       clear(root);
       root.classList.add('ui-entry');
-      root.append(
+      add(
+        root,
         brandMark(72),
         el('h1', { class: 'ui-entry-name', text: 'SendTurzo' }),
         el('p', { class: 'ui-entry-line', text: t('notFound.line') }),
@@ -99,6 +100,7 @@ export async function mount(ctx) {
     stop();
     stop = () => {};
     const { mountApp } = await import('../admin/app.js');
+    ctx.deterrent?.refresh(true); // a signed-in admin may use right-click and the inspector
     app = mountApp(ctx, {
       session: proof,
       first: extra.first === true,
@@ -111,6 +113,7 @@ export async function mount(ctx) {
   function lock(reason) {
     app?.unmount();
     app = null;
+    ctx.deterrent?.refresh(false);
     closeOverlays();
     store.remove(SES);
     showPin(reason === 'idle' ? t('hub.pin.idle') : reason === 'expired' ? t('hub.pin.sessionEnded') : undefined);
@@ -127,6 +130,7 @@ export async function mount(ctx) {
     closeOverlays();
     forget();
     dropDevice();
+    ctx.deterrent?.refresh(false);
     showSignin(t('admin.signedOut'));
   }
 

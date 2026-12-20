@@ -1,13 +1,17 @@
 /*
  * Purpose: small UI building blocks without a framework: element builder (text only, never markup), skeleton, error view and
  *   error boundary, live announcements, toast, bottom sheet and confirm sheet.
- * Added: v1.1.0
+ * Added: v1.1.0 (fill/add and the back-button link for sheets in v1.2.1)
  * Notes: `el()` sets text with textContent and attributes with setAttribute, so user text can never become markup (rule R3).
+ *   v1.2.1: put children into a node with `fill()` or `add()`, never with the native replaceChildren()/append() when a child can be
+ *   null: the browser turns null into the visible text "null" (that was the "null" bug). The gate refuses that pattern. A sheet is
+ *   a layer of the panel's back navigation (core/nav.js) while the panel runs, so the back button closes it first.
  *   Styles come from /css/ui.css; moving a sheet while it is dragged uses element.style (allowed by the strict CSP, which only
  *   blocks style attributes in markup). Every label a person reads is passed in by the caller from the i18n strings.
  */
 import { icon } from './icons.js';
 import { log } from './log.js';
+import { nav } from './nav.js';
 
 /** el('button', { class: 'ui-btn', type: 'button', on: { click: fn } }, icon('plus'), 'Add') */
 export function el(tag, props = {}, ...children) {
@@ -32,6 +36,19 @@ function append(node, children) {
 }
 
 export const clear = (node) => node.replaceChildren();
+
+/** Replace what is inside `node`. null, undefined and false are skipped (the native replaceChildren(null) would write "null"). */
+export function fill(node, ...children) {
+  node.replaceChildren();
+  append(node, children);
+  return node;
+}
+
+/** Add to the end of `node`; same skipping rules as fill(). */
+export function add(node, ...children) {
+  append(node, children);
+  return node;
+}
 
 /** Grey placeholder lines shown while something loads. Reduced-motion users get it without the shimmer (CSS). */
 export function skeleton(lines = 3) {
@@ -102,11 +119,12 @@ export function toast(text, { actionLabel, onAction, ms = 0 } = {}) {
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /**
- * A bottom sheet on a phone, a centred dialog on a wide screen. Esc, the backdrop, the close button and a downward drag close it.
- * @param {{title: string, body: Node, closeLabel: string, onClose?: () => void}} options
+ * A bottom sheet on a phone, a centred dialog on a wide screen. Esc, the backdrop, the close button, a downward drag and the
+ * browser's back button close it. `dirty` (optional) says that closing would lose typed work: the panel then asks first.
+ * @param {{title: string, body: Node, closeLabel: string, onClose?: () => void, dirty?: () => boolean}} options
  * @returns {{close: () => void, element: HTMLElement}}
  */
-export function openSheet({ title, body, closeLabel, onClose }) {
+export function openSheet({ title, body, closeLabel, onClose, dirty }) {
   const opener = document.activeElement;
   const app = document.getElementById('app');
   const titleId = `sheet-title-${Math.random().toString(36).slice(2, 8)}`;
@@ -119,8 +137,10 @@ export function openSheet({ title, body, closeLabel, onClose }) {
   );
   const backdrop = el('div', { class: 'ui-sheet-backdrop' }, panel);
   let closed = false;
+  let layer = null;
 
-  function close() {
+  /** The sheet leaves the screen (called by close(), or by the navigation when the back button was pressed). */
+  function finish() {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey, true);
@@ -128,6 +148,13 @@ export function openSheet({ title, body, closeLabel, onClose }) {
     app?.removeAttribute('inert');
     if (opener && typeof opener.focus === 'function') opener.focus();
     onClose?.();
+  }
+
+  /** The person closes it (X, Esc, backdrop, drag, or a button inside). While the panel runs this also steps the history back. */
+  function close() {
+    if (closed) return;
+    if (layer && nav.isOpen(layer)) nav.dismiss(layer);
+    else finish();
   }
 
   function onKey(event) {
@@ -156,6 +183,7 @@ export function openSheet({ title, body, closeLabel, onClose }) {
   document.addEventListener('keydown', onKey, true);
   app?.setAttribute('inert', '');
   document.body.append(backdrop);
+  layer = nav.push({ kind: 'sheet', onPop: finish, dirty });
   (panel.querySelector('[data-autofocus]') || panel.querySelector(FOCUSABLE))?.focus();
   return { close, element: panel };
 }

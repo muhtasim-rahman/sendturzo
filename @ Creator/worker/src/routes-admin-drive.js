@@ -1,11 +1,11 @@
 /*
  * Purpose: connecting the owner's Google Drive: status with the storage quota, the consent address, the OAuth callback, a short access
  *   token for the Google Picker, saving the main folder, creating one when none can be picked, and disconnecting.
- * Added: v1.2.0
+ * Added: v1.2.0 (a folder with a name and a place of the owner's choice in v1.2.1)
  * Notes: all routes except the callback need a valid admin session. The refresh token is sealed with TOKEN_KEY (token-crypto.js) and kept in
  *   `drv/<account>`; the chosen folders live in `cfg/drive` (`a` account, `f`/`fn` main folder id and name, `d` the default-send folder
  *   inside it). The callback is a plain browser visit from Google, so it has no session: it trusts only the signed `state` made by
- *   /admin/drive/connect (10 minutes, one admin) and then sends the browser back to the hub with `#drive=ok|denied|fail` (never a detail).
+ *   /admin/drive/connect (10 minutes, one admin) and then sends the browser back to /admin/ with `#drive=ok|denied|fail` (never a detail).
  *   Without GOOGLE_CLIENT_SECRET and TOKEN_KEY the status says which names are missing and every other route says drive_not_configured.
  *   The access token handed to the Picker is short-lived and limited to files this app created or was given.
  */
@@ -19,7 +19,7 @@ import { HttpError, bad, tooMany } from './respond.js';
 import { log } from './log.js';
 import { openToken, sealToken } from './token-crypto.js';
 import { consentUrl, exchangeCode, missingDriveConfig, redirectUri, revokeToken } from './drive-oauth.js';
-import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, forgetAccess, readFolder, storageQuota } from './drive-api.js';
+import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, forgetAccess, readFolder, storageQuota } from './drive-api.js';
 
 export const DEFAULT_SEND_FOLDER = 'default-send';
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{6,40}$/;
@@ -71,7 +71,7 @@ async function connect(ctx) {
   return { ok: true, url: consentUrl(ctx.env, redirectUri(ctx.url), state) };
 }
 
-const back = (ctx, outcome) => new Response(null, { status: 302, headers: { Location: `${String(ctx.env.PUBLIC_SITE).replace(/\/+$/, '')}/hub/#drive=${outcome}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+const back = (ctx, outcome) => new Response(null, { status: 302, headers: { Location: `${String(ctx.env.PUBLIC_SITE).replace(/\/+$/, '')}/admin/#drive=${outcome}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 
 /** The browser comes back from Google. No session here: the signed `state` is the only thing trusted. */
 async function callback(ctx) {
@@ -164,16 +164,28 @@ async function chooseFolder(ctx) {
   return { ok: true, folder: await saveFolder(ctx, account.id, token, folder) };
 }
 
-/** Fallback when the Picker cannot be used: make a fresh folder called SendTurzo in My Drive and use it. */
+/**
+ * Make a folder with the owner's own name. `parentId` is a folder the owner picked in the Google Picker (the app may use it), or
+ * missing / "root" for the top of My Drive. A folder of that name already inside the parent is reused, so pressing twice never makes
+ * a duplicate. `makeMain` (default true) also makes it the main folder; a link's own folder passes false and only gets the id back.
+ */
 async function newFolder(ctx) {
   burst(ctx);
   needDrive(ctx);
   await requireAdmin(ctx);
+  const body = await readJson(ctx.request, 512);
+  if (!body || !folderNameOk(body.name)) throw bad();
+  const parent = body.parentId === undefined || body.parentId === null || body.parentId === '' ? 'root' : body.parentId;
+  if (parent !== 'root' && !(typeof parent === 'string' && FOLDER_ID.test(parent))) throw bad();
+  if (body.makeMain !== undefined && typeof body.makeMain !== 'boolean') throw bad();
   const { account } = await driveState(ctx.db());
   if (!account) throw new HttpError(409, 'drive_not_connected');
   const token = await driveAccess(ctx, account.id, account.record);
-  const made = await createFolder(ctx, account.id, token, 'SendTurzo', 'root');
-  return { ok: true, folder: await saveFolder(ctx, account.id, token, made) };
+  if (parent !== 'root' && !(await readFolder(ctx, account.id, token, parent))) throw new HttpError(400, 'folder_unavailable');
+  const existing = await findChildFolder(ctx, account.id, token, body.name, parent);
+  const made = existing || (await createFolder(ctx, account.id, token, body.name, parent));
+  const folder = body.makeMain === false ? { id: made.id, name: made.name } : await saveFolder(ctx, account.id, token, made);
+  return { ok: true, folder, reused: Boolean(existing) };
 }
 
 export const adminDriveRoutes = {

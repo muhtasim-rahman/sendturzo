@@ -75,8 +75,12 @@ export async function readFolder(ctx, accountId, token, id) {
   return { id: String(data.id), name: String(data.name || '').slice(0, 60) };
 }
 
+/** v1.2.1: a folder name the owner typed. Letters and digits of any script, spaces and `_ - . , ( ) &`; 1 to 60 characters; no quotes or slashes. */
+export const FOLDER_NAME = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} _.,()&-]{0,59}$/u;
+export const folderNameOk = (name) => typeof name === 'string' && name === name.trim() && FOLDER_NAME.test(name) && [...name].length <= 60 && !/^\.+$/.test(name);
+
 export async function findChildFolder(ctx, accountId, token, name, parentId) {
-  if (!FOLDER_ID.test(parentId) || !/^[A-Za-z0-9 _-]{1,60}$/.test(name)) return null;
+  if (!(parentId === 'root' || FOLDER_ID.test(parentId)) || !folderNameOk(name)) return null;
   const q = `mimeType='${FOLDER_MIME}' and name='${name}' and '${parentId}' in parents and trashed=false`;
   const data = await driveJson(ctx, accountId, token, `/files?pageSize=1&fields=files(id,name)&q=${encodeURIComponent(q)}`);
   const first = data && Array.isArray(data.files) ? data.files[0] : null;
@@ -84,7 +88,7 @@ export async function findChildFolder(ctx, accountId, token, name, parentId) {
 }
 
 export async function createFolder(ctx, accountId, token, name, parentId) {
-  if (!(parentId === 'root' || FOLDER_ID.test(parentId)) || !/^[A-Za-z0-9 _-]{1,60}$/.test(name)) throw new HttpError(400, 'bad_request');
+  if (!(parentId === 'root' || FOLDER_ID.test(parentId)) || !folderNameOk(name)) throw new HttpError(400, 'bad_request');
   const data = await driveJson(ctx, accountId, token, '/files?fields=id,name', { method: 'POST', body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parentId] }) });
   if (!data || !FOLDER_ID.test(String(data.id))) throw new HttpError(502, 'drive_unavailable');
   return { id: String(data.id), name: String(data.name || name) };

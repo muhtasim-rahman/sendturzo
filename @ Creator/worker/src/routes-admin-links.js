@@ -1,6 +1,6 @@
 /*
  * Purpose: the admin side of send links: list, save (create, edit, custom or new code), change status, delete.
- * Added: v1.2.0
+ * Added: v1.2.0 (open time as ttl and extend in v1.2.1)
  * Notes: every route needs an admin session. Creating a link needs Drive to be connected with a main folder (`cfg/drive.d`), because
  *   a link that cannot receive files would only confuse a sender. A different folder for one link is verified with Drive first and
  *   its name is saved with it, so listing links never calls Drive. Regenerating a link gives it a new code and removes the old one
@@ -11,7 +11,7 @@ import { POLICY } from './admin-policy.js';
 import { adminOnly, requireAdmin } from './admin-auth.js';
 import { memoryHit } from './limits.js';
 import { HttpError, bad, missing, tooMany } from './respond.js';
-import { MAX_LINKS, STATUSES, adminView, codeProblem, freshLink, hashPasscode, newCode, newSalt, readLinkFields } from './links.js';
+import { MAX_LINKS, MAX_TTL, STATUSES, adminView, codeProblem, freshLink, hashPasscode, newCode, newSalt, readLinkFields } from './links.js';
 import { driveAccess, readFolder } from './drive-api.js';
 import { driveState } from './routes-admin-drive.js';
 
@@ -57,6 +57,7 @@ async function save(ctx) {
   const existing = orig ? await db.get(`lnk/${orig}`) : null;
   if (orig && (!existing || typeof existing !== 'object')) throw missing();
 
+  if (!orig && 'extend' in fields) throw bad();
   const { account, cfg } = await driveState(db);
   if (!orig && (!account || !cfg.d)) throw new HttpError(409, 'drive_not_ready');
   if (!orig && Object.keys((await db.shallow('lnk')) || {}).length >= MAX_LINKS) throw new HttpError(409, 'too_many_links');
@@ -73,7 +74,12 @@ async function save(ctx) {
   const link = existing ? { ...existing } : freshLink(fields, now);
   if (existing) {
     for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg']) if (key in fields) link[key] = fields[key];
-    if ('days' in fields) link.e = now + fields.days * 86400;
+    if ('ttl' in fields) link.e = now + fields.ttl;
+    if ('extend' in fields) {
+      const end = Math.max(Number(link.e) || 0, now) + fields.extend;
+      if (end - now > MAX_TTL) throw new HttpError(400, 'bad_ttl');
+      link.e = end;
+    }
     link.u = now;
   }
   if ('passcode' in fields) {

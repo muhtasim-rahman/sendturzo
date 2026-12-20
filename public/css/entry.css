@@ -1,7 +1,7 @@
 /*
  * Purpose: layout for the entry pages: landing (/), the 404 page and the loading state of /send.
  * Added: v1.0.0 (the landing description and links in v1.2.0)
- * Notes: Class prefix ui-. One quiet moment only: the right half of the logo slides in from the mirror axis once.
+ * Notes: Class prefix ui-. One quiet moment only: the logo tile fades in once.
  */
 .ui-entry {
   min-height: 100vh;
@@ -14,21 +14,14 @@
   text-align: center;
 }
 
-.ui-entry-mark { width: 72px; height: 72px; overflow: visible; }
+.ui-entry-mark { width: 72px; height: 72px; overflow: visible; animation: ui-mark-arrive 420ms cubic-bezier(0.23, 1, 0.32, 1) both; }
 
-.ui-entry-mark path {
-  fill: none;
-  stroke-width: 3.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.ui-mark-left { stroke: var(--ink); }
-.ui-mark-axis { stroke: var(--ink); stroke-dasharray: 0.1 5.5; opacity: 0.7; }
-.ui-mark-right { stroke: var(--accent); animation: ui-mark-arrive 520ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms both; }
+/* The mark is the same tile as the favicon; it follows --accent and --on-accent, so light and dark both work. */
+.ui-mark-tile { fill: var(--accent); }
+.ui-mark-glyph { fill: none; stroke: var(--on-accent); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 
 @keyframes ui-mark-arrive {
-  from { opacity: 0; transform: translateX(-6px); }
+  from { opacity: 0; transform: scale(0.94); }
   to { opacity: 1; transform: none; }
 }
 

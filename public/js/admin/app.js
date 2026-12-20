@@ -1,14 +1,18 @@
 /*
- * Purpose: the admin panel shell shown after the PIN: header (brand, language, theme, lock), the three views (Links, Drive, Account) with
- *   their navigation, and the idle clock that locks the panel after 10 minutes without activity.
- * Added: v1.1.0 (the navigation and the Links and Drive views added in v1.2.0)
+ * Purpose: the admin panel shell shown after the PIN: header (brand, theme, lock), the three views (Links, Drive, Account) with their
+ *   navigation (a bar at the bottom on a phone, a column at the side on a wide screen), the app-like back navigation, and the idle
+ *   clock that locks the panel after 10 minutes without activity.
+ * Added: v1.1.0 (the navigation and the Links and Drive views added in v1.2.0; back navigation and the new layout in v1.2.1)
  * Notes: imported only after a successful PIN (hub.js) and dropped on every lock. Locking removes all admin content from the
  *   page and the session token from memory and sessionStorage. The session is kept alive with a ping at most once a minute
  *   while the person is active; before any call the token is refreshed if the last ping is old. A 401 from the Worker means
- *   the session ended: the panel locks and the PIN is asked again. The Drive consent returns to /hub/#drive=ok|denied|fail: the result
- *   is shown once and the address is cleaned. Sends and the inbox come in v1.3 and later.
+ *   the session ended: the panel locks and the PIN is asked again. The Drive consent returns to /admin/#drive=ok|denied|fail: the result
+ *   is shown once and the address is cleaned. Back navigation (core/nav.js): Links is home; Drive and Account are one step above it (back
+ *   returns to Links); screens and popups sit above that. Back on Links shows a hint and a second press leaves; unsaved work asks first.
+ *   Sends and the inbox come in v1.3 and later.
  */
-import { el, clear, announce, toast } from '../core/ui.js';
+import { add, el, clear, announce, confirmSheet, toast } from '../core/ui.js';
+import { nav } from '../core/nav.js';
 import { icon } from '../core/icons.js';
 import { brandMark } from '../core/brand.js';
 import { session as store } from '../core/store.js';
@@ -47,6 +51,7 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   let ended = false;
   let current = '';
   let stopView = null;
+  let tabLayer = null;
 
   const touch = () => {
     lastActive = Date.now();
@@ -98,6 +103,7 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
     clearInterval(timer);
     stopView?.();
     stopView = null;
+    nav.destroy();
     for (const name of ACTIVITY) document.removeEventListener(name, touch, true);
     document.removeEventListener('visibilitychange', onVisible);
   }
@@ -122,7 +128,8 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
     },
   };
 
-  function go(name) {
+  /** Show a section without touching the history. */
+  function show(name) {
     const view = VIEWS.find((v) => v.name === name) || VIEWS[0];
     stopView?.();
     current = view.name;
@@ -132,36 +139,61 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
     }
     heading.textContent = t(`admin.nav.${view.name}`);
     clear(content);
+    content.classList.remove('adm-enter');
+    void content.offsetWidth; // restart the short fade-in
+    content.classList.add('adm-enter');
     stopView = view.mount(ctx, content, api) || null;
     window.scrollTo(0, 0);
   }
 
-  const nav = el(
+  /** Change section. Links is home; any other section is one step above it so the back button returns to Links. */
+  async function go(name) {
+    const view = VIEWS.find((v) => v.name === name) || VIEWS[0];
+    if (view.name === current && !nav.depth()) return;
+    // Screens and popups opened in the section we are leaving close first (and ask about unsaved work).
+    if (!(await nav.dismissFrom(tabLayer ? tabLayer.depth + 1 : 2))) return;
+    if (ended) return;
+    show(view.name);
+    if (view.name === 'links') {
+      const layer = tabLayer;
+      tabLayer = null;
+      if (layer) nav.dismiss(layer, { force: true });
+    } else if (!tabLayer) {
+      tabLayer = nav.push({ kind: 'tab', onPop: () => { tabLayer = null; if (current !== 'links') show('links'); } });
+    }
+  }
+
+  const sections = el(
     'nav',
     { class: 'adm-nav', 'aria-label': t('admin.nav.label') },
     VIEWS.map((view) => {
-      const button = el('button', { class: 'adm-nav-item', type: 'button', on: { click: () => go(view.name) } }, icon(view.icon, { size: 22 }), el('span', { text: t(`admin.nav.${view.name}`) }));
+      const button = el('button', { class: 'adm-nav-item', type: 'button', on: { click: () => go(view.name) } }, el('span', { class: 'adm-nav-icon' }, icon(view.icon, { size: 20 })), el('span', { class: 'adm-nav-label', text: t(`admin.nav.${view.name}`) }));
       navButtons.set(view.name, button);
       return button;
     }),
   );
 
   clear(root);
-  root.append(
+  add(
+    root,
     el(
       'div',
       { class: 'adm-app' },
       el(
         'header',
         { class: 'adm-header' },
-        el('div', { class: 'adm-header-brand' }, brandMark(28), el('span', { class: 'adm-header-name', text: 'SendTurzo' })),
-        el('div', { class: 'adm-header-actions' }, ctx.langToggle(), ctx.themeToggle(), el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.lock'), on: { click: () => lock('manual') } }, icon('lock'))),
+        el('div', { class: 'adm-header-brand' }, brandMark(30), el('span', { class: 'adm-header-name', text: 'SendTurzo' })),
+        el('div', { class: 'adm-header-actions' }, ctx.themeToggle(), el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.lock'), on: { click: () => lock('manual') } }, icon('lock'))),
       ),
-      nav,
+      sections,
       el('main', { class: 'adm-main', id: 'admin-main' }, heading, content),
     ),
   );
 
+  nav.init({
+    onExitHint: () => toast(t('admin.nav.exitHint'), { ms: 2400 }),
+    confirmLeave: () => confirmSheet({ title: t('admin.leave.title'), text: t('admin.leave.text'), confirmLabel: t('admin.leave.discard'), cancelLabel: t('admin.leave.keep'), closeLabel: t('common.close'), danger: true }),
+  });
   const drive = takeDriveResult();
   go(drive ? 'drive' : first ? 'account' : 'links');
   if (drive) toast(t(`admin.drive.result.${drive}`), { ms: 5000 });

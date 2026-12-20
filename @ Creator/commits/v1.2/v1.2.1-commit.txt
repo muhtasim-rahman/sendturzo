@@ -1,0 +1,17 @@
+fix: v1.2.1 one /admin page, app-like back navigation, archive and reopen, new layout, no more "null"
+
+- Fix the "null" text in the panel: add fill()/add() in core/ui.js, use them in Links, Drive, Account and the 404-look page, and make the gate refuse null-capable append()/replaceChildren() calls
+- Merge /hub/ and /admin into one real page, /admin/ (looks like the 404 page to strangers); door path and Drive consent now return there; CSP rule moves to /admin/**
+- Make the admin panel English only (admin-en.json); sender pages keep bn/en
+- Switch the right-click/F12 deterrent off while a device token or an admin session exists (st-device event), on again when it goes
+- Add app-like back navigation (core/nav.js): sheets, screens and sections are history layers, back on Links shows an exit hint, unsaved work asks first, beforeunload for reload and close
+- Add link open time chips (30 min, 1/3/6/12 h, 1/3/7/15/30 days, custom); Worker takes ttl and extend (days still accepted)
+- Add Active and Archived tabs with Reopen, Extend and Duplicate; links move to Archived when their time ends
+- Add the New folder sheet with a name and a place (any-script names, same-name folder reused); tune the Google Picker (list view, start folder, size)
+- Redesign the admin panel: bottom bar on phones, side column on wide screens, tinted states, menu sheets, avatar, new admin.css
+- Add a floating desktop scrollbar (core/scrollbar.js) with drag and press-and-hold animated paging; native bar kept on touch devices
+- Use one logo, the corner-arrow tile, for favicon, icons, headers and entry pages; add ellipsis, box-archive and folder-plus icons
+- Move Worker layout: worker/worker.js (latest), worker/history/worker-vX.Y.Z.js, worker/src; tests and tools to @ Creator/tests and @ Creator/tools; drop wrangler.toml
+- Add Search Console verification file public/google5dd27a94fc81c504.html with a gate exemption
+- Add tests (nav, scrollbar maths, duration, gate rules, links ttl/extend, new folder); update ARCHITECTURE, SECURITY, TESTING, STRUCTURE, SETUP-GUIDE
+- Append RULES A6-A9 and CONTEXT entries; bump version to 1.2.1 (app.json, sw.js, worker version)

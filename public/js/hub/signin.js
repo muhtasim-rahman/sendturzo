@@ -68,7 +68,7 @@ export function renderSignin(ctx, { door, notice, onSignedIn }) {
     el(
       'div',
       { class: 'adm-screen' },
-      el('div', { class: 'adm-top' }, ctx.langToggle(), ctx.themeToggle()),
+      el('div', { class: 'adm-top' }, ctx.themeToggle()),
       el(
         'section',
         { class: 'adm-card', 'aria-labelledby': 'signin-title' },

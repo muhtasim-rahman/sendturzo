@@ -159,7 +159,7 @@ export function renderPin(ctx, { email, notice, canRemember = false, submit, onU
     el(
       'div',
       { class: 'adm-screen' },
-      el('div', { class: 'adm-top' }, ctx.langToggle(), ctx.themeToggle()),
+      el('div', { class: 'adm-top' }, ctx.themeToggle()),
       el(
         'section',
         { class: 'adm-card adm-card-pin', 'aria-labelledby': 'pin-title' },

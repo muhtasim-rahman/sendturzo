@@ -12,14 +12,12 @@ SendTurzo/
 │   │   └── CONTEXT-v1.0.md ...       One file per major version (created when that version starts)
 │   ├── docs/                  FEATURES, ARCHITECTURE, SECURITY, PRIVACY-RULES, DESIGN, TESTING, SETUP-GUIDE
 │   ├── commits/v1.x/          One commit-message file per delivered build
-│   ├── worker/                The Cloudflare Worker (v1.2.0). Deployed BY HAND: the owner pastes one file per version into the dashboard.
-│   │   ├── src/               Modular source (the working copy). Tests and tools import from here.
-│   │   ├── v1.1.1/worker.js   Stored single-file Worker, one folder per version, never edited or deleted. Paste-ready, comments kept.
-│   │   ├── v1.1.2/worker.js   Stored, never edited.
-│   │   ├── v1.2.0/worker.js   The current version (the gate checks it equals a fresh bundle of src/).
-│   │   ├── tests/             The Worker's tests and test doubles (fake Google, fake database). Also run against the bundle.
-│   │   ├── tools/             bundle.mjs (src to one file), make-pin-hash.mjs, check-door.mjs
-│   │   └── wrangler.toml      Only for a command-line deploy, if the dashboard editor is ever unavailable
+│   ├── worker/                The Cloudflare Worker (v1.2.1 layout). Deployed BY HAND: the owner pastes ONE file into the dashboard.
+│   │   ├── worker.js          The LATEST single-file Worker (generated from src/; the file to paste; the gate checks it equals a fresh bundle).
+│   │   ├── history/           worker-v1.1.1.js, worker-v1.1.2.js, worker-v1.2.0.js, worker-v1.2.1.js ... one stored copy per version; the current one equals worker.js; older ones are never edited.
+│   │   └── src/               Modular source (the working copy). Tests and tools import from here.
+│   ├── tests/                 The Worker's tests and test doubles (fake Google, fake database). Also run against worker/worker.js and every history file.
+│   ├── tools/                 bundle.mjs (src to worker.js and its history copy), make-pin-hash.mjs, check-door.mjs
 │   ├── resources/             Identity sheet (HTML), brand SVGs, creator photo, badge references
 │   ├── skills/sendturzo-web/  Project skill (SKILL.md + references/)
 │   └── history/               Snapshots of rules per version (optional, owner keeps)
@@ -30,9 +28,9 @@ SendTurzo/
 │   ├── 404.html               Router for short links and the hidden admin door (see ARCHITECTURE)
 │   ├── send/                  Receiver page (the ready screen in v1.2.0, sending files in v1.3)
 │   ├── privacy/               Privacy policy (static, English; linked from the landing page)
-│   ├── hub/                   Admin hub page (/hub/): looks like the 404 page until a door ticket, proof or session exists. Reached from the secret door path, never linked
+│   ├── admin/                 The one admin page (/admin/, v1.2.1): looks like the 404 page until a door ticket, proof, device token or session exists. Never linked. google<id>.html next to it is the Search Console verification file
 │   ├── css/  js/  assets/  icons/  i18n/   (no fonts/ yet: system font stack)
-│   │     js/core/ shared modules (store, log, api, lang, theme, ui, icons, idle, shell, ...), js/pages/ entry pages, js/hub/ sign-in and PIN screens, js/admin/ the panel (loaded only after the PIN)
+│   │     js/core/ shared modules (store, log, api, lang, theme, ui, icons, idle, shell, ...), js/pages/ entry pages, js/hub/ sign-in and PIN screens, js/admin/ the panel (loaded only after the PIN; core/nav.js and core/scrollbar.js are shared)
 │   ├── sw.js  manifest.webmanifest  app.json
 ├── database/rules.json        RTDB rules (deny-all). Deployed by CI.
 ├── tools/                     check.mjs (gate) + gate/rules.mjs, smoke.mjs, ci-auth.sh, pack.sh (dependency-free)
@@ -50,3 +48,6 @@ SendTurzo/
 
 ## Version consistency (checked by tools/check.mjs)
 `public/app.json` version = `sw.js` VERSION = `@ Creator/worker/src/version.js` = the file `@ Creator/worker/v<version>/worker.js` (equal to a fresh bundle) = commit file name = latest CONTEXT entry. Without `@ Creator/` the gate checks only `app.json` against `sw.js`.
+
+## v1.2.1 note (2026-12-20)
+The Worker's tests and tools moved from `@ Creator/worker/` to `@ Creator/tests/` and `@ Creator/tools/` (they sit beside, not inside, the Worker folder); `worker/worker.js` is always the newest file and every version is also stored in `worker/history/`. `wrangler.toml` was removed (the Worker is pasted into the dashboard). Admin strings are `public/i18n/admin-en.json` (English only).

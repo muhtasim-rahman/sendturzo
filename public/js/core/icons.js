@@ -1,13 +1,17 @@
 /*
  * Purpose: the icon set, as inline SVG built with the DOM (no innerHTML, no icon font, no network). Font Awesome Free solid icons, trimmed to the ones the site uses.
- * Added: v1.1.0 (link, cloud, qrcode and the other panel icons added in v1.2.0)
+ * Added: v1.1.0 (link, cloud, qrcode and the other panel icons added in v1.2.0; ellipsis, box-archive and folder-plus in v1.2.1)
  * Notes: Icons: Font Awesome Free 6.7.2 by @fontawesome (https://fontawesome.com), licence CC BY 4.0
  *   (https://fontawesome.com/license/free), copyright 2024 Fonticons, Inc. Path data is unchanged. Add an icon by copying its
- *   viewBox and path from the package's svgs/solid folder. Decorative icons get aria-hidden; pass `label` for an icon that stands alone.
+ *   viewBox and path from the package's svgs/solid folder. Three icons are NOT from Font Awesome: ellipsis, box-archive and folder-plus
+ *   (v1.2.1) are drawn for this project in the same filled style (512 box, holes wound against the outline). Decorative icons get aria-hidden; pass `label` for an icon that stands alone.
  */
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const ICONS = {
+  'ellipsis': ['0 0 512 512', 'M64 208a48 48 0 1 0 0 96 48 48 0 1 0 0-96zm192 0a48 48 0 1 0 0 96 48 48 0 1 0 0-96zm192 0a48 48 0 1 0 0 96 48 48 0 1 0 0-96z'],
+  'box-archive': ['0 0 512 512', 'M32 64h448a32 32 0 0 1 32 32v48a32 32 0 0 1-32 32H32a32 32 0 0 1-32-32V96a32 32 0 0 1 32-32zM48 224h416v192a64 64 0 0 1-64 64H112a64 64 0 0 1-64-64zM184 288a24 24 0 0 0 0 48h144a24 24 0 0 0 0-48z'],
+  'folder-plus': ['0 0 512 512', 'M64 64h128l48 48h208a48 48 0 0 1 48 48v240a48 48 0 0 1-48 48H64a48 48 0 0 1-48-48V112a48 48 0 0 1 48-48zM238 252v66h-66v36h66v66h36v-66h66v-36h-66v-66z'],
   'lock': ['0 0 448 512', 'M144 144l0 48 160 0 0-48c0-44.2-35.8-80-80-80s-80 35.8-80 80zM80 192l0-48C80 64.5 144.5 0 224 0s144 64.5 144 144l0 48 16 0c35.3 0 64 28.7 64 64l0 192c0 35.3-28.7 64-64 64L64 512c-35.3 0-64-28.7-64-64L0 256c0-35.3 28.7-64 64-64l16 0z'],
   'lock-open': ['0 0 576 512', 'M352 144c0-44.2 35.8-80 80-80s80 35.8 80 80l0 48c0 17.7 14.3 32 32 32s32-14.3 32-32l0-48C576 64.5 511.5 0 432 0S288 64.5 288 144l0 48L64 192c-35.3 0-64 28.7-64 64L0 448c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-192c0-35.3-28.7-64-64-64l-32 0 0-48z'],
   'shield-halved': ['0 0 512 512', 'M256 0c4.6 0 9.2 1 13.4 2.9L457.7 82.8c22 9.3 38.4 31 38.3 57.2c-.5 99.2-41.3 280.7-213.6 363.2c-16.7 8-36.1 8-52.8 0C57.3 420.7 16.5 239.2 16 140c-.1-26.2 16.3-47.9 38.3-57.2L242.7 2.9C246.8 1 251.4 0 256 0zm0 66.8l0 378.1C394 378 431.1 230.1 432 141.4L256 66.8s0 0 0 0z'],

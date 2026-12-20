@@ -22,9 +22,9 @@ GitHub repo (private), Firebase project `sendturzo`, Cloudflare Worker `sendturz
 | `FIREBASE_SERVICE_ACCOUNT` | Secret | v1.0.0 | `sendturzo-worker` service account-এর JSON key (পুরো JSON)। Firebase-এর ডিফল্ট Admin SDK key-ও চলে, কিন্তু ওটার ক্ষমতা অনেক বেশি; Worker-এর জন্য শুধু Realtime Database Admin role-এর আলাদা account নিরাপদ |
 | `SPIKE_KEY` | Secret | v1.0.0 (অস্থায়ী) | **v1.1.0-এ আর লাগে না, মুছে দাও** (spike পাতা আর Worker route সরানো হয়েছে) |
 | `GOOGLE_CLIENT_ID` | Text | v1.1 (আগে spike-এও লেগেছিল) | Google Cloud → OAuth client (শুধু public id)। v1.1.0 থেকে Worker এটা শুধু দরজা পেরোনো ব্যক্তিকে দেয় |
-| `SESSION_KEY` | Secret | v1.1 | `node "@ Creator/worker/tools/make-pin-hash.mjs" --new-key` (কমপক্ষে ৩২ অক্ষর; এই মান বদলালে সব session আর proof একসঙ্গে বাতিল হয়) |
+| `SESSION_KEY` | Secret | v1.1 | `node "@ Creator/tools/make-pin-hash.mjs" --new-key` (কমপক্ষে ৩২ অক্ষর; এই মান বদলালে সব session আর proof একসঙ্গে বাতিল হয়) |
 | `PIN_PEPPER` | Secret | v1.1 | একই কমান্ডে আলাদা একটা মান (কমপক্ষে ১৬ অক্ষর)। **একবার ঠিক করে আর বদলাবে না**; বদলালে PIN আর path hash আবার বানাতে হবে |
-| `ADMIN_PIN_HASH` | Secret | v1.1 | `node "@ Creator/worker/tools/make-pin-hash.mjs"` (নিচের ধাপ ৩) |
+| `ADMIN_PIN_HASH` | Secret | v1.1 | `node "@ Creator/tools/make-pin-hash.mjs"` (নিচের ধাপ ৩) |
 | `ADMIN_PATH_HASH` | Secret | v1.1 | একই কমান্ড, তোমার লম্বা গোপন path থেকে |
 | `GOOGLE_CLIENT_SECRET` | Secret | v1.2 | Google Cloud → OAuth client |
 | `TOKEN_KEY` | Secret | v1.2 | নিজে বানানো random |
@@ -78,10 +78,10 @@ Spike-এর ফল `context/CONTEXT-v1.0.md`-এ লেখা আছে। `/sp
 ## v1.1.0 শুরুর আগে (push করার **আগে**)
 Worker প্রতিটা push-এ নিজে deploy হয়ে যায়। তাই নিচের secret আগে বসাও; নইলে admin দরজা বন্ধ (404) থেকে যাবে। (কিছু বাদ থাকলে Worker log-এ `admin_dark` লাইনে বাদ পড়া variable-এর **নাম** লেখা থাকে, মান না।)
 1. Project folder-এ (Termux বা কম্পিউটারে) চালাও:
-   - `node "@ Creator/worker/tools/make-pin-hash.mjs" --new-key` **দুবার**। দুটো আলাদা মান পাবে: একটা `SESSION_KEY`, একটা `PIN_PEPPER`। দুটোই তোমার secrets folder-এ (project-এর বাইরে) লিখে রাখো।
-   - `node "@ Creator/worker/tools/make-pin-hash.mjs" --new-path` একবার। এটা তোমার গোপন admin path (৪৩ অক্ষর)। secrets folder-এ রাখো। chat-এ দেবে না, কোথাও link করবে না, শুধু তোমার browser-এর bookmark-এ থাকতে পারে।
+   - `node "@ Creator/tools/make-pin-hash.mjs" --new-key` **দুবার**। দুটো আলাদা মান পাবে: একটা `SESSION_KEY`, একটা `PIN_PEPPER`। দুটোই তোমার secrets folder-এ (project-এর বাইরে) লিখে রাখো।
+   - `node "@ Creator/tools/make-pin-hash.mjs" --new-path` একবার। এটা তোমার গোপন admin path (৪৩ অক্ষর)। secrets folder-এ রাখো। chat-এ দেবে না, কোথাও link করবে না, শুধু তোমার browser-এর bookmark-এ থাকতে পারে।
 2. ৬ সংখ্যার একটা PIN ঠিক করো (123456, 111111, 654321-এর মতো সহজ PIN tool মানবে না)। মনে রাখো, কোথাও লিখে chat-এ দেবে না।
-3. `node "@ Creator/worker/tools/make-pin-hash.mjs"` চালাও। পর্দায় কিছু দেখা যাবে না; পরপর দাও: `PIN_PEPPER`, PIN (দুবার), গোপন path। শেষে দুটো লাইন ছাপবে: `ADMIN_PIN_HASH=...` আর `ADMIN_PATH_HASH=...`।
+3. `node "@ Creator/tools/make-pin-hash.mjs"` চালাও। পর্দায় কিছু দেখা যাবে না; পরপর দাও: `PIN_PEPPER`, PIN (দুবার), গোপন path। শেষে দুটো লাইন ছাপবে: `ADMIN_PIN_HASH=...` আর `ADMIN_PATH_HASH=...`।
 4. Cloudflare → Workers & Pages → `sendturzo` → Settings → Variables and Secrets: **Secret** হিসেবে যোগ করো `SESSION_KEY`, `PIN_PEPPER`, `ADMIN_PIN_HASH`, `ADMIN_PATH_HASH`। `GOOGLE_CLIENT_ID` (Text) আছে কি না দেখো।
 5. Cloudflare-এর `SPIKE_KEY` secret মুছে দাও।
 6. Google Cloud → APIs & Services → Credentials → তোমার OAuth client: Authorized JavaScript origins-এ `https://sendturzo.web.app` আছে কি না দেখো। OAuth consent screen যদি **Testing** অবস্থায় থাকে, তোমার Google account **Test users**-এ থাকতে হবে। পরে আরেকজনকে admin ইনভাইট করলে তার Google account-ও Test users-এ যোগ করতে হবে (অথবা app-কে **In production** করো; শুধু basic sign-in scope থাকলে সাধারণত আলাদা যাচাই লাগে না [যাচাই বাকি])।
@@ -123,7 +123,7 @@ rm -f tests/tokens.test.mjs tests/lockout.test.mjs tests/limits.test.mjs tests/r
 5. Edit code বোতাম না এলে বা paste নিলে না: [যাচাই বাকি, প্রথমবার দেখা হবে] আমাকে বলো। বিকল্প হিসেবে `@ Creator/worker/wrangler.toml` আছে (Termux থেকে `wrangler deploy`)।
 ### ৪. "দরজার path দিলে page not found" হলে কীভাবে দেখবে
 1. `https://sendturzo.programs-turzo.workers.dev/health` ব্রাউজারে খোলো। `{"ok":true,...,"version":"..."}` আসলে Worker চলছে, আর version বলে দেয় কোনটা চলছে।
-2. `node "@ Creator/worker/tools/check-door.mjs"` চালাও, পর্দায় কিছু না দেখিয়ে গোপন path চাইবে। শেষে সাদা কথায় বলবে দরজা খোলা, বন্ধ, না Worker ভাঙা।
+2. `node "@ Creator/tools/check-door.mjs"` চালাও, পর্দায় কিছু না দেখিয়ে গোপন path চাইবে। শেষে সাদা কথায় বলবে দরজা খোলা, বন্ধ, না Worker ভাঙা।
 3. ব্রাউজারে সেই পাতায় F12 → Network → `door` নামের request-এ ক্লিক করে Status আর Response দেখো।
 4. Cloudflare → Worker → Logs: `door` লাইনে `reason` থাকে: `opened`, `wrong_path`, `bad_shape`, `blocked`। `db_error` বা `unhandled` লাইন মানে Worker ভেতরে ভেঙেছে।
 ### ৫. Google Cloud: publish আটকে গেলে
@@ -163,6 +163,25 @@ Zip-এর সব ফাইল project-এ বসাও (কোনো ফাই�
 1. আজই Search Console (search.google.com/search-console) → Add property → **URL prefix** `https://sendturzo.web.app/` → যাচাইয়ের পদ্ধতি **HTML tag** বা **HTML file**। তোমার Cloud project-এর owner Google account দিয়েই করো। Tag বা ফাইলের নাম আমাকে দিও [`web.app` subdomain যাচাই হয় কিনা যাচাই বাকি]। Google লিখেছে যাচাইয়ের পর ২৪ ঘণ্টা অপেক্ষা করতে হয়।
 2. Site deploy হলে Google Auth Platform → **Branding**: Application home page = `https://sendturzo.web.app/`, Privacy policy link = `https://sendturzo.web.app/privacy/`। Terms link ফাঁকা রাখো। তারপর **I have fixed the issues**।
 3. Home page এখন login ছাড়াই খোলে আর app কী করে লেখা আছে; privacy page একই domain-এ।
+
+## v1.2.1: deploy করার ধাপ (এই build-এর জন্য)
+### ১. পুরনো জিনিস হাতে মোছো (zip কিছু মোছে না; gate মনে করিয়ে দেবে)
+- `public/hub/` (এখন admin page হলো `public/admin/`)
+- `@ Creator/worker/v1.1.1`, `@ Creator/worker/v1.1.2`, `@ Creator/worker/v1.2.0` (এগুলোর ফাইল এখন `@ Creator/worker/history/`-তে)
+- `@ Creator/worker/tests`, `@ Creator/worker/tools`, `@ Creator/worker/wrangler.toml` (tests ও tools এখন `@ Creator/tests`, `@ Creator/tools`)
+### ২. Worker বদলাও (আগের মতোই, হাতে paste)
+`@ Creator/worker/worker.js` খুলে সব কপি করো → Cloudflare dashboard: Workers & Pages → sendturzo → Edit code → সব মুছে paste → Deploy। নতুন কোনো variable লাগবে না। পরে `…/health` খুললে version `1.2.1` আসবে। (এই ফাইলের একই copy আছে `worker/history/worker-v1.2.1.js`-এ।)
+### ৩. Site push করো (আগের মতোই git push; Action Hosting deploy করবে)
+Admin এখন শুধু `https://sendturzo.web.app/admin/`-এ। প্রথমবার গোপন path দিয়ে ঢুকলে Google step শেষে `/admin/`-এ নামবে। পুরনো `/hub/` আর থাকবে না।
+### ৪. Google Search Console (Branding verification-এর "home page is not registered to you" সমস্যা)
+1. https://search.google.com/search-console → Add property → **URL prefix** → `https://sendturzo.web.app/`। Cloud project-এর owner Google account (programs.turzo@gmail.com) দিয়ে ঢোকো।
+2. Verification method: **HTML file**। ফাইলের নাম `google5dd27a94fc81c504.html` মিলবে (এই build-এই site-এ আছে)। Deploy শেষ হলে **Verify** চাপো।
+3. Google Cloud → Google Auth Platform → Branding → "Branding verification issues" → প্রায় ২৪ ঘণ্টা অপেক্ষা করে **I have fixed the issues** → Proceed।
+4. noindex-এর সাথে এর বিরোধ নেই: site search-এ আসবে না, শুধু মালিকানা প্রমাণ হবে।
+### ৫. প্রথম চালানো
+`docs/TESTING.md`-এর "v1.2.1 manual checks" ধরে দেখো। বিশেষ করে ফোনে back button, unsaved form, Archived/Reopen, নতুন folder।
+### ৬. Turnstile (কিছু করার নেই এখন)
+`TURNSTILE_SECRET` Cloudflare-এ রাখা ঠিক আছে। Site key (public) আলাদা: v1.4-এ লাগবে, তখন private `.env`-এ `TURNSTILE_SITE_KEY` নামে থাকবে, repo-তে না। Secret key আর কোথাও paste কোরো না।
 
 ## v1.3 শুরুর আগে
 - সম্ভব হলে Turnstile এখনই বানাও (v1.4-এ লাগবে): Cloudflare → Turnstile → Add widget → hostname `sendturzo.web.app`, mode Managed। Site key public, secret key পরে `TURNSTILE_SECRET`।

@@ -1,6 +1,6 @@
 /*
  * Purpose: shared components: buttons, icon buttons, fields, state and error views, skeleton, toast, bottom sheet, the logo mark.
- * Added: v1.1.0
+ * Added: v1.1.0 (floating scrollbar styles in v1.2.1)
  * Notes: class prefix ui-. Colours come only from the tokens in base.css, so light and dark both work. Touch targets are at least
  *   44px. Inputs use 16px text so phones do not zoom. Motion is short and switched off by prefers-reduced-motion (base.css).
  */
@@ -9,7 +9,8 @@
 .ui-icon { flex: none; }
 
 .ui-mark { overflow: visible; }
-.ui-mark path { fill: none; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.ui-mark-tile { fill: var(--accent); }
+.ui-mark-glyph { fill: none; stroke: var(--on-accent); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 
 /* buttons */
 .ui-btn {
@@ -115,3 +116,21 @@
 @keyframes ui-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes ui-toast-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* v1.2.1: the floating scrollbar (core/scrollbar.js). On a mouse the native bar is hidden and a slim thumb floats over the right edge, so
+   short and long pages are the same width. A phone or tablet keeps its own scrollbar, only a little thinner and tinted. */
+html.has-sb { scrollbar-width: none; }
+html.has-sb::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.ui-sb { position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; width: 18px; opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease-out); }
+.ui-sb[hidden] { display: none; }
+.ui-sb.is-visible { opacity: 1; }
+.ui-sb.is-visible.is-near, .ui-sb:has(.ui-sb-thumb.is-drag) { pointer-events: auto; }
+.ui-sb-thumb {
+  position: absolute; top: 0; right: 4px; width: 6px; border-radius: 999px; pointer-events: auto; cursor: default;
+  background: color-mix(in srgb, var(--ink) 34%, transparent); will-change: transform;
+  transition: width 120ms var(--ease-out), background-color 120ms var(--ease-out);
+}
+.ui-sb.is-near .ui-sb-thumb, .ui-sb-thumb.is-drag { width: 10px; background: color-mix(in srgb, var(--ink) 52%, transparent); }
+@media (hover: none), (pointer: coarse) {
+  html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent; }
+}

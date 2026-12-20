@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- Purpose: the one admin page (/admin/): sign-in, PIN and the admin panel, all drawn by js/hub/hub.js.
+     Added: v1.1.0 as /hub/ (admin.css and send.css for the panel and the link preview in v1.2.0; became /admin/ in v1.2.1)
+     Notes: until a door ticket, sign-in proof, remembered device or session exists, this page looks exactly like the 404 page (same markup, same text), so a stranger sees nothing about an admin area. /admin/** has its own header rule in firebase.json that allows Google sign-in and the Drive folder picker. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SendTurzo</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F5F6F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1112" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/js/core/theme-boot.js"></script>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/entry.css">
+<link rel="stylesheet" href="/css/ui.css">
+<link rel="stylesheet" href="/css/hub.css">
+<link rel="stylesheet" href="/css/admin.css">
+<link rel="stylesheet" href="/css/send.css">
+</head>
+<body data-route="admin">
+<main id="app" class="ui-entry">
+  <svg class="ui-entry-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <rect class="ui-mark-tile" width="48" height="48" rx="11"/>
+    <g class="ui-mark-glyph" transform="translate(8 8) scale(.667)"><path d="M9 39V14a5 5 0 0 1 5-5h12"/><path d="M21 27L39 9M28 9h11v11"/></g>
+  </svg>
+  <h1 class="ui-entry-name">SendTurzo</h1>
+  <p class="ui-entry-line" data-i18n="notFound.line" hidden></p>
+  <a class="ui-entry-link" href="/" data-i18n="notFound.home" hidden></a>
+</main>
+<script type="module" src="/js/entry.js"></script>
+</body>
+</html>

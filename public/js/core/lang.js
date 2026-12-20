@@ -1,7 +1,7 @@
 /*
  * Purpose: language choice and strings. Order of precedence: `?lang=` in the URL, the saved choice, the device language,
  *   the visitor's country (only when the device offers no supported language), then English. Also fills `[data-i18n]` text.
- * Added: v1.0.0 (resolver, saved choice, placeholders and country fallback added in v1.1.0)
+ * Added: v1.0.0 (resolver, saved choice, placeholders and country fallback added in v1.1.0; admin strings in v1.2.1)
  * Notes: pure helpers plus small async wrappers. Strings live in /i18n/en.json and /i18n/bn.json (rule R2), looked up as
  *   `a.b.c`, with `{name}` placeholders. Bangla countries: BD. Text is always set with textContent, never as markup.
  */
@@ -54,6 +54,16 @@ export async function loadStrings(lang, fetchFn = (...a) => fetch(...a)) {
   if (!res.ok) throw new Error(`i18n ${res.status}`);
   return res.json();
 }
+
+/** v1.2.1: the admin panel is English only; its strings come from one extra file (never loaded on /send). */
+export async function loadAdminStrings(fetchFn = (...a) => fetch(...a)) {
+  const res = await fetchFn('/i18n/admin-en.json');
+  if (!res.ok) throw new Error(`i18n admin ${res.status}`);
+  return res.json();
+}
+
+/** Two string trees side by side (their top-level names never overlap). */
+export const mergeStrings = (a, b) => ({ ...a, ...b });
 
 /** Fill every `[data-i18n]` element with its string and reveal it. `[data-i18n-label]` sets aria-label. Text only. */
 export function applyStrings(root, strings) {

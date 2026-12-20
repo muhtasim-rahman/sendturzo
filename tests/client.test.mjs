@@ -13,7 +13,7 @@ import { createStore } from '../public/js/core/store.js';
 import { resolveLang, fromDevice, fromCountry, translate, lookup, SUPPORTED } from '../public/js/core/lang.js';
 import { idleState, shouldPing, needsRefreshBeforeCall, clock, IDLE_MS } from '../public/js/core/idle.js';
 import { pinReduce, emptyPin, isComplete } from '../public/js/hub/pin-state.js';
-import { shouldBlockKey, isEditable } from '../public/js/core/deterrent.js';
+import { shouldBlockKey, isEditable, deterrentWanted, installDeterrent } from '../public/js/core/deterrent.js';
 import { call, ApiError, API_BASE, door } from '../public/js/core/api.js';
 import { effectiveTheme } from '../public/js/core/theme.js';
 import { formatRelative } from '../public/js/core/format.js';
@@ -132,6 +132,34 @@ test('pin reducer: digits, limit of six, delete, clear, paste', () => {
 });
 
 /* ---------- deterrent ---------- */
+test('deterrent: off for an admin browser (remembered device or signed in), on for everyone else and on public pages', () => {
+  assert.equal(deterrentWanted(), true);
+  assert.equal(deterrentWanted({ adminPage: true }), true);
+  assert.equal(deterrentWanted({ adminPage: true, hasDevice: true }), false);
+  assert.equal(deterrentWanted({ adminPage: true, signedIn: true }), false);
+  assert.equal(deterrentWanted({ adminPage: false, hasDevice: true }), true, 'a device token never switches it off on public pages');
+});
+
+test('deterrent: the switch decides whether the menu and the keys are blocked', () => {
+  const handlers = {};
+  const doc = { addEventListener: (name, fn) => { handlers[name] = fn; } };
+  const control = installDeterrent(doc);
+  const ctx = (blocked = { prevented: false }) => ({ target: null, preventDefault: () => { blocked.prevented = true; }, blocked });
+  let e = ctx();
+  handlers.contextmenu(e);
+  assert.equal(e.blocked.prevented, true);
+  control.set(false);
+  e = ctx();
+  handlers.contextmenu(e);
+  assert.equal(e.blocked.prevented, false);
+  const key = { key: 'F12', preventDefault() { this.prevented = true; } };
+  handlers.keydown(key);
+  assert.equal(key.prevented, undefined, 'F12 is free while the deterrent is off');
+  control.set(true);
+  handlers.keydown(key);
+  assert.equal(key.prevented, true);
+});
+
 
 test('deterrent: blocks F12 and the inspector shortcuts, never plain typing or paste', () => {
   assert.equal(shouldBlockKey({ key: 'F12' }), true);
@@ -211,9 +239,10 @@ test('token view: reads display claims, never throws', () => {
 
 /* ---------- code and files agree ---------- */
 
-test('every string key used in code or HTML exists in both language files', () => {
+test('every string key used in code or HTML exists: sender keys in both language files, admin keys in admin-en.json', () => {
   const en = JSON.parse(read('public/i18n/en.json'));
   const bn = JSON.parse(read('public/i18n/bn.json'));
+  const admin = JSON.parse(read('public/i18n/admin-en.json'));
   const used = new Set();
   for (const file of walk('public').filter((f) => f.endsWith('.js') || f.endsWith('.html'))) {
     const text = read(file);
@@ -223,8 +252,15 @@ test('every string key used in code or HTML exists in both language files', () =
   }
   assert.ok(used.size > 40, `only ${used.size} keys found`);
   for (const key of used) {
-    assert.equal(typeof lookup(en, key), 'string', `en missing ${key}`);
-    assert.equal(typeof lookup(bn, key), 'string', `bn missing ${key}`);
+    if (/^(admin|hub)\./.test(key)) assert.equal(typeof lookup(admin, key), 'string', `admin-en missing ${key}`);
+    else {
+      assert.equal(typeof lookup(en, key), 'string', `en missing ${key}`);
+      assert.equal(typeof lookup(bn, key), 'string', `bn missing ${key}`);
+    }
+  }
+  for (const top of ['admin', 'hub']) {
+    assert.equal(en[top], undefined, `${top} strings belong in admin-en.json`);
+    assert.equal(bn[top], undefined, `${top} strings belong in admin-en.json`);
   }
 });
 
@@ -244,9 +280,9 @@ test('versions agree: app.json and the service worker', () => {
   assert.match(read('public/sw.js'), new RegExp(`const VERSION = '${version.replace(/\./g, '\\.')}'`));
 });
 
-test('the hub page and the 404 page start with the same visible markup (nothing reveals an admin area)', () => {
+test('the admin page and the 404 page start with the same visible markup (nothing reveals an admin area)', () => {
   const body = (file) => read(file).split('<body')[1].replace(/data-route="[^"]*"/, '').trim();
-  assert.equal(body('public/hub/index.html'), body('public/404.html'));
+  assert.equal(body('public/admin/index.html'), body('public/404.html'));
 });
 
 /* ---------- v1.2.0: remembered device, invite code input ---------- */

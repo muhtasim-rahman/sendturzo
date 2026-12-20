@@ -1,11 +1,11 @@
 /*
  * Purpose: the "Account" view of the panel: who is signed in (with lock and sign-out-everywhere), the admin list with invites, and the
  *   remembered devices.
- * Added: v1.2.0
+ * Added: v1.2.0 (null-safe children in v1.2.1)
  * Notes: this is what the whole panel was in v1.1; it moved here when the panel got its navigation. Every call goes through
  *   `api.callAdmin` (admin/app.js), so an ended session locks the panel. Nothing here is shown to anyone who has not passed the PIN.
  */
-import { el, confirmSheet } from '../core/ui.js';
+import { add, el, fill, confirmSheet } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { mountPeople } from './people.js';
 import { mountDevices } from './devices.js';
@@ -20,12 +20,13 @@ export function mountAccount(ctx, host, api) {
   function paintAccount(mine) {
     const name = (mine && mine.n) || (api.me && api.me.n) || '';
     const email = (mine && mine.l) || (api.me && api.me.l) || '';
-    account.replaceChildren(
+    fill(
+      account,
       el('h2', { id: 'acct-title', class: 'adm-h2', text: t('admin.account.title') }),
       el(
         'div',
         { class: 'adm-card-flat' },
-        el('div', { class: 'adm-person' }, el('p', { class: 'adm-person-name', text: name || t('admin.account.signedIn') }), email ? el('p', { class: 'adm-muted', text: email }) : null),
+        el('div', { class: 'adm-person-row' }, el('span', { class: 'adm-avatar', 'aria-hidden': 'true', text: (name || email || '?').trim().charAt(0).toUpperCase() }), el('div', { class: 'adm-person' }, el('p', { class: 'adm-person-name', text: name || t('admin.account.signedIn') }), email ? el('p', { class: 'adm-muted', text: email }) : null)),
         el(
           'div',
           { class: 'ui-actions' },
@@ -41,7 +42,7 @@ export function mountAccount(ctx, host, api) {
     if (yes) api.signOut();
   }
 
-  host.append(api.first ? el('p', { class: 'adm-notice', role: 'status', text: t('admin.first') }) : null, account, devicesHost, peopleHost);
+  add(host, api.first ? el('p', { class: 'adm-notice', role: 'status', text: t('admin.first') }) : null, account, devicesHost, peopleHost);
   paintAccount(null);
   mountDevices(ctx, devicesHost, api);
   mountPeople(ctx, peopleHost, { callAdmin: api.callAdmin, onMe: paintAccount });

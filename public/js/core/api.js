@@ -63,7 +63,7 @@ export const driveConnect = (token, opts) => call('/admin/drive/connect', { bear
 export const driveDisconnect = (token, opts) => call('/admin/drive/disconnect', { bearer: token, ...opts });
 export const drivePicker = (token, opts) => call('/admin/drive/picker', { bearer: token, ...opts });
 export const driveFolder = (token, body, opts) => call('/admin/drive/folder', { bearer: token, body, ...opts });
-export const driveNewFolder = (token, opts) => call('/admin/drive/newfolder', { bearer: token, ...opts });
+export const driveNewFolder = (token, body, opts) => call('/admin/drive/newfolder', { bearer: token, body, ...opts });
 export const listLinks = (token, opts) => call('/admin/links', { bearer: token, ...opts });
 export const saveLink = (token, body, opts) => call('/admin/links/save', { bearer: token, body, ...opts });
 export const setLinkStatus = (token, code, status, opts) => call('/admin/links/status', { bearer: token, body: { code, status }, ...opts });

@@ -124,6 +124,106 @@ const CONSOLE_RE = /\bconsole\s*\./;
  * @param {string} relPath path from the repo root, with forward slashes
  * @param {{storage: Set<string>, logging: Set<string>}} allow files that may use browser storage or console
  */
+/**
+ * Native append()/prepend()/replaceChildren()/before()/after() turn a null, undefined or false argument into the visible text
+ * "null", "undefined" or "false" (the v1.2.0 "null" bug). Use fill()/add() from core/ui.js, which skip them. Flags an argument that
+ * has `? null :` or ends in `: null`, `: undefined`, `: false` (a ternary), holds a top-level `&&`, or is a bare null/undefined/false.
+ * @returns {Array<{line: number, rule: string}>}
+ */
+export function findNullInserts(text) {
+  const out = [];
+  const code = blankStrings(stripJsComments(text));
+  const re = /\.(append|prepend|replaceChildren|before|after)\(/g;
+  let m;
+  while ((m = re.exec(code))) {
+    let i = m.index + m[0].length;
+    let depth = 0;
+    let quote = '';
+    let arg = '';
+    const args = [];
+    for (; i < code.length; i++) {
+      const c = code[i];
+      if (quote) {
+        arg += c;
+        if (c === '\\') { arg += code[++i] || ''; continue; }
+        if (c === quote) quote = '';
+        continue;
+      }
+      if (c === "'" || c === '"' || c === '`') { quote = c; arg += c; continue; }
+      if ('([{'.includes(c)) depth++;
+      if (')]}'.includes(c)) {
+        if (depth === 0) break;
+        depth--;
+      }
+      if (c === ',' && depth === 0) { args.push(arg); arg = ''; continue; }
+      arg += c;
+    }
+    args.push(arg);
+    for (const raw of args) {
+      const a = raw.trim();
+      if (!a) continue;
+      const bare = /^(null|undefined|false)$/.test(a);
+      const top = topLevel(a);
+      const ternary = /\?\s*(null|undefined|false)\s*:/.test(top) || /\?[\s\S]*:\s*(null|undefined|false)$/.test(top);
+      const and = /&&/.test(top);
+      if (bare || ternary || and) out.push({ line: lineOf(code, m.index), rule: `${m[1]}() can write the text "null" (use fill()/add() from core/ui.js)` });
+    }
+  }
+  return out;
+}
+
+/** Same text with the inside of every string, template literal and trailing // comment replaced by spaces (newlines kept), so code-like text there is ignored. */
+function blankStrings(text) {
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\') { out += '  '; i++; continue; }
+      if (c === quote) { quote = ''; out += c; continue; }
+      out += c === '\n' ? '\n' : ' ';
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') { out += ' '; i++; }
+      i--;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') quote = c;
+    out += c;
+  }
+  return out;
+}
+
+/** The argument with everything inside brackets, braces and strings blanked, so only its top-level operators remain. */
+function topLevel(a) {
+  let depth = 0;
+  let quote = '';
+  let out = '';
+  for (let i = 0; i < a.length; i++) {
+    const c = a[i];
+    if (quote) {
+      if (c === '\\') { i++; continue; }
+      if (c === quote) quote = '';
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+    if ('([{'.includes(c)) { depth++; continue; }
+    if (')]}'.includes(c)) { depth--; continue; }
+    if (depth === 0) out += c;
+  }
+  return out.trim();
+}
+
+/** Literal string keys a file asks for: t('admin.links.title'), ctx.t("hub.pin.expired"). Keys built with ${} are skipped. */
+export function findStringKeys(text, prefixes = ['admin', 'hub']) {
+  const out = [];
+  const re = new RegExp(`\\bt\\(\\s*(['"])((?:${prefixes.join('|')})\\.[A-Za-z0-9_.]+)\\1`, 'g');
+  let m;
+  while ((m = re.exec(text))) out.push({ key: m[2], line: lineOf(text, m.index) });
+  return out;
+}
+
 export function findForbiddenApis(text, relPath, allow) {
   const code = stripJsComments(text);
   const hits = [];
@@ -174,6 +274,17 @@ export function sizeVerdict(lineCount) {
   if (lineCount > HARD_LINES) return 'fail';
   if (lineCount > SOFT_LINES) return 'warn';
   return 'ok';
+}
+
+/* ---------- Google site-verification file (v1.2.1) ---------- */
+
+/** `public/google<16 hex>.html`: the file Search Console asks for, to prove who owns the site. */
+export const isVerificationFile = (relPath) => /^public\/google[0-9a-f]{16}\.html$/.test(relPath);
+
+/** Google wants exactly `google-site-verification: <file name>` (a trailing newline is fine) and nothing else. */
+export function checkVerificationFile(text, relPath) {
+  const name = relPath.split('/').pop();
+  return text.replace(/\r?\n$/, '') === `google-site-verification: ${name}` ? null : `must contain exactly "google-site-verification: ${name}" and nothing else`;
 }
 
 /* ---------- HTML (R3 strict CSP, R4 noindex) ---------- */
@@ -289,8 +400,8 @@ export function checkCsp(value, apiOrigin) {
 }
 
 /** Path rules that may carry a CSP with third-party hosts (D-22). v1.4 adds the receiver page for Turnstile. */
-export const THIRD_PARTY_PATHS = ['/hub/**'];
-/** v1.2.0: frames the Google Picker opens (not scripts), allowed on the hub path only. */
+export const THIRD_PARTY_PATHS = ['/admin/**'];
+/** v1.2.0: frames the Google Picker opens (not scripts), allowed on the admin path only. */
 export const PICKER_FRAME_ORIGINS = ['https://docs.google.com', 'https://content.googleapis.com'];
 
 /**

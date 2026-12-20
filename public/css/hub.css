@@ -1,7 +1,7 @@
 /*
- * Purpose: the admin hub: sign-in and PIN screens, the admin shell, rows, the invite code.
- * Added: v1.1.0
- * Notes: class prefix adm-. Mobile first; the card is centred and at most 400px wide, the panel at most 720px. No gradients, no
+ * Purpose: the admin sign-in and PIN screens, the remember-this-device box and the invite steps.
+ * Added: v1.1.0 (the panel shell, rows and cards moved to admin.css in v1.2.1)
+ * Notes: class prefix adm-. Mobile first; the card is centred and at most 400px wide. No gradients, no
  *   heavy shadows, flat surfaces with one hairline border. The keypad keys are 56px tall. Shake and rise animations are short and
  *   disabled for prefers-reduced-motion (base.css).
  */
@@ -44,35 +44,6 @@
 .adm-key:active { background: var(--sunken); transform: scale(0.96); }
 .adm-key:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .adm-key-quiet { border-color: transparent; background: transparent; }
-
-/* panel */
-.adm-app { max-width: 720px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-.adm-header {
-  position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 60px; padding-top: env(safe-area-inset-top); background: var(--bg); border-bottom: 1px solid var(--line);
-}
-.adm-header-brand { display: flex; align-items: center; gap: 10px; font-weight: 650; }
-.adm-header .ui-mark-right { animation: none; }
-.adm-header-actions { display: flex; align-items: center; gap: 2px; }
-.adm-main { padding-top: 20px; }
-.adm-h1 { margin: 0 0 8px; font-size: 26px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
-.adm-h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; letter-spacing: 0.02em; color: var(--muted); }
-.adm-section { margin: 26px 0; }
-.adm-card-flat { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.adm-person-name { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-.adm-you { font-weight: 400; color: var(--muted); }
-.adm-muted { margin: 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.adm-list { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.adm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 8px 12px 16px; }
-.adm-row + .adm-row { border-top: 1px solid var(--line); }
-.adm-row-main { min-width: 0; }
-.adm-wide { width: 100%; }
-.adm-next { margin: 32px 0 0; text-align: center; }
-.adm-invite { display: grid; gap: 12px; }
-.adm-code {
-  margin: 4px 0; padding: 18px 12px; border-radius: var(--radius); background: var(--sunken);
-  font: 600 26px/1.2 var(--mono); letter-spacing: 0.1em; text-align: center; user-select: all; overflow-wrap: anywhere;
-}
 
 /* v1.2.0: remember-this-device box on the PIN screen */
 .adm-remember { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; margin: 4px 0 0; font-size: 15px; color: var(--muted); cursor: pointer; }

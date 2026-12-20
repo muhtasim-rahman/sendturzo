@@ -141,8 +141,8 @@ const csp = (value) => [{ key: 'Content-Security-Policy', value }];
 const BASE_CSP = `default-src 'self'; script-src 'self'; connect-src 'self' ${WORKER}`;
 const HUB_CSP = `default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' ${WORKER} https://accounts.google.com/gsi/`;
 
-test('third-party paths: the Worker is not third party, /hub/** may add Google hosts', () => {
-  const rules = [{ source: '**', headers: csp(BASE_CSP) }, { source: '/hub/**', headers: csp(HUB_CSP) }];
+test('third-party paths: the Worker is not third party, /admin/** may add Google hosts', () => {
+  const rules = [{ source: '**', headers: csp(BASE_CSP) }, { source: '/admin/**', headers: csp(HUB_CSP) }];
   assert.deepEqual(R.checkThirdPartyPaths(rules, WORKER), []);
 });
 
@@ -150,11 +150,11 @@ test('third-party paths: the global CSP and other paths may not name a third-par
   const global = [{ source: '**', headers: csp(HUB_CSP) }];
   assert.match(R.checkThirdPartyPaths(global, WORKER)[0], /global CSP script-src names the third-party host https:\/\/accounts\.google\.com/);
   const other = [{ source: '**', headers: csp(BASE_CSP) }, { source: '/send/**', headers: csp(HUB_CSP) }];
-  assert.match(R.checkThirdPartyPaths(other, WORKER)[0], /only \/hub\/\*\* may add third-party hosts/);
+  assert.match(R.checkThirdPartyPaths(other, WORKER)[0], /only \/admin\/\*\* may add third-party hosts/);
 });
 
-test('third-party paths: a host outside the allow-list is refused even on /hub/**', () => {
-  const rules = [{ source: '/hub/**', headers: csp(`${HUB_CSP}; img-src https://cdn.example`) }];
+test('third-party paths: a host outside the allow-list is refused even on /admin/**', () => {
+  const rules = [{ source: '/admin/**', headers: csp(`${HUB_CSP}; img-src https://cdn.example`) }];
   assert.match(R.checkThirdPartyPaths(rules, WORKER)[0], /cdn\.example is not on the host allow-list/);
 });
 
@@ -162,4 +162,41 @@ test('api base: read from api.js text', () => {
   assert.equal(R.apiBaseOf("export const API_BASE = 'https://w.example';"), 'https://w.example');
   assert.equal(R.apiBaseOf('export const API_BASE = "https://w.example";'), 'https://w.example');
   assert.equal(R.apiBaseOf('const x = 1;'), null);
+});
+
+test('null inserts: a null, undefined or false child of append/replaceChildren is flagged, a safe call is not', () => {
+  const bad = [
+    "host.replaceChildren(a ? el('p') : null, b);",
+    "host.replaceChildren(\n  ready ? null : el('div', { class: 'x: y' }),\n  list);",
+    "host.append(first && el('p'), x);",
+    "node.append(null);",
+    "node.prepend(thing ? el('i') : undefined);",
+  ];
+  for (const code of bad) assert.equal(R.findNullInserts(code).length >= 1, true, code);
+  const ok = [
+    "fill(host, a ? el('p') : null, b);",
+    "add(host, first && el('p'));",
+    "host.append(el('p', { disabled: ready ? null : true }), x);",
+    "host.append(...items.map(row));",
+    "const note = 'host.append(null)'; // host.append(null)",
+    "list.append(el('li', { class: ok ? 'a' : 'b' }));",
+  ];
+  for (const code of ok) assert.deepEqual(R.findNullInserts(code), [], code);
+});
+
+test('verification file: only the exact line Google gives is accepted, and only for the file name it carries', () => {
+  assert.equal(R.isVerificationFile('public/google5dd27a94fc81c504.html'), true);
+  assert.equal(R.isVerificationFile('public/index.html'), false);
+  assert.equal(R.isVerificationFile('public/google5dd27a94fc81c50.html'), false, '16 hex digits');
+  assert.equal(R.isVerificationFile('public/x/google5dd27a94fc81c504.html'), false);
+  const file = 'public/google5dd27a94fc81c504.html';
+  assert.equal(R.checkVerificationFile('google-site-verification: google5dd27a94fc81c504.html', file), null);
+  assert.equal(R.checkVerificationFile('google-site-verification: google5dd27a94fc81c504.html\n', file), null);
+  assert.match(R.checkVerificationFile('<!-- header -->\ngoogle-site-verification: google5dd27a94fc81c504.html', file), /exactly/);
+  assert.match(R.checkVerificationFile('google-site-verification: google0000000000000000.html', file), /exactly/);
+});
+
+test('string keys: literal admin and hub keys are found, built ones are skipped', () => {
+  const hits = R.findStringKeys("t('admin.links.title'); ctx.t(\"hub.pin.expired\"); t(`admin.nav.${x}`); t('send.ready.title'); other('admin.x')");
+  assert.deepEqual(hits.map((h) => h.key), ['admin.links.title', 'hub.pin.expired']);
 });
