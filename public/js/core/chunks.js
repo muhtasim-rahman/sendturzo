@@ -1,6 +1,6 @@
 /*
  * Purpose: chunk arithmetic for Google Drive resumable uploads: sizes, plans, Content-Range and Range parsing.
- * Added: v1.0.0
+ * Added: v1.0.0 (adaptiveChunk in v1.3.0)
  * Notes: Pure functions, tested in tests/chunks.test.mjs. Drive wants chunks in multiples of 256 KiB, except the
  *   last one (docs: Drive API, resumable uploads). The v1.3 upload engine uses this file (the v1.0.0 spike page that first used it is gone).
  */
@@ -50,4 +50,16 @@ export function nextOffsetFromRange(rangeHeader) {
   if (rangeHeader === null || rangeHeader === undefined || rangeHeader === '') return 0;
   const match = /^bytes=0-(\d+)$/.exec(String(rangeHeader).trim());
   return match ? Number(match[1]) + 1 : null;
+}
+
+export const MIN_CHUNK = 1 * MIB;
+export const MAX_CHUNK = 16 * MIB;
+
+/**
+ * v1.3.0: pick the next chunk size from the recent speed (bytes per second): about 8 seconds of data per chunk, so a slow line loses
+ * little when a chunk fails and a fast one makes few requests. Never below 1 MiB or above 16 MiB; no speed known yet gives `fallback`.
+ */
+export function adaptiveChunk(speed, fallback = DEFAULT_CHUNK) {
+  if (!(speed > 0)) return normalizeChunkSize(fallback);
+  return normalizeChunkSize(Math.min(MAX_CHUNK, Math.max(MIN_CHUNK, speed * 8)));
 }

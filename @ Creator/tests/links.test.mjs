@@ -228,7 +228,7 @@ test('public view: the few fields a sender needs, nothing about folders, labels,
   const made = (await save(world, { label: 'Private label', prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, passcode: 'secret1', language: 'bn', days: 2 })).body.link;
   const res = await info(world, made.code);
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { ok: true, state: 'ready', expires: world.now + 2 * DAY, passcode: true, prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, requireMessage: false, sendAgain: true });
+  assert.deepEqual(res.body, { ok: true, state: 'ready', expires: world.now + 2 * DAY, opensAt: 0, note: '', limits: { fileSize: 0, files: 100, total: 20 * 1024 ** 3 }, passcode: true, prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, requireMessage: false, sendAgain: true });
   for (const secret of ['Private label', MAIN_FOLDER, 'secret1', world.rtdb.getAt(`lnk/${made.code}/pw`), 'owner', 'default-send']) assert.ok(!res.text.includes(secret), secret);
   assert.equal(res.headers.get('Cache-Control'), 'no-store');
   world.now += 3 * DAY;

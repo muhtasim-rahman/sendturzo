@@ -1,11 +1,11 @@
 /*
  * Purpose: connecting the owner's Google Drive: status with the storage quota, the consent address, the OAuth callback, a short access
  *   token for the Google Picker, saving the main folder, creating one when none can be picked, and disconnecting.
- * Added: v1.2.0 (a folder with a name and a place of the owner's choice in v1.2.1)
+ * Added: v1.2.0 (a folder with a name and a place of the owner's choice in v1.2.1; the folder list for the panel's fallback chooser in v1.3.0)
  * Notes: all routes except the callback need a valid admin session. The refresh token is sealed with TOKEN_KEY (token-crypto.js) and kept in
  *   `drv/<account>`; the chosen folders live in `cfg/drive` (`a` account, `f`/`fn` main folder id and name, `d` the default-send folder
  *   inside it). The callback is a plain browser visit from Google, so it has no session: it trusts only the signed `state` made by
- *   /admin/drive/connect (10 minutes, one admin) and then sends the browser back to /admin/ with `#drive=ok|denied|fail` (never a detail).
+ *   /admin/drive/connect (10 minutes, one admin) and then sends the browser back to /admin with `#drive=ok|denied|fail` (never a detail).
  *   Without GOOGLE_CLIENT_SECRET and TOKEN_KEY the status says which names are missing and every other route says drive_not_configured.
  *   The access token handed to the Picker is short-lived and limited to files this app created or was given.
  */
@@ -19,7 +19,7 @@ import { HttpError, bad, tooMany } from './respond.js';
 import { log } from './log.js';
 import { openToken, sealToken } from './token-crypto.js';
 import { consentUrl, exchangeCode, missingDriveConfig, redirectUri, revokeToken } from './drive-oauth.js';
-import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, forgetAccess, readFolder, storageQuota } from './drive-api.js';
+import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, forgetAccess, listFolders, readFolder, storageQuota } from './drive-api.js';
 
 export const DEFAULT_SEND_FOLDER = 'default-send';
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{6,40}$/;
@@ -71,7 +71,7 @@ async function connect(ctx) {
   return { ok: true, url: consentUrl(ctx.env, redirectUri(ctx.url), state) };
 }
 
-const back = (ctx, outcome) => new Response(null, { status: 302, headers: { Location: `${String(ctx.env.PUBLIC_SITE).replace(/\/+$/, '')}/admin/#drive=${outcome}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+const back = (ctx, outcome) => new Response(null, { status: 302, headers: { Location: `${String(ctx.env.PUBLIC_SITE).replace(/\/+$/, '')}/admin#drive=${outcome}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 
 /** The browser comes back from Google. No session here: the signed `state` is the only thing trusted. */
 async function callback(ctx) {
@@ -188,6 +188,17 @@ async function newFolder(ctx) {
   return { ok: true, folder, reused: Boolean(existing) };
 }
 
+/** v1.3.0: the folders the app can use, so the panel can offer its own list when Google's Picker will not open. */
+async function folders(ctx) {
+  burst(ctx);
+  needDrive(ctx);
+  await requireAdmin(ctx);
+  const { account } = await driveState(ctx.db());
+  if (!account) throw new HttpError(409, 'drive_not_connected');
+  const token = await driveAccess(ctx, account.id, account.record);
+  return { ok: true, folders: await listFolders(ctx, account.id, token) };
+}
+
 export const adminDriveRoutes = {
   '/admin/drive': { methods: ['POST'], origin: true, run: adminOnly(status) },
   '/admin/drive/connect': { methods: ['POST'], origin: true, run: adminOnly(connect) },
@@ -196,4 +207,5 @@ export const adminDriveRoutes = {
   '/admin/drive/picker': { methods: ['POST'], origin: true, run: adminOnly(picker) },
   '/admin/drive/folder': { methods: ['POST'], origin: true, run: adminOnly(chooseFolder) },
   '/admin/drive/newfolder': { methods: ['POST'], origin: true, run: adminOnly(newFolder) },
+  '/admin/drive/folders': { methods: ['POST'], origin: true, run: adminOnly(folders) },
 };

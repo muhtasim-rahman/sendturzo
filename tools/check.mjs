@@ -242,7 +242,7 @@ function checkFirebase() {
   for (const rule of rules) {
     for (const h of rule.headers || []) {
       if (h.key.toLowerCase() === 'content-security-policy') {
-        for (const issue of R.checkCsp(h.value, apiOrigin)) fail('firebase.json', 0, `${rule.source}: ${issue}`);
+        for (const issue of R.checkCsp(h.value, apiOrigin, { styleInline: R.INLINE_STYLE_PATHS.includes(rule.source) })) fail('firebase.json', 0, `${rule.source}: ${issue}`);
       }
     }
   }

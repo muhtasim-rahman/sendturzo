@@ -151,7 +151,10 @@
         "ready": "Open",
         "expired": "Expired",
         "paused": "Paused",
-        "stopped": "Stopped"
+        "stopped": "Stopped",
+        "archived": "Archived",
+        "scheduled": "Opens later",
+        "full": "Full"
       },
       "ends": "Ends {date}",
       "editLabel": "Edit {name}",
@@ -205,7 +208,8 @@
       "status": {
         "a": "Open",
         "p": "Paused",
-        "x": "Stopped"
+        "x": "Stopped",
+        "r": "Archived"
       },
       "delete": "Delete link",
       "deleteTitle": "Delete this link?",
@@ -223,13 +227,15 @@
         "passcodeMissing": "Write a passcode or switch it off.",
         "driveNotReady": "Connect Drive and choose a folder first.",
         "tooMany": "You have reached the limit of 200 links. Delete one first.",
-        "gone": "That link no longer exists."
+        "gone": "That link no longer exists.",
+        "badLimit": "A limit is not a valid number.",
+        "badOpens": "The opening time must be before the link ends, and within a year."
       },
       "tabActive": "Active",
       "tabArchived": "Archived",
       "tabsLabel": "Links",
       "archiveEmptyTitle": "Nothing archived",
-      "archiveEmptyText": "A link moves here when its time ends. You can reopen it, add time or copy its settings into a new link.",
+      "archiveEmptyText": "A link moves here when its time ends or when you archive it. You can reopen or restore it, add time or copy its settings into a new link.",
       "moreLabel": "More for {name}",
       "menuLabel": "Options for {name}",
       "reopen": "Reopen",
@@ -249,7 +255,41 @@
       "duplicateHint": "A new link with the same settings and a new address",
       "duplicateTitle": "Duplicate link",
       "duplicateNote": "Copied from {name}. The passcode is not copied, set one again if you need it.",
-      "restartHint": "Pick a time to restart the timer from now, or leave it to keep the current end."
+      "restartHint": "Pick a time to restart the timer from now, or leave it to keep the current end.",
+      "pause": "Pause",
+      "pauseHint": "Senders see it as closed until you resume.",
+      "pauseLabel": "Pause {name}",
+      "resume": "Resume",
+      "resumeHint": "Open the link again.",
+      "resumeLabel": "Resume {name}",
+      "archive": "Archive",
+      "archiveHint": "Close it for senders and move it to Archived.",
+      "restore": "Restore",
+      "restoreHint": "Bring it back as an open link.",
+      "pausedDone": "Link paused",
+      "resumedDone": "Link is open again",
+      "archivedDone": "Link archived",
+      "restored": "Link restored",
+      "archivedByYou": "Archived by you",
+      "opensOn": "Opens {when}",
+      "groupLimits": "Limits",
+      "limitFile": "Largest file",
+      "limitNone": "No limit",
+      "limitFiles": "Most files in one send",
+      "limitFilesHint": "Leave empty for 100.",
+      "limitTotal": "Most data in one send",
+      "limitTotalDefault": "Default (20 GB)",
+      "limitSends": "Most sends",
+      "limitSendsNone": "No limit",
+      "limitSendsHint": "After this many people have started a send, the link shows as full.",
+      "groupNote": "A note on the page",
+      "note": "Note for senders",
+      "noteHint": "Shown above the file button. Up to 300 characters.",
+      "notePlaceholder": "For example: Please send the original photos, not screenshots.",
+      "groupOpens": "When it opens",
+      "opensAt": "Opens at",
+      "opensHint": "Leave empty to open it now. The open time above counts from this moment.",
+      "opensClear": "Open it now"
     },
     "leave": {
       "title": "Discard your changes?",
@@ -286,6 +326,21 @@
       "created": "Folder {name} is ready.",
       "reused": "Folder {name} already existed, so it is used as it is.",
       "willBeMain": "This folder becomes the main folder. Files go to default-send inside it unless a link has a folder of its own."
+    },
+    "chooser": {
+      "title": "The folder window did not open",
+      "failed": "Google's folder window could not be opened. You can try again or choose from the folders SendTurzo already uses.",
+      "timeout": "Google's folder window did not finish loading. Check your connection, then try again, or choose from the folders SendTurzo already uses.",
+      "blocked": "The browser blocked part of Google's folder window, so it could not be drawn. You can choose from the folders SendTurzo already uses.",
+      "network": "The connection failed. Try again in a moment.",
+      "blockedList": "Blocked:",
+      "retry": "Try again",
+      "useList": "Choose from SendTurzo folders",
+      "newFolderHint": "Or close this and use New folder to make a folder here.",
+      "listTitle": "Folders SendTurzo can use",
+      "listHint": "Folders SendTurzo made or that you chose before. Tap one.",
+      "listEmptyTitle": "No folders yet",
+      "listEmptyText": "Close this and use New folder. SendTurzo can only use folders it made or that you pick in Google's window."
     }
   }
 }

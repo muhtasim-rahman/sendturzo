@@ -2,11 +2,12 @@
  * Purpose: the admin panel shell shown after the PIN: header (brand, theme, lock), the three views (Links, Drive, Account) with their
  *   navigation (a bar at the bottom on a phone, a column at the side on a wide screen), the app-like back navigation, and the idle
  *   clock that locks the panel after 10 minutes without activity.
- * Added: v1.1.0 (the navigation and the Links and Drive views added in v1.2.0; back navigation and the new layout in v1.2.1)
+ * Added: v1.1.0 (the navigation and the Links and Drive views added in v1.2.0; back navigation and the new layout in v1.2.1; the Drive result is read
+ *   before the back navigation starts, and `st-active` counts as activity, in v1.3.0)
  * Notes: imported only after a successful PIN (hub.js) and dropped on every lock. Locking removes all admin content from the
  *   page and the session token from memory and sessionStorage. The session is kept alive with a ping at most once a minute
  *   while the person is active; before any call the token is refreshed if the last ping is old. A 401 from the Worker means
- *   the session ended: the panel locks and the PIN is asked again. The Drive consent returns to /admin/#drive=ok|denied|fail: the result
+ *   the session ended: the panel locks and the PIN is asked again. The Drive consent returns to /admin#drive=ok|denied|fail: the result
  *   is shown once and the address is cleaned. Back navigation (core/nav.js): Links is home; Drive and Account are one step above it (back
  *   returns to Links); screens and popups sit above that. Back on Links shows a hint and a second press leaves; unsaved work asks first.
  *   Sends and the inbox come in v1.3 and later.
@@ -22,7 +23,8 @@ import { mountLinks } from './links.js';
 import { mountDrive } from './drive.js';
 import { mountAccount } from './account.js';
 
-const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
+// `st-active` is sent by code that works inside a frame the page cannot hear (the Google Picker): browsing there is activity too.
+const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll', 'st-active'];
 const VIEWS = [
   { name: 'links', icon: 'link', mount: mountLinks },
   { name: 'drive', icon: 'cloud', mount: mountDrive },
@@ -190,11 +192,13 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
     ),
   );
 
+  // v1.3.0: read (and remove) the Drive result BEFORE the back navigation starts. It used to run after, and its replaceState(null) wiped the
+  // state of the home history entry, so after connecting Drive the first back press was not recognised by nav.js.
+  const drive = takeDriveResult();
   nav.init({
     onExitHint: () => toast(t('admin.nav.exitHint'), { ms: 2400 }),
     confirmLeave: () => confirmSheet({ title: t('admin.leave.title'), text: t('admin.leave.text'), confirmLabel: t('admin.leave.discard'), cancelLabel: t('admin.leave.keep'), closeLabel: t('common.close'), danger: true }),
   });
-  const drive = takeDriveResult();
   go(drive ? 'drive' : first ? 'account' : 'links');
   if (drive) toast(t(`admin.drive.result.${drive}`), { ms: 5000 });
   if (first) announce(t('admin.first'));

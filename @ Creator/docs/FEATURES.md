@@ -2,6 +2,7 @@
 
 Status: `planned` until built. Version = the major part that delivers it.
 **Built in v1.1.0:** A-01, A-02, A-03, A-04, W-04 (rate limiter: in-isolate guard plus durable counters), S-04, and the foundation (theme, language, storage, icons, update flow).
+**Built in v1.3.0:** R-01 to R-19 (except as noted: R-07 shows PDF as an icon card, R-16 is a hint on touch screens, R-10 resumes from Drive's offset after the files are chosen or permitted again), A-08 extended with Archived and quick Pause / Resume, A-09 with limits, most sends, note and opening time (the Worker already enforces the limits at every file; per-IP limits stay v1.4). Everything else is still planned.
 **Built in v1.2.0:** A-05 (one account), A-06, A-07, A-08, A-09 (everything except the limits, which v1.4 enforces), A-10, A-11, A-12, and the new A-19 and A-20. Everything else is still planned.
 
 ## Admin (A)

@@ -1,7 +1,7 @@
 /*
  * Purpose: the "New folder" sheet: the name the owner wants and the place it goes (the top of My Drive, or any folder picked in the
  *   Google Picker). It replaces the v1.2.0 button that made a folder called SendTurzo at the top of Drive every time.
- * Added: v1.2.1
+ * Added: v1.2.1 (the place is chosen with the folder chooser, which has a way out when the Picker fails, in v1.3.0)
  * Notes: used by the Drive view (the new folder becomes the main folder) and by the link form (the new folder becomes that link's own
  *   folder, the main folder is left alone). The Worker creates the folder, reuses one of the same name in the same place, and checks
  *   the place with Drive; the name rule here (`folderNameProblem`) is the same as the Worker's so the person hears it before sending.
@@ -9,8 +9,8 @@
  */
 import { el, openSheet, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, driveNewFolder, drivePicker } from '../core/api.js';
-import { chooseFromDrive } from './picker.js';
+import { ApiError, driveNewFolder } from '../core/api.js';
+import { chooseFolder } from './folder-chooser.js';
 
 export const FOLDER_NAME = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} _.,()&-]{0,59}$/u;
 const ERRORS = { folder_unavailable: 'admin.drive.folderUnavailable', picker_not_configured: 'admin.drive.pickerOff', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', drive_not_connected: 'admin.drive.notConnected', bad_request: 'admin.folder.badName' };
@@ -57,7 +57,7 @@ export function openFolderSheet(ctx, api, { makeMain, onCreated }) {
 
   async function pick() {
     try {
-      const picked = await chooseFromDrive(ctx, api, drivePicker);
+      const picked = await chooseFolder(ctx, api);
       if (picked) {
         parent = picked;
         paintWhere();

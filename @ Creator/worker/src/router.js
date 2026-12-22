@@ -1,6 +1,6 @@
 /*
  * Purpose: the Worker request router: origin check, preflight, method check, route table, error handling, request context.
- * Added: v1.0.0 (route modules, context and rate-limit plumbing added in v1.1.0; ready Response results in v1.2.0)
+ * Added: v1.0.0 (route modules, context and rate-limit plumbing added in v1.1.0; ready Response results in v1.2.0; the sender's routes in v1.3.0)
  * Notes: a pure `handle(request, env, deps)` so tests can call it with plain fakes (deps.fetchFn, deps.nowSec). Routes that
  *   change anything require a browser Origin on the allow-list. Handlers return an object (sent as 200 JSON) or throw an
  *   HttpError; anything else becomes a generic 500. Logging carries only route, status, time and a short reason code.
@@ -17,8 +17,9 @@ import { adminDeviceRoutes } from './routes-admin-device.js';
 import { adminDriveRoutes } from './routes-admin-drive.js';
 import { adminLinkRoutes } from './routes-admin-links.js';
 import { publicLinkRoutes } from './routes-public-link.js';
+import { sendRoutes } from './routes-send.js';
 
-const ROUTES = { ...publicRoutes, ...publicLinkRoutes, ...adminAuthRoutes, ...adminPeopleRoutes, ...adminDeviceRoutes, ...adminDriveRoutes, ...adminLinkRoutes };
+const ROUTES = { ...publicRoutes, ...publicLinkRoutes, ...adminAuthRoutes, ...adminPeopleRoutes, ...adminDeviceRoutes, ...adminDriveRoutes, ...adminLinkRoutes, ...sendRoutes };
 
 function makeContext(request, env, url, deps) {
   const fetchFn = deps.fetchFn || ((...args) => fetch(...args));

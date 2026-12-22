@@ -83,7 +83,9 @@
 .adm-pill-ok, .adm-pill-ready { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .adm-pill-bad, .adm-pill-stopped { color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
 .adm-pill-paused { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
-.adm-pill-expired { color: var(--muted); }
+.adm-pill-expired, .adm-pill-archived { color: var(--muted); }
+.adm-pill-scheduled { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.adm-pill-full { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
 .adm-meter { width: 100%; height: 10px; border: 0; border-radius: 5px; overflow: hidden; background: var(--sunken); accent-color: var(--accent); appearance: none; -webkit-appearance: none; }
 .adm-meter::-webkit-progress-bar { background: var(--sunken); }
 .adm-meter::-webkit-progress-value { background: var(--accent); }
@@ -105,23 +107,31 @@
 .adm-tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 .adm-tab-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .adm-new { min-height: 44px; }
-.adm-links { margin-top: 0; }
-.adm-link { display: flex; align-items: stretch; gap: 2px; padding: 4px 6px 4px 0; }
-.adm-link + .adm-link { border-top: 1px solid var(--line); }
+.adm-links { margin-top: 0; display: grid; gap: 2px; }
+/* v1.3.0: the whole row is one surface (hover, keyboard focus and press tint all of it, with the buttons on the right inside it) and the
+   padding is the same on every side, so the list no longer looks lopsided. */
+.adm-link { display: flex; align-items: center; gap: 2px; padding: 6px 6px 6px 4px; border-radius: 14px; transition: background-color 120ms var(--ease-out); }
+.adm-link:focus-within, .adm-link:active { background: var(--sunken); }
+@media (hover: hover) { .adm-link:hover { background: var(--sunken); } }
 .adm-link-main {
-  flex: 1 1 auto; min-width: 0; display: grid; gap: 5px; padding: 10px 8px 10px 16px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left;
-  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background-color 120ms var(--ease-out);
+  flex: 1 1 auto; min-width: 0; display: grid; gap: 5px; padding: 8px 8px 8px 12px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .adm-link-main:hover { background: var(--sunken); } }
+.adm-link-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .adm-link-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .adm-dot-state { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .adm-dot-state-ready { background: var(--ok); }
 .adm-dot-state-paused { background: var(--warn); }
 .adm-dot-state-stopped { background: var(--bad); }
+.adm-dot-state-scheduled { background: var(--accent); }
+.adm-dot-state-full { background: var(--warn); }
+.adm-dot-state-archived, .adm-dot-state-expired { background: var(--muted); }
 .adm-link-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .adm-link-url { padding-left: 17px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .adm-link-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-left: 17px; font-size: 13px; color: var(--muted); }
 .adm-link-actions { display: flex; align-items: center; gap: 2px; }
+.adm-wide-only { display: none; }
+@media (min-width: 640px) { .adm-wide-only { display: inline-flex; } }
 .adm-link.is-archived .adm-link-name { color: var(--muted); }
 
 /* ---------- the menu and sheets ---------- */
@@ -197,3 +207,7 @@
 .adm-qr { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; line-height: 0; }
 .adm-qr svg { display: block; max-width: 100%; height: auto; }
 .adm-code-small { max-width: 100%; padding: 12px; font-size: 14px; letter-spacing: 0; text-align: left; overflow-wrap: anywhere; }
+
+/* ---------- v1.3.0: folder chooser, technical line, limits ---------- */
+.adm-chooser { display: grid; gap: 12px; }
+.adm-tech { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--sunken); color: var(--muted); font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }

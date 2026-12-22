@@ -1,0 +1,16 @@
+feat: v1.3.0 sender upload, folder chooser with a way out, one /admin address, pause/archive and link options
+
+- Fix /admin getting a trailing slash that gave the secret path away: trailingSlash false, admin header rule /admin{,/**}, /admin/ links and tests updated (RULES A11)
+- Fix the Google Picker drawn at the page bottom and behind sheets: allow inline styles and gstatic styles on the admin path only, gate exception INLINE_STYLE_PATHS (RULES A10)
+- Add admin/folder-chooser.js: Picker load check, unstyled check, CSP report, Try again, list of folders the app can use (POST /admin/drive/folders); Drive, New folder and link form use it
+- Fix the back button after the Drive consent (takeDriveResult before nav.init) and keep the panel awake while the Picker is open
+- Redesign link rows (whole row is the hover/touch surface, equal padding); add Pause, Resume, Archive (status r) and Restore
+- Add link options: limits (file size, files, total), most sends, page note, opening time; states archived, scheduled, full
+- Add Worker send flow: link/pass, send/start (folder <Name>_<date>_<time>), file/start (Drive resumable session), file/done (integrity), send/end, send/status; limits enforced per file; full stops only new sends
+- Add the browser upload engine (send/uploader.js, drive-put.js, speed.js): chunks that follow speed, retry and resync, dead-session restart, pause/resume/stop, owner Pause reaches running sends
+- Add the sender page: step guide, note, whole-page drop with folders, queue with thumbnails, full-screen preview, progress with speed and time left, done/closed/stopped/failed screens, Send more, resume after reload, Wake Lock, creator card, notice, PWA install, photo note
+- Add IndexedDB to core/store.js (createIdb) for unfinished sends (RULES A12); passcode proof remembered one day
+- Add TURNSTILE_SITE_KEY plumbing (.env.example, Worker public view when well formed); TIMEZONE now used for folder names
+- Add 149 English and Bangla sender strings, new icons, send.css, creator photo asset
+- Add tests: links-v130, sends, send-flow, uploader, send-core, gate and smoke updates
+- Update RULES (A10 to A12), CONTEXT-00 (D-60 to D-71), CONTEXT-v1.3, SECURITY 11, ARCHITECTURE, TESTING, FEATURES, STRUCTURE, PLAN, SETUP-GUIDE

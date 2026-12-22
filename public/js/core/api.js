@@ -1,6 +1,6 @@
 /*
  * Purpose: the browser side of the Worker API: one fetch wrapper with timeout and typed errors, and a named function per route.
- * Added: v1.1.0 (resume, invite check, device, Drive and link routes added in v1.2.0)
+ * Added: v1.1.0 (resume, invite check, device, Drive and link routes added in v1.2.0; the folder list and the sender's routes in v1.3.0)
  * Notes: API_BASE is the one environment value that stays in code (D-17): the browser calls it and the CSP lists it; the gate
  *   checks it equals public/app.json "api". No cookies are sent (credentials omitted); the admin session travels as a Bearer
  *   header. Errors carry only the Worker's short code, a status and small numbers such as retryAfter.
@@ -15,6 +15,7 @@ export class ApiError extends Error {
     this.code = code;
     this.retryAfter = Number.isInteger(extra.retryAfter) ? extra.retryAfter : 0;
     this.left = Number.isInteger(extra.left) ? extra.left : null;
+    this.state = typeof extra.state === 'string' ? extra.state.slice(0, 16) : ''; // v1.3.0: why a link is closed (paused, stopped, expired, full, scheduled)
   }
 }
 
@@ -63,9 +64,18 @@ export const driveConnect = (token, opts) => call('/admin/drive/connect', { bear
 export const driveDisconnect = (token, opts) => call('/admin/drive/disconnect', { bearer: token, ...opts });
 export const drivePicker = (token, opts) => call('/admin/drive/picker', { bearer: token, ...opts });
 export const driveFolder = (token, body, opts) => call('/admin/drive/folder', { bearer: token, body, ...opts });
+export const driveFolders = (token, opts) => call('/admin/drive/folders', { bearer: token, ...opts });
 export const driveNewFolder = (token, body, opts) => call('/admin/drive/newfolder', { bearer: token, body, ...opts });
 export const listLinks = (token, opts) => call('/admin/links', { bearer: token, ...opts });
 export const saveLink = (token, body, opts) => call('/admin/links/save', { bearer: token, body, ...opts });
 export const setLinkStatus = (token, code, status, opts) => call('/admin/links/status', { bearer: token, body: { code, status }, ...opts });
 export const deleteLink = (token, code, opts) => call('/admin/links/delete', { bearer: token, body: { code }, ...opts });
 export const linkInfo = (code, opts) => call(`/link?c=${encodeURIComponent(code)}`, { method: 'GET', ...opts });
+
+/* v1.3.0: the sender's routes. The send token travels in the body (never in a URL or a header another site could read). */
+export const linkPass = (code, passcode, opts) => call('/link/pass', { body: { code, passcode }, ...opts });
+export const sendStart = (body, opts) => call('/send/start', { body, ...opts });
+export const fileStart = (token, body, opts) => call('/file/start', { body: { token, ...body }, ...opts });
+export const fileDone = (token, body, opts) => call('/file/done', { body: { token, ...body }, ...opts });
+export const sendEnd = (token, opts) => call('/send/end', { body: { token }, ...opts });
+export const sendStatus = (token, opts) => call('/send/status', { body: { token }, ...opts });

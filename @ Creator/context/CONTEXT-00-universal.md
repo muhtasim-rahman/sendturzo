@@ -96,3 +96,17 @@ Codes often from a phone (Termux). No iPhone. Free tools only, no card. Expects 
 - D-58 D The right-click and F12 deterrent is off for an admin browser (device token or session), on for everyone else; it is a hint, not protection.
 - D-59 P Link options to choose from for v1.3.0 (limits: total size, file count, size per file, file types; N senders; one-time link; schedule; instructions and thank-you text; extra fields; subfolder naming; private note; per-link push; receipt). The owner picks later.
 
+
+## Entry 2026-12-22 — Decisions from v1.3.0 (approved with the kickoff brief's default answers)
+- D-60 D `trailingSlash: false` for the whole site and the admin header rule `/admin{,/**}` (RULES A11); the admin page lives at `/admin`.
+- D-61 D `style-src 'unsafe-inline'` and `https://www.gstatic.com` on the admin path only, for the Google Picker (RULES A10); the owner approved it.
+- D-62 D Link status `r` is Archived by hand: closed for senders (who see "stopped"), listed under Archived, Restore returns it to Active (a link whose time ended gets the time sheet first). `x` Stopped stays.
+- D-63 D Link options added: limits (largest file, most files [default 100], most data in one send [default 20 GB]), most sends (advisory counter; the send that fills a link can finish), a note shown on the sender page (300 characters), and an opening time (the open time counts from it). File types (option ge) were not chosen and are not built.
+- D-64 D A send gets one Drive folder `<Name>_<date>_<time>` in the owner's time zone (`TIMEZONE`, UTC when unset), `_2`, `_3` when taken; a link with the subfolder switch off sends into its own folder directly.
+- D-65 D Drive's resumable session is made by the Worker with the sender's Origin forwarded; bytes go browser to Drive; the Worker confirms each file by asking Drive for its size and a tag (`appProperties.sk = <send>.<file>`). The session address is never stored by the Worker.
+- D-66 D The send record `snd/<code>/<send>` holds only what docs/PRIVACY-RULES.md section 3 lists; the Worker cuts every field short.
+- D-67 D Upload engine: 2 to 3 files at once, chunk size follows the speed (about 8 seconds of data, 1 to 16 MiB), growing waits, Drive is asked for its offset after any failure, dead sessions restart at most twice, the owner's Pause / Stop / expiry stops running files within a minute, failed files wait for the sender's choice before the send is ended.
+- D-68 D A folder chooser for the admin panel that cannot dead-end: Google's Picker with a 10 second load check and a style check, then a sheet with Try again and the list of folders the app can use (`POST /admin/drive/folders`), because `drive.file` allows nothing more.
+- D-69 D The passcode proof lasts one day (R-02) and is remembered in the browser per link.
+- D-70 D PDF files in the sender's preview show the icon card, not an embedded viewer (the CSP has no frame or object source for blobs). The folder drop works on browsers that give directory entries.
+- D-71 D `TURNSTILE_SITE_KEY` is a Cloudflare Text variable (and in the private `.env`); the Worker hands it to the sender page only when it is well formed. Nothing uses it before v1.4.

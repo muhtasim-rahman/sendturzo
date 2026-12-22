@@ -69,7 +69,7 @@ test('callback: the refresh token is stored sealed, never in the clear; only a m
   const world = await driveWorld();
   const back = await connectDrive(world);
   assert.equal(back.status, 302);
-  assert.equal(back.headers.get('Location'), `${SITE}/admin/#drive=ok`);
+  assert.equal(back.headers.get('Location'), `${SITE}/admin#drive=ok`);
   assert.equal(back.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(world.drive.seen[0], { redirect: 'https://worker.example/admin/drive/callback', secret: DRIVE_ENV.GOOGLE_CLIENT_SECRET, id: world.env.GOOGLE_CLIENT_ID });
   const raw = JSON.stringify(world.rtdb.data);
@@ -90,10 +90,10 @@ test('callback: forged, expired, reused-for-another-admin or empty state is refu
   for (const qs of ['code=good-code', 'code=good-code&state=', `code=good-code&state=${state.slice(0, -3)}abc`, 'code=good-code&state=a.b']) {
     const res = await get(qs);
     assert.equal(res.status, 302, qs);
-    assert.equal(res.headers.get('Location'), `${SITE}/admin/#drive=fail`, qs);
+    assert.equal(res.headers.get('Location'), `${SITE}/admin#drive=fail`, qs);
   }
   world.now += 601; // the state lasts 10 minutes
-  assert.equal((await get(`code=good-code&state=${encodeURIComponent(state)}`)).headers.get('Location'), `${SITE}/admin/#drive=fail`);
+  assert.equal((await get(`code=good-code&state=${encodeURIComponent(state)}`)).headers.get('Location'), `${SITE}/admin#drive=fail`);
   assert.equal(world.rtdb.getAt('drv'), null);
   // a state for an admin who has since signed out everywhere is dead too
   await world.relogin();
@@ -101,7 +101,7 @@ test('callback: forged, expired, reused-for-another-admin or empty state is refu
   const state2 = new URL(fresh.body.url).searchParams.get('state');
   world.now += 5;
   await world.admin('/admin/revoke');
-  assert.equal((await get(`code=good-code&state=${encodeURIComponent(state2)}`)).headers.get('Location'), `${SITE}/admin/#drive=fail`);
+  assert.equal((await get(`code=good-code&state=${encodeURIComponent(state2)}`)).headers.get('Location'), `${SITE}/admin#drive=fail`);
   assert.equal(world.rtdb.getAt('drv'), null);
 });
 
@@ -109,10 +109,10 @@ test('callback: a refused consent, a bad code and a missing refresh token each e
   const world = await driveWorld();
   const stateOf = async () => new URL((await world.admin('/admin/drive/connect')).body.url).searchParams.get('state');
   const get = async (qs) => (await world.call(`/admin/drive/callback?${qs}`, { method: 'GET', origin: null })).headers.get('Location');
-  assert.equal(await get(`error=access_denied&state=${encodeURIComponent(await stateOf())}`), `${SITE}/admin/#drive=denied`);
-  assert.equal(await get(`code=bad-code&state=${encodeURIComponent(await stateOf())}`), `${SITE}/admin/#drive=fail`);
+  assert.equal(await get(`error=access_denied&state=${encodeURIComponent(await stateOf())}`), `${SITE}/admin#drive=denied`);
+  assert.equal(await get(`code=bad-code&state=${encodeURIComponent(await stateOf())}`), `${SITE}/admin#drive=fail`);
   world.drive.refresh = undefined; // Google answered without a refresh token
-  assert.equal(await get(`code=good-code&state=${encodeURIComponent(await stateOf())}`), `${SITE}/admin/#drive=fail`);
+  assert.equal(await get(`code=good-code&state=${encodeURIComponent(await stateOf())}`), `${SITE}/admin#drive=fail`);
   assert.equal(world.rtdb.getAt('drv'), null);
 });
 

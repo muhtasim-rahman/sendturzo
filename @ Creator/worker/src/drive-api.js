@@ -1,7 +1,7 @@
 /*
  * Purpose: the few Google Drive calls the Worker makes: a cached access token for the connected account, the storage quota, reading a
  *   folder, finding or creating a folder.
- * Added: v1.2.0
+ * Added: v1.2.0 (listing the folders the app can see, and starting and checking an upload, in v1.3.0)
  * Notes: the access token is made from the encrypted refresh token and kept in the isolate for its life (minus a minute), so most calls
  *   cost no extra token request. With the `drive.file` scope the app only sees files it created or the admin picked, which is why a folder
  *   chosen in the Picker is verified here before it is saved. A dead refresh token (the admin revoked access, or a Testing-mode token passed
@@ -85,6 +85,55 @@ export async function findChildFolder(ctx, accountId, token, name, parentId) {
   const data = await driveJson(ctx, accountId, token, `/files?pageSize=1&fields=files(id,name)&q=${encodeURIComponent(q)}`);
   const first = data && Array.isArray(data.files) ? data.files[0] : null;
   return first && FOLDER_ID.test(String(first.id)) ? { id: String(first.id), name: String(first.name || '') } : null;
+}
+
+/** v1.3.0: the folders this app can see (the ones it made and the ones the owner picked), for the panel's own folder list. At most 100. */
+export async function listFolders(ctx, accountId, token) {
+  const q = `mimeType='${FOLDER_MIME}' and trashed=false`;
+  const data = await driveJson(ctx, accountId, token, `/files?pageSize=100&orderBy=name&fields=files(id,name)&q=${encodeURIComponent(q)}`);
+  const files = data && Array.isArray(data.files) ? data.files : [];
+  return files.filter((f) => f && FOLDER_ID.test(String(f.id))).map((f) => ({ id: String(f.id), name: String(f.name || '').slice(0, 60) }));
+}
+
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+export const SESSION_PREFIX = `${UPLOAD}?`;
+
+/**
+ * v1.3.0: start a resumable upload. The sender's own Origin is forwarded so Google lets that page send the bytes straight to the session
+ * address (spike S-1). `tag` (`<send>.<file>`) is stored on the file so it can be matched to its record when it is done.
+ * @returns {Promise<string>} the session address; it is a secret for as long as the upload runs, so callers never log it
+ */
+export async function startUpload(ctx, accountId, token, { name, mime, size, parentId, modified, tag, origin }) {
+  if (!FOLDER_ID.test(parentId)) throw new HttpError(400, 'bad_request');
+  const body = { name, parents: [parentId], appProperties: { sk: tag } };
+  if (modified) body.modifiedTime = modified;
+  let res;
+  try {
+    res = await ctx.fetchFn(`${UPLOAD}?uploadType=resumable&fields=id,name,size,md5Checksum`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size), Origin: origin },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new HttpError(502, 'drive_unavailable');
+  }
+  if (res.status === 401) {
+    cache.delete(accountId);
+    throw new HttpError(409, 'drive_reconnect');
+  }
+  if (res.status === 403 || res.status === 429) throw new HttpError(503, 'drive_busy');
+  const location = res.headers.get('Location') || '';
+  if (!res.ok || !location.startsWith(SESSION_PREFIX)) throw new HttpError(502, 'drive_unavailable');
+  return location;
+}
+
+/** What Drive holds for an uploaded file, for the integrity check; null when it is not there. */
+export async function readUploaded(ctx, accountId, token, id) {
+  if (!FOLDER_ID.test(id)) return null;
+  const data = await driveJson(ctx, accountId, token, `/files/${id}?fields=id,size,parents,trashed,appProperties,md5Checksum`);
+  if (!data || data.trashed === true) return null;
+  return { id: String(data.id), size: /^\d{1,16}$/.test(String(data.size)) ? Number(data.size) : -1, parents: Array.isArray(data.parents) ? data.parents.map(String) : [], tag: data.appProperties && typeof data.appProperties.sk === 'string' ? data.appProperties.sk : '', md5: typeof data.md5Checksum === 'string' ? data.md5Checksum : '' };
 }
 
 export async function createFolder(ctx, accountId, token, name, parentId) {

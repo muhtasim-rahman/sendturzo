@@ -4,7 +4,7 @@
  *   normal "page not found".
  * Added: v1.1.0 (/admin added in v1.2.0; the panel moved to its own page /admin/ in v1.2.1)
  * Notes: if the Worker accepts the door path, the door ticket is kept in sessionStorage (store.js) and the browser moves to
- *   /admin/. If not, nothing visible happens: the page looks exactly like any other 404 and the message appears only after the
+ *   /admin. If not, nothing visible happens: the page looks exactly like any other 404 and the message appears only after the
  *   check, so a visitor cannot tell a guessed door from a missing page. Before v1.2.1 this page also ran the panel for a remembered
  *   device (under the strict CSP); the one /admin/ page does that now, with the header rule that lets Google sign-in work.
  */
@@ -19,14 +19,14 @@ export async function mount(ctx) {
     return;
   }
   if (target.kind === 'admin') {
-    location.replace('/admin/');
+    location.replace('/admin');
     return;
   }
   if (target.kind === 'door') {
     try {
       const res = await door(target.path);
       session.set('door', { ticket: res.ticket, nonce: res.nonce, clientId: res.clientId, exp: res.exp });
-      location.replace('/admin/');
+      location.replace('/admin');
       return;
     } catch {
       // Not the door (or the Worker is unreachable): stay a plain 404.

@@ -14,13 +14,42 @@
       "title": "Send files",
       "text": "Whatever you send goes privately to the owner of this link."
     },
+    "steps": {
+      "label": "Steps",
+      "add": "Add files",
+      "review": "Check them",
+      "send": "Send"
+    },
     "name": "Your name",
     "message": "Message",
     "passcode": "Passcode",
     "passcodeHint": "Ask the person who gave you this link.",
+    "passcodeTitle": "This link needs a passcode",
+    "passcodeText": "Enter the passcode you were given to continue.",
+    "passcodeOpen": "Continue",
     "choose": "Choose files",
-    "soon": "Sending files opens in the next update.",
+    "chooseMore": "Add more files",
+    "dropHint": "or drop files anywhere on this page",
+    "limits": "Up to {files} files and {total} in one send.",
+    "limitsEach": "Each file up to {size}.",
+    "send": "Send",
+    "sendN": "Send {count} files",
     "until": "Open until {date}",
+    "opens": "Opens {date}",
+    "queue": {
+      "title": "Files to send ({count})",
+      "clear": "Clear all",
+      "preview": "Preview {name}",
+      "remove": "Remove {name}",
+      "added": "{count} files added"
+    },
+    "refused": {
+      "empty": "{name} is empty, so it was skipped.",
+      "too_large": "{name} is bigger than the {size} limit for one file.",
+      "too_many_files": "One send holds up to {files} files, so {name} was not added.",
+      "too_big_total": "{name} would go over the {size} limit for one send.",
+      "more": "{count} more files were not added."
+    },
     "states": {
       "invalid": {
         "title": "This link does not work",
@@ -37,8 +66,134 @@
       "stopped": {
         "title": "This link is closed",
         "text": "It no longer receives files."
+      },
+      "full": {
+        "title": "This link is full",
+        "text": "It has received all the sends it can take. Ask the owner for a new link."
+      },
+      "scheduled": {
+        "title": "This link is not open yet",
+        "text": "It opens {date}."
       }
-    }
+    },
+    "errors": {
+      "name_required": "Please write your name.",
+      "message_required": "Please write a message.",
+      "wrong_passcode": "That passcode is not right.",
+      "rate_limited": "Too many tries. Wait a little and try again.",
+      "network": "No connection. Check your internet and try again.",
+      "server": "Something went wrong. Please try again in a moment.",
+      "too_many_files": "That is more files than this link allows in one send.",
+      "too_big_total": "That is more data than this link allows in one send.",
+      "drive_not_ready": "The owner's storage is not ready. Please try again later.",
+      "passcode_required": "Enter the passcode first.",
+      "too_large": "A file is bigger than this link allows.",
+      "bad_size": "A file could not be read."
+    },
+    "units": {
+      "h": "h",
+      "m": "m",
+      "s": "s"
+    },
+    "eta": "{time} left",
+    "sending": "Sending your files",
+    "paused": "Paused",
+    "progress": "{sent} of {total}",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop",
+    "retry": "Retry",
+    "awake": "Your screen stays on while files are sending. Keep this page open.",
+    "keepOpen": "Keep this page open and your screen on while files are sending.",
+    "fileState": {
+      "queued": "Waiting",
+      "starting": "Starting",
+      "uploading": "Sending",
+      "verifying": "Checking",
+      "done": "Sent",
+      "failed": "Failed",
+      "cancelled": "Removed",
+      "paused": "Paused"
+    },
+    "fileErrors": {
+      "network": "Connection problem",
+      "integrity": "Not saved correctly",
+      "too_large": "Too big for this link",
+      "too_many_files": "Too many files",
+      "too_big_total": "Over the size limit",
+      "bad_size": "Could not be read",
+      "send_ended": "This send already ended",
+      "bad_token": "This send expired",
+      "session": "Could not be sent",
+      "file_changed": "The file changed on your device",
+      "server": "Server problem",
+      "unknown": "Could not be sent"
+    },
+    "attention": {
+      "title": "Some files did not send",
+      "text": "Retry the files that failed, or finish with what was already sent.",
+      "retryAll": "Retry failed files",
+      "finish": "Finish now"
+    },
+    "done": {
+      "title": "Sent",
+      "text": "{count} files ({size}) were saved for the owner."
+    },
+    "nothing": {
+      "title": "Nothing was sent",
+      "text": "No file reached the owner."
+    },
+    "stopped": {
+      "title": "Stopped",
+      "text": "You stopped this send."
+    },
+    "closedTitle": {
+      "title": "This link was closed"
+    },
+    "closedText": {
+      "paused": "The owner paused this link while you were sending.",
+      "stopped": "The owner closed this link while you were sending.",
+      "expired": "This link ended while you were sending.",
+      "full": "This link is full.",
+      "invalid": "This link is no longer available."
+    },
+    "savedSoFar": "{count} files ({size}) were already saved.",
+    "someFailed": "{count} files did not send.",
+    "again": "Send more",
+    "contact": "Need help?",
+    "stopConfirm": {
+      "title": "Stop sending?",
+      "text": "Files already sent stay saved. The others will not be sent.",
+      "keep": "Keep sending"
+    },
+    "announce": {
+      "ended": "Sending has ended."
+    },
+    "resumeNow": {
+      "title": "You have an unfinished send",
+      "text": "{count} files ({size}) were not finished. You can carry on from where it stopped.",
+      "continue": "Continue",
+      "discard": "Start over",
+      "missing": "Choose these files again to continue: {names}"
+    },
+    "preview": {
+      "label": "File preview",
+      "prev": "Previous file",
+      "next": "Next file",
+      "remove": "Remove",
+      "cannot": "This file cannot be shown here",
+      "none": "No preview for this type"
+    },
+    "creator": {
+      "label": "About the creator",
+      "sub": "Developer of SendTurzo",
+      "portfolio": "Portfolio",
+      "contact": "Contact"
+    },
+    "notice": "What you send is saved with your name, your message, your device details and your approximate location, so the owner knows who sent it.",
+    "dropVeil": "Drop files to add them",
+    "install": "Install app",
+    "photoNote": "On a phone, choose photos from Files, not the gallery, to keep their original details such as location."
   },
   "error": {
     "title": "Something went wrong",

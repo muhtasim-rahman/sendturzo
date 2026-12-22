@@ -1,6 +1,6 @@
 /*
  * Purpose: a fake Google for the Drive tests: the OAuth token and revoke endpoints and the handful of Drive calls the Worker makes.
- * Added: v1.2.0
+ * Added: v1.2.0 (folder listing, resumable upload sessions and uploaded files in v1.3.0)
  * Notes: install with `fakeDrive(world)`. Codes: `good-code` gives a refresh token, anything else is invalid_grant. A refresh token that was
  *   revoked (revoke endpoint, or `drive.killRefresh()`) gives invalid_grant. Folders the app "may use" are the ones in `drive.folders`
  *   (the Picker grant); folders it creates are added to the same map. Every Drive call must carry the latest access token.
@@ -22,6 +22,16 @@ export function fakeDrive(world, { email = 'drive.owner@example.com', sub = '200
     token: null,
     refreshCalls: 0,
     created: [],
+    sessions: new Map(), // upload address -> what the Worker asked for
+    files: new Map(), // uploaded files by id
+    downPath: null,
+    /** Pretend the browser finished the upload of a session: makes the file Drive would hold. `size` defaults to the declared one. */
+    complete(address, { size, tag } = {}) {
+      const s = drive.sessions.get(address);
+      const id = `file${String(drive.files.size + 1).padStart(14, '0')}`;
+      drive.files.set(id, { id, size: String(size ?? s.size), parents: s.parents, trashed: false, appProperties: { sk: tag ?? s.tag }, md5Checksum: 'd41d8cd98f00b204e9800998ecf8427e' });
+      return id;
+    },
     down: false,
     seen: [],
     killRefresh() {
@@ -57,6 +67,16 @@ export function fakeDrive(world, { email = 'drive.owner@example.com', sub = '200
       if (new URLSearchParams(String(init.body)).get('token') === drive.refresh) drive.revoked = true;
       return new Response('{}', { status: 200 });
     }
+    if (target.startsWith('https://www.googleapis.com/upload/drive/v3/files?')) {
+      const h = init.headers || {};
+      if (h.Authorization !== `Bearer ${drive.token}`) return json({ error: 'unauthorized' }, 401);
+      if ((init.method || 'GET') !== 'POST' || new URL(target).searchParams.get('uploadType') !== 'resumable') return json({ error: 'unexpected' }, 400);
+      if (drive.downPath === 'upload') return new Response('x', { status: 503 });
+      const body = JSON.parse(init.body);
+      const address = `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=session${drive.sessions.size + 1}`;
+      drive.sessions.set(address, { name: body.name, parents: body.parents, tag: body.appProperties && body.appProperties.sk, size: Number(h['X-Upload-Content-Length']), mime: h['X-Upload-Content-Type'], origin: h.Origin, modified: body.modifiedTime });
+      return new Response('', { status: 200, headers: { Location: address } });
+    }
     if (!target.startsWith('https://www.googleapis.com/drive/v3/')) return null;
     const auth = (init.headers || {}).Authorization;
     if (auth !== `Bearer ${drive.token}`) return json({ error: 'unauthorized' }, 401);
@@ -72,12 +92,14 @@ export function fakeDrive(world, { email = 'drive.owner@example.com', sub = '200
     }
     if (path === '/files') {
       const q = url.searchParams.get('q') || '';
+      if (!/name='/.test(q)) return json({ files: [...drive.folders.values()].filter((f) => f.mimeType === FOLDER && !f.trashed).map((f) => ({ id: f.id, name: f.name })) });
       const name = /name='([^']+)'/.exec(q)?.[1];
       const parent = /'([^']+)' in parents/.exec(q)?.[1];
       const hits = [...drive.folders.values()].filter((f) => drive.created.includes(f.id) && f.name === name && f.parents.includes(parent) && !f.trashed);
       return json({ files: hits.slice(0, 1).map((f) => ({ id: f.id, name: f.name })) });
     }
     const match = /^\/files\/([A-Za-z0-9_-]+)$/.exec(path);
+    if (match && drive.files.has(match[1])) return json(drive.files.get(match[1]));
     if (match) {
       const folder = drive.folders.get(match[1]);
       if (!folder) return json({ error: 'not found' }, 404);

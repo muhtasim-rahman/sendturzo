@@ -1,10 +1,10 @@
 /*
  * Purpose: the icon set, as inline SVG built with the DOM (no innerHTML, no icon font, no network). Font Awesome Free solid icons, trimmed to the ones the site uses.
- * Added: v1.1.0 (link, cloud, qrcode and the other panel icons added in v1.2.0; ellipsis, box-archive and folder-plus in v1.2.1)
+ * Added: v1.1.0 (link, cloud, qrcode and the other panel icons added in v1.2.0; ellipsis, box-archive and folder-plus in v1.2.1; file kinds, upload, globe, envelope and github in v1.3.0)
  * Notes: Icons: Font Awesome Free 6.7.2 by @fontawesome (https://fontawesome.com), licence CC BY 4.0
  *   (https://fontawesome.com/license/free), copyright 2024 Fonticons, Inc. Path data is unchanged. Add an icon by copying its
- *   viewBox and path from the package's svgs/solid folder. Three icons are NOT from Font Awesome: ellipsis, box-archive and folder-plus
- *   (v1.2.1) are drawn for this project in the same filled style (512 box, holes wound against the outline). Decorative icons get aria-hidden; pass `label` for an icon that stands alone.
+ *   viewBox and path from the package's svgs/solid folder. Some icons are NOT from Font Awesome: ellipsis, box-archive and folder-plus
+ *   (v1.2.1) and file, file-lines, image, film, music, upload, globe, envelope (v1.3.0) are drawn for this project in the same filled style (512 box, holes wound against the outline). Decorative icons get aria-hidden; pass `label` for an icon that stands alone.
  */
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -61,6 +61,16 @@ const ICONS = {
   'list': ['0 0 512 512', 'M40 48C26.7 48 16 58.7 16 72l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24L40 48zM192 64c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L192 64zm0 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-288 0zm0 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-288 0zM16 232l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24l-48 0c-13.3 0-24 10.7-24 24zM40 368c-13.3 0-24 10.7-24 24l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24l-48 0z'],
   'arrow-left': ['0 0 448 512', 'M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.2 288 416 288c17.7 0 32-14.3 32-32s-14.3-32-32-32l-306.7 0L214.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z'],
   'paper-plane': ['0 0 512 512', 'M498.1 5.6c10.1 7 15.4 19.1 13.5 31.2l-64 416c-1.5 9.7-7.4 18.2-16 23s-18.9 5.4-28 1.6L284 427.7l-68.5 74.1c-8.9 9.7-22.9 12.9-35.2 8.1S160 493.2 160 480l0-83.6c0-4 1.5-7.8 4.2-10.8L331.8 202.8c5.8-6.3 5.6-16-.4-22s-15.7-6.4-22-.7L106 360.8 17.7 316.6C7.1 311.3 .3 300.7 0 288.9s5.9-22.8 16.1-28.7l448-256c10.7-6.1 23.9-5.5 34 1.4z'],
+  // v1.3.0: drawn for this project in the same filled style (512 box, holes wound against the outline); `github` is the Octicons mark (MIT, GitHub Inc.).
+  'file': ['0 0 512 512', 'M96 32h200l120 120v296a32 32 0 0 1-32 32H96a32 32 0 0 1-32-32V64a32 32 0 0 1 32-32zM296 88v64h64z'],
+  'file-lines': ['0 0 512 512', 'M96 32h200l120 120v296a32 32 0 0 1-32 32H96a32 32 0 0 1-32-32V64a32 32 0 0 1 32-32zM296 88v64h64zM128 272v32h256v-32zM128 352v32h256v-32z'],
+  'image': ['0 0 512 512', 'M96 64h320a48 48 0 0 1 48 48v288a48 48 0 0 1-48 48H96a48 48 0 0 1-48-48V112a48 48 0 0 1 48-48zM176 144a32 32 0 1 0 0 64 32 32 0 1 0 0-64zM416 400L336 296L288 352L208 256L96 400z'],
+  'film': ['0 0 512 512', 'M96 64h320a48 48 0 0 1 48 48v288a48 48 0 0 1-48 48H96a48 48 0 0 1-48-48V112a48 48 0 0 1 48-48zM208 168v176l136-88z'],
+  'music': ['0 0 512 512', 'M240 400a64 64 0 1 1-128 0 64 64 0 1 1 128 0zM224 64h40v336h-40zM264 64c80 16 144 56 144 144-40-40-84-56-144-64z'],
+  'upload': ['0 0 512 512', 'M256 48l136 136h-92v168h-88V184h-92zM64 392h384v72H64z'],
+  'globe': ['0 0 512 512', 'M256 16a240 240 0 1 1 0 480 240 240 0 1 1 0-480zM256 56a200 200 0 1 0 0 400 200 200 0 1 0 0-400zM256 16a110 240 0 1 1 0 480 110 240 0 1 1 0-480zM256 56a74 200 0 1 0 0 400 74 200 0 1 0 0-400zM16 238h480v36H16z'],
+  'envelope': ['0 0 512 512', 'M64 96h384a48 48 0 0 1 48 48v224a48 48 0 0 1-48 48H64a48 48 0 0 1-48-48V144a48 48 0 0 1 48-48zM64 150L64 194L256 334L448 194L448 150L256 290Z'],
+  'github': ['0 0 16 16', 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z'],
 };
 
 export const hasIcon = (name) => Object.hasOwn(ICONS, name);

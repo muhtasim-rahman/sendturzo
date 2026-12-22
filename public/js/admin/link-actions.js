@@ -1,7 +1,7 @@
 /*
  * Purpose: what the admin can do with one link from the list: the "more" menu, adding time (extend, or reopen for a link that ended)
  *   and delete with a confirmation.
- * Added: v1.2.1
+ * Added: v1.2.1 (pause, resume, archive and restore in the menu in v1.3.0)
  * Notes: adding time sends `extend` (seconds) to the Worker, which adds it to the end of a link that is still open and counts from now
  *   for one that already ended, so "Reopen" and "Extend" are the same call with different words. Every call goes through
  *   `api.callAdmin`. The sheets are layers of the panel's back navigation (core/ui.js openSheet).
@@ -105,16 +105,18 @@ export async function deleteWithConfirm(ctx, api, link) {
  * The "more" menu of a link: big touch rows with an icon, a label and a short hint.
  * @param {object} ctx
  * @param {object} link
- * @param {{archived: boolean, edit: Function, share: Function, copy: Function, extend: Function, duplicate: Function, remove: Function}} actions
+ * @param {{archived: boolean, edit: Function, share: Function, copy: Function, extend: Function, duplicate: Function, remove: Function, pause: Function, resume: Function, archive: Function, restore: Function}} actions
  */
-export function openLinkMenu(ctx, link, { archived, edit, share, copy, extend, duplicate, remove }) {
+export function openLinkMenu(ctx, link, { archived, edit, share, copy, extend, duplicate, remove, pause, resume, archive, restore }) {
   const { t } = ctx;
   let sheet = null;
   const item = (iconName, label, hint, run, danger = false) =>
     el('li', {}, el('button', { class: `adm-menu-item${danger ? ' is-danger' : ''}`, type: 'button', on: { click: () => { sheet.close(); run(); } } }, el('span', { class: 'adm-menu-icon' }, icon(iconName, { size: 18 })), el('span', { class: 'adm-menu-text' }, el('span', { class: 'adm-menu-label', text: label }), hint ? el('span', { class: 'adm-muted', text: hint }) : null)));
+  const manual = link.status === 'r';
+  const paused = link.status === 'p' || link.status === 'x';
   const rows = archived
-    ? [item('rotate', t('admin.links.reopen'), t('admin.links.reopenHint'), extend), item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate), item('pen', t('admin.links.editTitle'), '', edit), item('trash-can', t('admin.links.delete'), '', remove, true)]
-    : [item('pen', t('admin.links.editTitle'), '', edit), item('clock', t('admin.links.extend'), t('admin.links.extendHint'), extend), item('qrcode', t('admin.links.share'), '', share), item('link', t('common.copy'), '', copy), item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate), item('trash-can', t('admin.links.delete'), '', remove, true)];
+    ? [manual ? item('rotate', t('admin.links.restore'), t('admin.links.restoreHint'), restore) : item('rotate', t('admin.links.reopen'), t('admin.links.reopenHint'), extend), item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate), item('pen', t('admin.links.editTitle'), '', edit), item('trash-can', t('admin.links.delete'), '', remove, true)]
+    : [item('pen', t('admin.links.editTitle'), '', edit), paused ? item('play', t('admin.links.resume'), t('admin.links.resumeHint'), resume) : item('pause', t('admin.links.pause'), t('admin.links.pauseHint'), pause), item('clock', t('admin.links.extend'), t('admin.links.extendHint'), extend), item('qrcode', t('admin.links.share'), '', share), item('link', t('common.copy'), '', copy), item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate), item('box-archive', t('admin.links.archive'), t('admin.links.archiveHint'), archive), item('trash-can', t('admin.links.delete'), '', remove, true)];
   sheet = openSheet({ title: link.label || link.code, body: el('ul', { class: 'adm-menu' }, rows), closeLabel: t('common.close') });
   return sheet;
 }

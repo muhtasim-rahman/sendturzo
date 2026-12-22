@@ -1,24 +1,25 @@
 /*
  * Purpose: the "Links" view of the panel: Active and Archived lists of send links with their state and time left, copy and share (QR)
  *   buttons, a menu per link (edit, extend, duplicate, delete), a button for a new link, and the hand-off to the create / edit form.
- * Added: v1.2.0 (Archived, reopen, extend, duplicate and the form as a back-button layer in v1.2.1)
- * Notes: a link whose time has ended moves to Archived by itself (the list is checked again every 30 seconds). Archived links can be
- *   reopened at the same address, extended or duplicated into a new link. The form is a layer of the panel's back navigation
+ * Added: v1.2.0 (Archived, reopen, extend, duplicate and the form as a back-button layer in v1.2.1; pause, resume, archive and restore, and the whole row as the touch and hover surface, in v1.3.0)
+ * Notes: a link whose time has ended moves to Archived by itself (the list is checked again every 30 seconds), and the owner can archive a
+ *   live link by hand (status `r`). Archived links can be reopened or restored at the same address, extended or duplicated into a new link.
+ *   Pause and resume are one tap in the menu (and a button on a wide screen); a paused link shows "Paused" to the owner and "closed" to senders. The form is a layer of the panel's back navigation
  *   (core/nav.js): the back button leaves it, and asks first when something is unsaved. A new link needs Drive connected with a main
  *   folder; the Worker enforces it too (`drive_not_ready`). Every call goes through `api.callAdmin`.
  */
 import { el, fill, skeleton, errorView, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { nav } from '../core/nav.js';
-import { ApiError, driveStatus, listLinks } from '../core/api.js';
+import { ApiError, driveStatus, listLinks, setLinkStatus } from '../core/api.js';
 import { formatLeft, formatMoment, formatRelative } from '../core/format.js';
 import { mountLinkForm } from './link-form.js';
 import { copyText, openShare, shareUrl } from './link-share.js';
 import { deleteWithConfirm, openLinkMenu, openTimeSheet } from './link-actions.js';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
-/** Ended by time: the link goes to Archived whatever its status was. */
-export const isArchived = (link, now = nowSec()) => link.expires <= now;
+/** Ended by time, or archived by hand (status `r`): the link is in the Archived tab whatever else it was. */
+export const isArchived = (link, now = nowSec()) => link.expires <= now || link.status === 'r';
 
 /** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function, go: Function, setTitle: Function}} api */
 export function mountLinks(ctx, host, api) {
@@ -82,6 +83,19 @@ export function mountLinks(ctx, host, api) {
     if (ok) announce(t('common.copied'));
   }
   const addTime = (link) => openTimeSheet(ctx, api, link, { archived: isArchived(link), onDone: load });
+  /** Change the status (a open, p paused, r archived) with one call, say so, and show the new list. */
+  async function setStatus(link, status, doneKey) {
+    try {
+      await api.callAdmin((token) => setLinkStatus(token, link.code, status));
+      toast(t(doneKey), { ms: 3000 });
+      announce(t(doneKey));
+      load();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) toast(t('hub.errors.generic'), { ms: 4000 });
+    }
+  }
+  /** Bring an archived link back: when its time already ended it needs more time first, so the time sheet opens instead. */
+  const restore = (link) => (link.expires <= nowSec() ? addTime(link) : setStatus(link, 'a', 'admin.links.restored'));
   async function remove(link) {
     if (await deleteWithConfirm(ctx, api, link)) load();
   }
@@ -94,17 +108,24 @@ export function mountLinks(ctx, host, api) {
       extend: () => addTime(link),
       duplicate: () => openForm(null, link),
       remove: () => remove(link),
+      pause: () => setStatus(link, 'p', 'admin.links.pausedDone'),
+      resume: () => setStatus(link, 'a', 'admin.links.resumedDone'),
+      archive: () => setStatus(link, 'r', 'admin.links.archivedDone'),
+      restore: () => restore(link),
     });
 
   /* ---------- drawing ---------- */
   function timeText(link, archived, now) {
-    if (archived) return t('admin.links.endedAgo', { when: formatRelative(link.expires, now, 'en') });
+    if (archived) return link.status === 'r' ? t('admin.links.archivedByYou') : t('admin.links.endedAgo', { when: formatRelative(link.expires, now, 'en') });
+    if (link.state === 'scheduled') return t('admin.links.opensOn', { when: formatMoment(link.opensAt) });
     return formatLeft(link.expires, now);
   }
 
   function row(link, archived, now) {
     const name = link.label || link.code;
-    const state = archived ? 'expired' : link.state;
+    const manual = link.status === 'r';
+    const state = archived ? (manual ? 'archived' : 'expired') : link.state;
+    const paused = link.status === 'p' || link.status === 'x';
     const main = el(
       'button',
       { class: 'adm-link-main', type: 'button', 'aria-label': t(archived ? 'admin.links.menuLabel' : 'admin.links.editLabel', { name }), on: { click: () => (archived ? menu(link) : openForm(link)) } },
@@ -113,8 +134,9 @@ export function mountLinks(ctx, host, api) {
       el('span', { class: 'adm-link-meta' }, el('span', { class: `adm-pill adm-pill-${state}`, text: t(`admin.links.state.${state}`) }), el('span', { class: 'adm-muted', title: formatMoment(link.expires), text: timeText(link, archived, now) }), link.passcode ? icon('key', { size: 14, label: t('admin.links.passcode') }) : null),
     );
     const actions = archived
-      ? [el('button', { class: 'ui-btn adm-small', type: 'button', on: { click: () => addTime(link) } }, icon('rotate', { size: 14 }), t('admin.links.reopen'))]
+      ? [el('button', { class: 'ui-btn adm-small', type: 'button', on: { click: () => (manual ? restore(link) : addTime(link)) } }, icon('rotate', { size: 14 }), t(manual ? 'admin.links.restore' : 'admin.links.reopen'))]
       : [
+          el('button', { class: 'ui-iconbtn adm-wide-only', type: 'button', 'aria-label': t(paused ? 'admin.links.resumeLabel' : 'admin.links.pauseLabel', { name }), on: { click: () => (paused ? setStatus(link, 'a', 'admin.links.resumedDone') : setStatus(link, 'p', 'admin.links.pausedDone')) } }, icon(paused ? 'play' : 'pause')),
           el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.copyLabel', { name }), on: { click: () => copy(link) } }, icon('copy')),
           el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name }), on: { click: () => openShare(ctx, link) } }, icon('qrcode')),
         ];

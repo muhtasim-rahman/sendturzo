@@ -137,3 +137,34 @@ A 100-file send is about 200 to 250 calls. Cache the Google and Drive access tok
 - **Drive.** `POST /admin/drive/newfolder {name, parentId?, makeMain?}`: any-script names (letters, digits, spaces, `_ - . , ( ) &`, 1 to 60), parent picked in the Picker or the top of My Drive, an existing folder of the same name in the same place is reused.
 - **Deterrent.** Off on `/admin/` while this browser holds a device token or a signed-in session (`st-device` event); never off on public pages.
 - **Scrollbar.** `js/core/scrollbar.js`: native bar hidden on a fine pointer, floating thumb with drag and press-and-hold paging.
+
+## v1.3.0 additions (2026-12-22)
+### Routes (all POST, site Origin; the sender's routes need no admin session)
+| Route | Body | Answer |
+|---|---|---|
+| `/link/pass` | `code, passcode` | `{token, exp}`; `{token: ''}` when the link has no passcode |
+| `/send/start` | `code, name, message, pass?, files?, bytes?, device` | `{token, limits, chunk, again}` and makes the send's Drive folder |
+| `/file/start` | `token, name, size, type, modified, retryOf?` | `{key, session, chunk}`: a Drive resumable session for this file |
+| `/file/done` | `token, key, id` | `{ok}` after Drive confirms size, tag and folder; 409 `integrity` otherwise |
+| `/send/end` | `token` | `{files, bytes}`; sets the send's status (1 done, 2 nothing sent); asking twice is fine |
+| `/send/status` | `token` | `{state}`: what the link is now (running sends ignore `full`) |
+| `/admin/drive/folders` | (admin) | `{folders: [{id, name}]}` the folders the app can see, at most 100 |
+Refusals that a page acts on: 409 `closed` with `state`; 400 `too_large`, `too_many_files`, `too_big_total`, `bad_size`, `name_required`, `message_required`; 403 `passcode_required`, `wrong_passcode`; 409 `integrity`, `send_ended`; 429 with `Retry-After`; 503 `drive_not_ready`, `drive_busy`.
+
+### Schema additions
+- `lnk/<code>`: `s` adds `r`; `oa` opening time; `fs`, `fc`, `ts` limits (0 = default); `ms` most sends, `sc` sends started (advisory); `nt` note.
+- `snd/<code>/<send>`: `t` start, `st` 0 open / 1 done / 2 nothing sent, `e` end, `ok` files done, `ob` bytes done, `n` name, `ms` message, `fi` Drive folder id, `fn` its name, `ip`, `g` {c, r, y, o, z} from Cloudflare, `d` {pl, sw, sh, ln, tz, cn, ua}, `f/<file>` {n, s, m, t, st 0 started / 1 done / 2 failed / 3 given up, id, h}.
+- Browser (IndexedDB `sendturzo/sends`, `localStorage pw`): see RULES A12.
+
+### Browser engine (`public/js/send/`)
+`uploader.js` (queue, chunks, retry, pause, owner's stop), `drive-put.js` (XHR chunk to the session address; answers `more`, `done`, `retry`, `dead`), `speed.js`, `files.js`, `collect.js` (folder drop), `thumbs.js`, `preview.js`, `compose.js` and `sending.js` (the screens), `view-state.js`, `creator.js`, `keepawake.js`, `resume-store.js`. `pages/send.js` joins them. The engine takes every outside thing as an argument, so `tests/uploader.test.mjs` runs it against a fake Worker and a fake Drive.
+
+### Routing
+`"trailingSlash": false` and the admin header rule `/admin{,/**}` (RULES A11). `[verify]` after deploy: `curl -I https://sendturzo.web.app/admin` answers 200 with no redirect and the admin headers; `/admin/` answers 301 to `/admin`.
+
+### Still unverified (needs a real device and a real Drive)
+- The hosts the Picker needs (A10) and the "Sign in to your Google Account" inside it.
+- `files.list` of the folders the app can see under `drive.file` (the panel's own list).
+- A 1 GB video: pause, resume, reload and resume; the Drive status answer's `Range` header from the browser (spike S-3 said yes).
+- Worker CPU of `send/start` (it makes a Drive folder: two Drive calls) and `file/start` on the free plan.
+- GPS metadata handling is not changed by this version: files are sent as chosen (R-16 is a hint to choose from Files on a phone).

@@ -1,0 +1,46 @@
+# CONTEXT-v1.3 (APPEND-ONLY: add new entries at the end, never edit or delete an earlier one)
+
+## Entry 2026-12-22 — v1.3.0 build delivered (sender upload, fixes from the live test, link options)
+Built from the owner's `v1_2_1.zip`, four screenshots, `SendTurzo.pdf` and the "Start v1.3.0" list. Approval: "Ok" after the kickoff brief with its default answers (all five slices in v1.3.0; CSP `'unsafe-inline'` for styles on the admin path only; Archived as status `r`; link options a, b, c, d: limits, most sends, page note, opening time; `trailingSlash:false`).
+
+**Found in the owner's list and fixed**
+- `/admin` got a `/` added and nothing else did: Firebase adds `/` only to directory pages (`public/admin/index.html`) when `trailingSlash` is unset, which gave the secret path away. `trailingSlash:false`; header rule `/admin{,/**}` (the old `/admin/**` does not match `/admin`); every `/admin/` in code, tests, smoke and the Drive callback became `/admin` (RULES A11, D-60). Known limit: a stranger can still tell `/admin` (200) from a missing page (404) by status; static hosting cannot vary it.
+- Picker drawn at the bottom of the page and behind the New folder sheet: one cause, the admin CSP `style-src 'self'` refused the Picker's own style sheet and inline styles, so its window had no position or layer. RULES A10 / D-61: `'unsafe-inline'` and `https://www.gstatic.com` in `style-src` on the admin rule only; the gate allows it only for that rule (`INLINE_STYLE_PATHS`).
+- No fallback, error or back for the Picker: `picker.js` now rejects with `PickerError` (`picker_failed`, `picker_timeout`, `picker_blocked`), checks Google's `LOADED` action within 10 seconds, notices a window that is drawn unstyled, lists what the CSP blocked, removes leftovers, and keeps the panel awake (`st-active`). `admin/folder-chooser.js` shows a way-out sheet (Try again, Choose from SendTurzo folders, close) and the list comes from the new `POST /admin/drive/folders`. Drive, the New folder sheet and the link form all use `chooseFolder`.
+- Links list: the hover and the touch tint covered only the left button, with uneven padding. The whole row is now one surface (`.adm-link`), padding equal, actions inside it.
+- Live links: Pause, Resume (quick button on wide screens and in the menu), Archive and Restore (status `r`, D-62).
+- `TURNSTILE_SITE_KEY` plumbing (D-71): `.env.example`, SETUP-GUIDE, and the Worker adds `turnstileKey` to the public link view only when the variable is a well formed value. The value itself is written nowhere.
+- Google Cloud "You need additional access": not code; the signed-in account has no role on `sendturzo`. Steps are in SETUP-GUIDE v1.3.0 section 6.
+
+**Bugs found by reading the code (not on the owner's list)**
+- After the Drive consent returned, `takeDriveResult()` ran after `nav.init()` and its `replaceState(null)` wiped the home history entry's state, so the first back press was not recognised. It now runs first.
+- A Picker that never reported left the Drive screen busy forever with no way out (fixed with the chooser above).
+- The Picker is a cross-origin frame, so browsing in it did not count as activity and the panel could lock after 10 minutes. `st-active` is sent every 30 seconds while it is open (to be confirmed on a real device).
+- While building: the send that fills a `maxSends` link would have been turned away by its own `file/start` and `send/status`, because `full` counted as closed. `full` now stops only new sends (test added). Also, a folder chooser failure of one script left a dead `<script>` tag; it is removed.
+
+**What was built**
+- Link model (`worker/src/links.js`): status `r`; `oa` opening time (the open time counts from it); `fs`, `fc`, `ts` limits (0 = default none / 100 / 20 GB); `ms` most sends and `sc` advisory counter; `nt` note; states `archived`, `scheduled`, `full`; the public view adds `opensAt`, `note`, `limits` and hides archived as stopped.
+- Worker send flow (`worker/src/routes-send.js`, `sends.js`): `link/pass`, `send/start` (name, message, device, subfolder `<Name>_<date>_<time>` in `TIMEZONE`), `file/start` (Drive resumable session, the sender's Origin forwarded, tag `<send>.<file>`), `file/done` (size, tag and parent checked with Drive), `send/end`, `send/status`. Limits are enforced from what the send holds. Records in `snd/<code>/<send>`. See ARCHITECTURE v1.3.0 and SECURITY section 11.
+- Browser engine (`public/js/send/`): see ARCHITECTURE. Chunk size follows speed (`adaptiveChunk` in `core/chunks.js`).
+- Sender page: welcome, step guide, note, name and message, whole-page drop (folders opened), queue with thumbnails, full-screen preview, progress with speed and time left, Pause, Resume, Stop, per-file Retry, done, closed, stopped and "some failed" screens with the contact line, Send more, unfinished-send resume (IndexedDB, file handles on Chromium), Wake Lock, close warning, creator card (replicating the Linkivo card in Rose), muted notice, PWA install button, photo note on touch screens, language and theme as before. `renderLinkState` (admin preview) draws the same screens.
+- Admin: link options group (limits, most sends, note, opening time), Pause / Resume / Archive / Restore, new row design, folder chooser, English strings in `admin-en.json`; Bangla and English sender strings (149 keys each, parity kept).
+- New icons (file kinds, upload, globe, envelope, github from Octicons, MIT).
+- Tests: 268 pass, the gate is green (`node tools/check.mjs --tests`). Browser screens were exercised with a throwaway jsdom script (not in the repo): the sender flow (compose, refusal of an empty file, name required, preview, send, done, Send more, closed link, passcode) and the admin chooser, menus, rows and options all passed.
+
+**Deviations from FEATURES.md and why**
+- R-07 PDF: the CSP has no frame or object source for a blob, so a PDF shows the icon card (D-70).
+- R-10: after a reload the files must be chosen or permitted again (the browser cannot read a file without that); then the upload continues from Drive's offset.
+- R-16: a hint on touch screens only; the file is sent as chosen. EXIF stripping is not done here.
+- File types limit (option e) was not chosen and is not built.
+
+**[verify] (needs the owner's phone and Drive; the sandbox cannot reach Google, Firebase or Cloudflare)**
+1. `curl -I /admin` → 200 with no redirect; `/admin/` → 301 to `/admin`.
+2. The Picker opens as a popup; if not, the "Blocked:" line names the host to add (A10 amendment).
+3. `files.list` under `drive.file` returns the app's folders (`/admin/drive/folders`).
+4. A 1 GB upload with Pause, Resume, offline, reload and resume; Drive's `Range` header readable from the browser.
+5. Worker CPU of `send/start` and `file/start` on the free plan.
+6. Drive refresh token: until the app is "In production" it expires every 7 days (D-40); fix the Cloud IAM first.
+
+**Owner steps**: SETUP-GUIDE "v1.3.0: deploy". Paste the new `worker/worker.js`; set `TIMEZONE`; optionally `TURNSTILE_SITE_KEY`; push; run TESTING "v1.3.0 manual checks".
+
+**Next (v1.4)**: send log and detail, per-IP limits, Turnstile on suspicion, push notifications, kill switch, audit log; the owner's results of the checks above decide any fix first.

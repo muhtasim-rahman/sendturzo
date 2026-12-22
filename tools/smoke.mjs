@@ -100,8 +100,8 @@ export function hostingChecks(site, version, options = {}) {
         must(res.status === 200, `${p} status ${res.status}`);
       }
     }],
-    ['/admin/ overrides referrer, COOP and CSP (later header rule wins)', async () => {
-      const res = await get(`${site}/admin/`);
+    ['/admin overrides referrer, COOP and CSP (later header rule wins)', async () => {
+      const res = await get(`${site}/admin`);
       must(res.status === 200, `status ${res.status}`);
       headerIssues(res, HUB_HEADERS);
       must((await res.text()).includes('data-route="admin"'), 'not the admin page');

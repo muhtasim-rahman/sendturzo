@@ -1,6 +1,6 @@
 /*
  * Purpose: every number that shapes the admin door in one place: token lifetimes, lockout windows, limits.
- * Added: v1.1.0 (device and v1.2 burst numbers added in v1.2.0)
+ * Added: v1.1.0 (device and v1.2 burst numbers added in v1.2.0; the sender's numbers in v1.3.0)
  * Notes: times are seconds. Changing a value here changes behaviour without touching logic; docs/SECURITY.md lists them.
  *   The idle lock of 10 minutes is enforced twice: the page locks itself, and the session token itself expires after
  *   sessionIdleSec without a refresh, so a tampered page cannot keep a session alive.
@@ -19,5 +19,8 @@ export const POLICY = Object.freeze({
   deviceTouchSec: 86400, // last-use and expiry are written at most once a day, so resuming costs one read
   doorFails: Object.freeze({ limit: 30, windowSec: 3600 }), // wrong door guesses per IP per hour
   loginFails: Object.freeze({ limit: 10, windowSec: 3600 }), // refused Google sign-ins per IP per hour
-  burst: Object.freeze({ door: 20, login: 12, pin: 12, session: 60, admin: 60, hello: 60, resume: 20, link: 60, drive: 30 }), // per IP per minute, in-isolate guard
+  passFails: Object.freeze({ limit: 10, windowSec: 3600 }), // wrong link passcodes per address and link per hour (v1.3.0)
+  passSec: 86400, // a correct passcode is remembered by the sender's page for a day (v1.3.0, R-02)
+  sendSec: 259200, // a send may take at most 3 days from its start; the token for adding files lasts that long (v1.3.0)
+  burst: Object.freeze({ door: 20, login: 12, pin: 12, session: 60, admin: 60, hello: 60, resume: 20, link: 60, drive: 30, pass: 12, send: 30, file: 120 }), // per IP per minute, in-isolate guard
 });

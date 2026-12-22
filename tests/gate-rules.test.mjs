@@ -142,7 +142,7 @@ const BASE_CSP = `default-src 'self'; script-src 'self'; connect-src 'self' ${WO
 const HUB_CSP = `default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' ${WORKER} https://accounts.google.com/gsi/`;
 
 test('third-party paths: the Worker is not third party, /admin/** may add Google hosts', () => {
-  const rules = [{ source: '**', headers: csp(BASE_CSP) }, { source: '/admin/**', headers: csp(HUB_CSP) }];
+  const rules = [{ source: '**', headers: csp(BASE_CSP) }, { source: '/admin{,/**}', headers: csp(HUB_CSP) }];
   assert.deepEqual(R.checkThirdPartyPaths(rules, WORKER), []);
 });
 
@@ -150,11 +150,11 @@ test('third-party paths: the global CSP and other paths may not name a third-par
   const global = [{ source: '**', headers: csp(HUB_CSP) }];
   assert.match(R.checkThirdPartyPaths(global, WORKER)[0], /global CSP script-src names the third-party host https:\/\/accounts\.google\.com/);
   const other = [{ source: '**', headers: csp(BASE_CSP) }, { source: '/send/**', headers: csp(HUB_CSP) }];
-  assert.match(R.checkThirdPartyPaths(other, WORKER)[0], /only \/admin\/\*\* may add third-party hosts/);
+  assert.match(R.checkThirdPartyPaths(other, WORKER)[0], /only \/admin\{,\/\*\*\} may add third-party hosts/);
 });
 
 test('third-party paths: a host outside the allow-list is refused even on /admin/**', () => {
-  const rules = [{ source: '/admin/**', headers: csp(`${HUB_CSP}; img-src https://cdn.example`) }];
+  const rules = [{ source: '/admin{,/**}', headers: csp(`${HUB_CSP}; img-src https://cdn.example`) }];
   assert.match(R.checkThirdPartyPaths(rules, WORKER)[0], /cdn\.example is not on the host allow-list/);
 });
 
@@ -199,4 +199,13 @@ test('verification file: only the exact line Google gives is accepted, and only 
 test('string keys: literal admin and hub keys are found, built ones are skipped', () => {
   const hits = R.findStringKeys("t('admin.links.title'); ctx.t(\"hub.pin.expired\"); t(`admin.nav.${x}`); t('send.ready.title'); other('admin.x')");
   assert.deepEqual(hits.map((h) => h.key), ['admin.links.title', 'hub.pin.expired']);
+});
+
+/* ---------- v1.3.0 (RULES A10): inline styles only on the admin path, never inline scripts ---------- */
+test('A10: unsafe-inline in style-src is allowed only when the admin path rule asks for it', () => {
+  const withStyle = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://www.gstatic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  assert.ok(R.checkCsp(withStyle, null).length >= 1, 'refused on any other path');
+  assert.deepEqual(R.checkCsp(withStyle, null, { styleInline: true }), []);
+  assert.ok(R.checkCsp(withStyle.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"), null, { styleInline: true }).length >= 1, 'inline scripts stay refused');
+  assert.deepEqual(R.INLINE_STYLE_PATHS, ['/admin{,/**}']);
 });

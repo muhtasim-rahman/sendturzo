@@ -39,7 +39,7 @@ function fakeSite(version) {
     if (p === '/app.json') return res(200, base, JSON.stringify({ version }));
     if (p === '/sw.js') return res(200, { ...base, 'cache-control': 'no-cache' }, `const VERSION = '${version}';`);
     if (p.startsWith('/send/')) return res(200, base, '<html>');
-    if (p === '/admin/') return res(200, hub, '<body data-route="admin">');
+    if (p === '/admin') return res(200, hub, '<body data-route="admin">');
     if (p.startsWith('/nope-')) return res(404, base, '<body data-route="404">');
     return res(404, base, '');
   };

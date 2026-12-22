@@ -26,7 +26,7 @@ Drive connect (OAuth code flow in the Worker, encrypted refresh token in RTDB), 
 Done when: a link made in the admin panel opens on `/send/<code>` as a ready screen.
 **Delivered as v1.2.0 (2026-12-19)** together with a first slice the owner asked for: remembered devices and `/admin`, and the invite code sheet (slice 0, see CONTEXT-v1.2). Also in it: `/privacy/` and a description on the landing page for Google's branding check (the Terms page was dropped by the owner). Not in it: sending files (v1.3), limits (v1.4), several Drive accounts (stored per account already, one is used).
 
-### v1.3 Sender upload (`/send`)
+### v1.3 Sender upload (`/send`) (delivered as v1.3.0, 2026-12-22; see CONTEXT-v1.3)
 All states (loading, invalid, expired, paused, stopped, full, passcode), name/message, drag and drop on the whole page, queue with thumbnails, full-screen preview (image, video, audio, text, PDF, others as icon), remove items, step guide, upload engine (chunks, 2 to 3 files at a time, pause/resume/stop/retry, resume after reload, wake lock, speed and ETA, integrity check), subfolder per send, done/error screens with the contact line, muted record notice, creator card above the footer, PWA install, send again. Worker send endpoints and send log.
 Done when: a 1 GB video from the owner's phone uploads with pause, resume and a reload in the middle; the file appears in `<default>/<Name>_<date>_<time>/` byte-identical.
 

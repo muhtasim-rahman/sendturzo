@@ -1,7 +1,8 @@
 /*
  * Purpose: the create / edit screen of one send link: name, address, how long it is open, folder, options, the sender's form, passcode,
  *   language and (when editing) status and delete, with a live preview of what the sender will see.
- * Added: v1.2.0 (open time as chips and a custom amount, unsaved-work check, duplicate and new-folder in v1.2.1)
+ * Added: v1.2.0 (open time as chips and a custom amount, unsaved-work check, duplicate and new-folder in v1.2.1; limits, note, opens-at and the
+ *   archived status in v1.3.0, with the folder chooser that has a way out when the Picker fails)
  * Notes: the form builds its DOM once and updates it in place (typing never loses focus). `isDirty()` compares the choices with how they
  *   started, so the panel can ask before unsaved work is lost (back button, Cancel, another section, reload). `template` starts a new
  *   link from an existing one (Duplicate): everything but the code and the passcode is copied. Only the fields that changed are sent when
@@ -11,16 +12,17 @@
  */
 import { el, clear, add, confirmSheet, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, deleteLink, drivePicker, saveLink } from '../core/api.js';
+import { ApiError, deleteLink, saveLink } from '../core/api.js';
 import { loadStrings, translate } from '../core/lang.js';
 import { formatLeft, formatMoment } from '../core/format.js';
 import { renderLinkState } from '../pages/send-ready.js';
-import { chooseFromDrive } from './picker.js';
+import { chooseFolder } from './folder-chooser.js';
+import { buildLinkOptions } from './link-options.js';
 import { openShare } from './link-share.js';
 import { mountDuration } from './duration.js';
 import { openFolderSheet } from './folder-sheet.js';
 
-const ERRORS = { bad_code: 'admin.links.errors.badCode', reserved_code: 'admin.links.errors.reserved', code_taken: 'admin.links.errors.taken', bad_passcode: 'admin.links.errors.passcode', bad_days: 'admin.duration.tooLong', bad_ttl: 'admin.duration.tooLong', folder_unavailable: 'admin.drive.folderUnavailable', drive_not_ready: 'admin.links.errors.driveNotReady', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', too_many_links: 'admin.links.errors.tooMany', picker_not_configured: 'admin.drive.pickerOff' };
+const ERRORS = { bad_code: 'admin.links.errors.badCode', reserved_code: 'admin.links.errors.reserved', code_taken: 'admin.links.errors.taken', bad_passcode: 'admin.links.errors.passcode', bad_days: 'admin.duration.tooLong', bad_ttl: 'admin.duration.tooLong', folder_unavailable: 'admin.drive.folderUnavailable', drive_not_ready: 'admin.links.errors.driveNotReady', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', too_many_links: 'admin.links.errors.tooMany', picker_not_configured: 'admin.drive.pickerOff', bad_limit: 'admin.links.errors.badLimit', bad_opens: 'admin.links.errors.badOpens' };
 const CODE = /^[a-z0-9_-]{6,24}$/;
 const DEFAULT_OPEN = 7 * 86400;
 const strings = {};
@@ -56,6 +58,13 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     passcode: '',
     language: from ? from.language : '',
     status: link ? link.status : 'a',
+    limitFileSize: from ? from.limits.fileSize : 0,
+    limitFiles: from ? from.limits.files : 0,
+    limitTotal: from ? from.limits.total : 0,
+    maxSends: from ? from.maxSends : 0,
+    note: from ? from.note : '',
+    opensAt: link ? link.opensAt : 0,
+    opensTouched: false,
   };
   const startState = JSON.stringify(s);
   let saved = false;
@@ -103,7 +112,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     const tt = await previewT();
     if (mine !== paintSeq) return;
     const open = s.ttl ?? Math.max(3600, (link ? link.expires : 0) - Math.floor(Date.now() / 1000));
-    renderLinkState(previewHost, tt, { ok: true, state: 'ready', expires: Math.floor(Date.now() / 1000) + open, passcode: s.passcodeOn, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock, requireName: s.requireName, requireMessage: s.requireMessage, sendAgain: s.sendAgain }, { lang: s.language || ctx.lang });
+    renderLinkState(previewHost, tt, { ok: true, state: 'ready', expires: Math.floor(Date.now() / 1000) + open, passcode: s.passcodeOn, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock, requireName: s.requireName, requireMessage: s.requireMessage, sendAgain: s.sendAgain, note: s.note, limits: { fileSize: s.limitFileSize, files: s.limitFiles || 100, total: s.limitTotal || 20 * 1024 ** 3 } }, { lang: s.language || ctx.lang, preview: true });
   }
   const changed = (fn) => (value) => {
     fn(value);
@@ -157,7 +166,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
 
   async function pickOther() {
     try {
-      const picked = await chooseFromDrive(ctx, api, drivePicker);
+      const picked = await chooseFolder(ctx, api);
       if (!picked) return;
       s.folder = picked;
       s.folderTouched = true;
@@ -194,7 +203,8 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
 
   /* ---------- saving ---------- */
   function readBody(extra = {}) {
-    const body = { label: s.label, subfolder: s.subfolder, sendAgain: s.sendAgain, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock && Boolean(s.prefillName || s.prefillMessage), requireName: s.requireName, requireMessage: s.requireMessage, language: s.language, ...extra };
+    const body = { label: s.label, subfolder: s.subfolder, sendAgain: s.sendAgain, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock && Boolean(s.prefillName || s.prefillMessage), requireName: s.requireName, requireMessage: s.requireMessage, language: s.language, maxFileSize: s.limitFileSize, maxFiles: s.limitFiles, maxTotal: s.limitTotal, maxSends: s.maxSends, note: s.note, ...extra };
+    if (s.opensTouched) body.opensAt = s.opensAt;
     if (!edit) body.ttl = s.ttl;
     else if (s.ttlTouched && s.ttl !== null) body.ttl = s.ttl;
     if (s.code) body.code = s.code;
@@ -261,11 +271,13 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
 
   /* ---------- the page ---------- */
   lockRow.append(toggle('lf-lock', t('admin.links.lock'), t('admin.links.lockHint'), s.lock, (v) => { s.lock = v; paintPreview(); }));
+  const options = buildLinkOptions(ctx, s, { changed });
   const form = el(
     'div',
     { class: 'adm-form' },
     group(t('admin.links.groupBasics'), text('lf-label', t('admin.links.label'), s.label, (v) => { s.label = v; }, { maxlength: '40', placeholder: t('admin.links.labelPlaceholder') }), text('lf-code', t('admin.links.address'), s.code, (v) => { s.code = v.trim().toLowerCase(); }, { maxlength: '24', autocapitalize: 'off', spellcheck: 'false', placeholder: edit ? link.code : t('admin.links.addressPlaceholder'), hint: t(edit ? 'admin.links.addressEditHint' : 'admin.links.addressHint') }), edit ? el('button', { class: 'ui-btn ui-btn-quiet adm-inline', type: 'button', on: { click: regenerate } }, icon('rotate', { size: 16 }), t('admin.links.regen')) : null),
     group(t('admin.links.groupOpen'), daysBox),
+    options.opens,
     group(t('admin.links.groupFolder'), folderBox, toggle('lf-sub', t('admin.links.subfolder'), t('admin.links.subfolderHint'), s.subfolder, (v) => { s.subfolder = v; }), toggle('lf-again', t('admin.links.sendAgain'), t('admin.links.sendAgainHint'), s.sendAgain, changed((v) => { s.sendAgain = v; }))),
     group(
       t('admin.links.groupSender'),
@@ -275,8 +287,10 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
       toggle('lf-rn', t('admin.links.requireName'), '', s.requireName, changed((v) => { s.requireName = v; })),
       toggle('lf-rm', t('admin.links.requireMessage'), '', s.requireMessage, changed((v) => { s.requireMessage = v; })),
     ),
+    options.limits,
+    options.note,
     group(t('admin.links.groupAccess'), passBox, segmented('lf-lang', t('admin.links.language'), [{ value: '', label: t('admin.links.langAuto') }, { value: 'en', label: 'English' }, { value: 'bn', label: 'বাংলা' }], s.language, changed((v) => { s.language = v; })), el('p', { class: 'ui-hint', text: t('admin.links.languageHint') })),
-    edit ? group(t('admin.links.groupStatus'), segmented('lf-status', t('admin.links.groupStatus'), [{ value: 'a', label: t('admin.links.status.a') }, { value: 'p', label: t('admin.links.status.p') }, { value: 'x', label: t('admin.links.status.x') }], s.status, (v) => { s.status = v; })) : null,
+    edit ? group(t('admin.links.groupStatus'), segmented('lf-status', t('admin.links.groupStatus'), [{ value: 'a', label: t('admin.links.status.a') }, { value: 'p', label: t('admin.links.status.p') }, { value: 'x', label: t('admin.links.status.x') }, { value: 'r', label: t('admin.links.status.r') }], s.status, (v) => { s.status = v; })) : null,
     edit ? el('button', { class: 'ui-btn ui-btn-danger adm-inline', type: 'button', on: { click: remove } }, icon('trash-can', { size: 16 }), t('admin.links.delete')) : null,
   );
 

@@ -30,7 +30,8 @@ GitHub repo (private), Firebase project `sendturzo`, Cloudflare Worker `sendturz
 | `TOKEN_KEY` | Secret | v1.2 | নিজে বানানো random |
 | `DEFAULT_FOLDER_ID` | Text | v1.2 | private `.env`-এর `DRIVE_DEFAULT_FOLDER_ID` |
 | `PICKER_API_KEY` | Text | v1.2 | Google Cloud → Credentials → API key (নিচের v1.2.0 ধাপ ৩)। Worker এটা শুধু admin-কে দেয় |
-| `TIMEZONE` | Text | v1.3 (v1.2.0-এ লাগে না) | `Asia/Dhaka`; v1.3-এ ফোল্ডারের নামে তারিখ বসাতে লাগবে |
+| `TIMEZONE` | Text | v1.3 (এখন লাগবে) | `Asia/Dhaka`; প্রতিটি send-এর ফোল্ডারের নামে তারিখ-সময় বসাতে লাগে। না দিলে UTC সময় বসবে |
+| `TURNSTILE_SITE_KEY` | Text | v1.3 (বসানো যাবে), v1.4-এ ব্যবহার | Cloudflare → Turnstile → তোমার widget-এর Site key (public, secret না)। Worker এটা sender-এর পাতাকে দেয়; মানটা repo বা zip-এ লেখা নেই (D-17) |
 | `TURNSTILE_SECRET` | Secret | v1.4 | Cloudflare Turnstile widget |
 
 Random মান বানানোর উপায় (Termux বা কম্পিউটারে, Node থাকলে): `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`। প্রতিটার জন্য আলাদা আলাদা মান।
@@ -182,6 +183,27 @@ Admin এখন শুধু `https://sendturzo.web.app/admin/`-এ। প্র
 `docs/TESTING.md`-এর "v1.2.1 manual checks" ধরে দেখো। বিশেষ করে ফোনে back button, unsaved form, Archived/Reopen, নতুন folder।
 ### ৬. Turnstile (কিছু করার নেই এখন)
 `TURNSTILE_SECRET` Cloudflare-এ রাখা ঠিক আছে। Site key (public) আলাদা: v1.4-এ লাগবে, তখন private `.env`-এ `TURNSTILE_SITE_KEY` নামে থাকবে, repo-তে না। Secret key আর কোথাও paste কোরো না।
+
+## v1.3.0: deploy করার ধাপ (এই build-এর জন্য)
+### ১. Project-এ zip বসাও
+তুমি যেভাবে করো: project-এর root-এর সব ফোল্ডার, ফাইল আর সাবফোল্ডার মুছে zip "Extract here"। এই zip-এ **পুরো project** আছে, তাই এবার (আর কখনোই) আলাদা "মোছার তালিকা" নেই।
+### ২. Worker বদলাও (হাতে paste, আগের মতোই)
+`@ Creator/worker/worker.js` খুলে পুরোটা Cloudflare-এর `sendturzo` Worker-এ paste করে Deploy দাও। এই version-এ Worker-এ নতুন route এসেছে (`/link/pass`, `/send/*`, `/file/*`, `/admin/drive/folders`), তাই এটা বাদ দেওয়া যাবে না।
+### ৩. Cloudflare variable
+- `TIMEZONE` (Text) = `Asia/Dhaka`। এখন লাগবে: না দিলে ফোল্ডারের নামে UTC সময় বসবে।
+- `TURNSTILE_SITE_KEY` (Text, secret না) = তোমার Turnstile site key। ব্যবহার হবে v1.4-এ, এখন বসালে ক্ষতি নেই। একই মান তোমার private `.env`-এও রাখো। (`TURNSTILE_SECRET` আলাদা, Secret হিসেবেই থাকবে।)
+### ৪. Site push করো
+আগের মতোই `git push`; Action Hosting deploy করবে। এই version-এ `firebase.json` বদলেছে (`trailingSlash:false`, admin path-এর header rule `/admin{,/**}`), তাই CI-র deploy শেষ হওয়া পর্যন্ত অপেক্ষা করো।
+### ৫. প্রথম চালানো
+`docs/TESTING.md`-এর "v1.3.0 manual checks" ক্রমে করো। গুরুত্বপূর্ণ তিনটি:
+1. `/admin` লিখলে address-এ `/` যোগ হবে না। `curl -I https://sendturzo.web.app/admin` → 200, redirect নেই।
+2. Drive → Choose folder: Google-এর window পাতার উপরে popup হয়ে আসবে। না এলে ১০ সেকেন্ডে আমাদের নিজের sheet আসবে; তাতে "Blocked: ..." লাইন থাকলে **ওই লাইনটা** আমাকে পাঠাও (CSP-র কোন host আটকাচ্ছে সেটা সেখানেই লেখা)।
+3. Picker-এর ভেতরে "Sign in to your Google Account" এলে: তোমার browser-এ যে Google account-এ Drive আছে (`p***@gmail.com`) সেটা signed-in আছে কি না দেখো; অন্য account হলে ওটাতে sign in করো।
+### ৬. Google Cloud: "You need additional access" (Branding page)
+এটা code-এর সমস্যা না। যে account দিয়ে Cloud Console-এ ঢুকেছ, `sendturzo` project-এ তার কোনো role নেই (লাগে Owner, Editor, বা OAuth Config Editor; screen-এ দেখানো "Support User" চেয়ো না)।
+1. Console-এর ডান উপরের avatar দেখো, কোন account-এ আছ। project সম্ভবত অন্য account (যেটা দিয়ে Firebase project বানিয়েছিলে) দিয়ে বানানো; ওটাতে ঢোকো।
+2. IAM & Admin → IAM → Grant access → তোমার admin Gmail → role Owner (শুধু branding লাগলে OAuth Config Editor)।
+3. Branding page reload করো। (App "In production" না হলে Drive-এর refresh token ৭ দিনে মরে, তাই এটা জরুরি।)
 
 ## v1.3 শুরুর আগে
 - সম্ভব হলে Turnstile এখনই বানাও (v1.4-এ লাগবে): Cloudflare → Turnstile → Add widget → hostname `sendturzo.web.app`, mode Managed। Site key public, secret key পরে `TURNSTILE_SECRET`।

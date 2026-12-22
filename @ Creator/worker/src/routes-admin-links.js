@@ -1,6 +1,6 @@
 /*
  * Purpose: the admin side of send links: list, save (create, edit, custom or new code), change status, delete.
- * Added: v1.2.0 (open time as ttl and extend in v1.2.1)
+ * Added: v1.2.0 (open time as ttl and extend in v1.2.1; archive, opens-at, limits and the note in v1.3.0)
  * Notes: every route needs an admin session. Creating a link needs Drive to be connected with a main folder (`cfg/drive.d`), because
  *   a link that cannot receive files would only confuse a sender. A different folder for one link is verified with Drive first and
  *   its name is saved with it, so listing links never calls Drive. Regenerating a link gives it a new code and removes the old one
@@ -45,7 +45,7 @@ async function save(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 4096);
   if (!body) throw bad();
-  const parsed = readLinkFields(body);
+  const parsed = readLinkFields(body, ctx.nowSec());
   if (parsed.error) throw new HttpError(400, parsed.error);
   if (body.orig !== undefined && !(typeof body.orig === 'string' && CODE.test(body.orig))) throw bad();
   if (body.code !== undefined && typeof body.code !== 'string') throw bad();
@@ -73,14 +73,15 @@ async function save(ctx) {
 
   const link = existing ? { ...existing } : freshLink(fields, now);
   if (existing) {
-    for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg']) if (key in fields) link[key] = fields[key];
-    if ('ttl' in fields) link.e = now + fields.ttl;
+    for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg', 'fs', 'fc', 'ts', 'ms', 'nt', 'oa']) if (key in fields) link[key] = fields[key];
+    if ('ttl' in fields) link.e = Math.max(now, link.oa || 0) + fields.ttl;
     if ('extend' in fields) {
       const end = Math.max(Number(link.e) || 0, now) + fields.extend;
       if (end - now > MAX_TTL) throw new HttpError(400, 'bad_ttl');
       link.e = end;
     }
     link.u = now;
+    if (link.oa > 0 && link.oa >= link.e) throw new HttpError(400, 'bad_opens');
   }
   if ('passcode' in fields) {
     if (fields.passcode === null) {

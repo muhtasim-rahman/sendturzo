@@ -1,16 +1,16 @@
 /*
  * Purpose: the "Drive" view of the panel: connect or reconnect the owner's Google Drive, see the storage left, choose the main folder
- *   (with the Google Picker, the default folder, or a new folder with a name and a place the owner picks), and disconnect.
- * Added: v1.2.0 (new folder with a chosen name and place, and the safe child helpers, in v1.2.1)
+ *   (with the Google Picker or, when it will not open, the panel's own list, the default folder, or a new folder with a name and a place the owner picks), and disconnect.
+ * Added: v1.2.0 (new folder with a chosen name and place, and the safe child helpers, in v1.2.1; the folder chooser with its way-out in v1.3.0)
  * Notes: SendTurzo asks Google for one narrow permission only (`drive.file`: files it creates or that are chosen here), and says so on the
  *   screen. Connecting leaves the site and comes back to /admin/#drive=ok (admin/app.js shows the result). When variables are missing in the
  *   Worker the screen names them (names only). Every call goes through `api.callAdmin`.
  */
 import { el, fill, skeleton, errorView, confirmSheet, announce, toast } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, driveConnect, driveDisconnect, driveFolder, drivePicker, driveStatus } from '../core/api.js';
+import { ApiError, driveConnect, driveDisconnect, driveFolder, driveStatus } from '../core/api.js';
 import { formatBytes } from '../core/format.js';
-import { chooseFromDrive } from './picker.js';
+import { chooseFolder } from './folder-chooser.js';
 import { openFolderSheet } from './folder-sheet.js';
 
 const FOLDER_MESSAGES = { folder_unavailable: 'admin.drive.folderUnavailable', picker_not_configured: 'admin.drive.pickerOff', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', drive_not_connected: 'admin.drive.notConnected' };
@@ -73,7 +73,7 @@ export function mountDrive(ctx, host, api) {
   });
 
   const choose = () => act(async () => {
-    const picked = await chooseFromDrive(ctx, api, drivePicker);
+    const picked = await chooseFolder(ctx, api);
     if (!picked) return;
     await api.callAdmin((token) => driveFolder(token, { id: picked.id }));
     say('admin.drive.folderSaved');

@@ -51,3 +51,6 @@ SendTurzo/
 
 ## v1.2.1 note (2026-12-20)
 The Worker's tests and tools moved from `@ Creator/worker/` to `@ Creator/tests/` and `@ Creator/tools/` (they sit beside, not inside, the Worker folder); `worker/worker.js` is always the newest file and every version is also stored in `worker/history/`. `wrangler.toml` was removed (the Worker is pasted into the dashboard). Admin strings are `public/i18n/admin-en.json` (English only).
+
+## v1.3.0 note (2026-12-22)
+New in `public/js/send/`: `uploader.js`, `drive-put.js`, `speed.js`, `files.js`, `collect.js`, `thumbs.js`, `preview.js`, `compose.js`, `sending.js`, `view-state.js`, `creator.js`, `keepawake.js`, `resume-store.js`. New in `public/js/admin/`: `folder-chooser.js`, `link-options.js`. New asset: `public/assets/creator-photo.png`. New in `@ Creator/worker/src/`: `sends.js`, `routes-send.js`. New tests: `links-v130.test.mjs`, `sends.test.mjs`, `send-flow.test.mjs` (in `@ Creator/tests/`), `uploader.test.mjs`, `send-core.test.mjs` (in `tests/` at the project root). `public/admin/index.html` is served at `/admin` (RULES A11). Nothing needs deleting by hand: the owner clears the project root before extracting, so every zip is the whole project.

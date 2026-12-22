@@ -378,7 +378,7 @@ export function parseCsp(value) {
   return map;
 }
 
-export function checkCsp(value, apiOrigin) {
+export function checkCsp(value, apiOrigin, { styleInline = false } = {}) {
   const issues = [];
   const csp = parseCsp(value);
   for (const needed of ['default-src', 'base-uri', 'form-action', 'frame-ancestors']) {
@@ -386,7 +386,9 @@ export function checkCsp(value, apiOrigin) {
   }
   if (csp.has('frame-ancestors') && !csp.get('frame-ancestors').includes("'none'")) issues.push("CSP frame-ancestors must be 'none'");
   for (const [name, tokens] of csp) {
-    if (tokens.includes("'unsafe-inline'") || tokens.includes("'unsafe-eval'")) issues.push(`CSP ${name} allows unsafe-inline or unsafe-eval`);
+    // RULES A10 (v1.3.0): only the admin path rule may allow inline STYLES, for Google's Picker window. Scripts never.
+    const inlineOk = styleInline && name === 'style-src';
+    if ((tokens.includes("'unsafe-inline'") && !inlineOk) || tokens.includes("'unsafe-eval'")) issues.push(`CSP ${name} allows unsafe-inline or unsafe-eval`);
     if (tokens.includes('*')) issues.push(`CSP ${name} allows any host`);
   }
   for (const token of csp.get('script-src') ?? []) {
@@ -400,7 +402,9 @@ export function checkCsp(value, apiOrigin) {
 }
 
 /** Path rules that may carry a CSP with third-party hosts (D-22). v1.4 adds the receiver page for Turnstile. */
-export const THIRD_PARTY_PATHS = ['/admin/**'];
+export const THIRD_PARTY_PATHS = ['/admin{,/**}'];
+/** The one path rule that may allow inline styles (A10). */
+export const INLINE_STYLE_PATHS = ['/admin{,/**}'];
 /** v1.2.0: frames the Google Picker opens (not scripts), allowed on the admin path only. */
 export const PICKER_FRAME_ORIGINS = ['https://docs.google.com', 'https://content.googleapis.com'];
 

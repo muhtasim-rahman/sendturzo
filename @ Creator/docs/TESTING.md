@@ -47,3 +47,20 @@ Door and claim (do these first, right after the deploy and before anyone else co
 - Scrollbar (desktop mouse only): hover the right edge, drag the thumb, click above and below the thumb, press and hold; the page width never changes between a short and a long section. On a phone the native bar stays.
 - Look at the panel in light and dark on a phone width (about 360px) and a wide window: bottom bar versus side column, link rows, chips, sheets.
 - Search Console shows the property as verified; after about 24 hours the Google Cloud branding re-check is requested.
+
+## v1.3.0: what the automated tests cover now
+In `@ Creator/tests/`: `links-v130.test.mjs` (archive, opening time, limits, note, Turnstile key), `sends.test.mjs` (the pure rules), `send-flow.test.mjs` (every sender route against the fake Drive: folders, limits, passcode, closed links, Pause reaching a running send, integrity, what is stored and what is not), in `tests/` at the project root: `uploader.test.mjs` (the engine: chunks, retry and resync, dead session, pause, owner's stop, integrity, three at once, removing, stopping, resuming after a reload), `send-core.test.mjs` (speed, adaptive chunk, Drive answers, XHR transport, file kinds, matching a file again), and the gate and smoke tests for `trailingSlash`, `/admin{,/**}` and the style-only CSP exception. The browser screens are drawn by code the sandbox cannot run in a real browser; they were exercised with a throwaway jsdom script (not part of the repo, it would need a dependency).
+
+## v1.3.0 manual checks (a real phone and a real desktop browser)
+1. `/admin` (type it without a slash): the address stays `/admin`, no redirect, same as `/anything` except the page. `/admin/` goes to `/admin`.
+2. Drive screen, Choose folder: Google's window opens as a popup over the page, not at the bottom. Close it with its X: nothing is stuck. Block `apis.google.com` (or go offline) and try again: after at most 10 seconds the way-out sheet opens with Try again and Choose from SendTurzo folders. Note the "Blocked:" line if there is one.
+3. New folder sheet: Choose a place opens the Picker above the sheet.
+4. Link list: hover tints the whole row; the copy, QR and menu buttons sit inside the row. On a wide screen a Pause / Resume button shows. Menu: Pause, Resume, Archive; Archived tab: Restore (or Reopen for a link whose time ended).
+5. Link form: limits, note, opening time. A link that opens later shows "Opens ..." to the sender and the open time counts from then.
+6. Sender, phone: choose a few photos and one big video (about 1 GB). Preview a photo, a video, a text file. Send. Watch speed and time left. Pause, Resume. Turn the connection off for 20 seconds and on again. Reload in the middle, Continue, choose the same files if asked.
+7. Sender, desktop Chromium: drop a folder; reload during a send, Continue asks one permission and carries on.
+8. From the admin, Pause the link while a send runs: within a minute the sender sees "The owner paused this link" and what was sent stays in Drive.
+9. Check Drive: one folder `<Name>_<date>_<time>` per send, files complete; open one photo and check its details if you need them kept (R-16 is only a hint on phones).
+10. Limits: a link with a 1 MB file limit refuses a 2 MB file with the reason; a link with 1 send is full for the second person and still works for the first.
+11. Passcode link: wrong passcode, right passcode, reload (no new passcode asked for a day), change the passcode in the admin and Send (asks again).
+12. Dark and light, Bangla and English, 360 px wide, keyboard only (Tab, Enter, Escape in the preview).
