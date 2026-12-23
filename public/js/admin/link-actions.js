@@ -33,6 +33,7 @@ export function openTimeSheet(ctx, api, link, { archived, onDone }) {
 
   const picker = mountDuration(ctx, {
     value: null,
+    base: () => Math.max(link.expires, nowSec()),
     label: t('admin.links.addTime'),
     idPrefix: 'ts',
     onChange: (value) => {
@@ -54,11 +55,11 @@ export function openTimeSheet(ctx, api, link, { archived, onDone }) {
     status.classList.remove('adm-status-bad');
     status.textContent = t('admin.links.saving');
     try {
-      await api.callAdmin((token) => saveLink(token, { orig: link.code, extend: seconds }));
+      const res = await api.callAdmin((token) => saveLink(token, { orig: link.code, extend: seconds }));
       sheet.close();
       toast(t(archived ? 'admin.links.reopened' : 'admin.links.extended'), { ms: 3500 });
       announce(t(archived ? 'admin.links.reopened' : 'admin.links.extended'));
-      onDone();
+      onDone(res.link);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
       const key = error instanceof ApiError && ERRORS[error.code] ? ERRORS[error.code] : 'hub.errors.generic';
@@ -101,22 +102,71 @@ export async function deleteWithConfirm(ctx, api, link) {
   }
 }
 
+/** The width from which the list shows more buttons and the menu opens beside its button (the same as admin.css). */
+const WIDE = '(min-width: 640px)';
+
+/** A small list beside `anchor`; a press anywhere else, Escape, scrolling or resizing closes it. */
+function popover(anchor, rows) {
+  const box = el('ul', { class: 'adm-menu adm-pop' }, rows);
+  const off = () => {
+    box.remove();
+    anchor.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', key, true);
+    window.removeEventListener('scroll', off, true);
+    window.removeEventListener('resize', off);
+    window.removeEventListener('popstate', off);
+  };
+  const outside = (event) => {
+    if (!box.contains(event.target) && !anchor.contains(event.target)) off();
+  };
+  const key = (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    off();
+    anchor.focus();
+  };
+  document.body.append(box);
+  const at = anchor.getBoundingClientRect();
+  const height = box.offsetHeight;
+  box.style.right = `${Math.max(8, document.documentElement.clientWidth - at.right)}px`;
+  box.style.top = `${at.bottom + height + 8 > window.innerHeight ? Math.max(8, at.top - height - 4) : at.bottom + 4}px`;
+  anchor.setAttribute('aria-expanded', 'true');
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('keydown', key, true);
+  window.addEventListener('scroll', off, true);
+  window.addEventListener('resize', off);
+  window.addEventListener('popstate', off);
+  box.querySelector('button')?.focus({ preventScroll: true });
+  return { close: off };
+}
+
 /**
- * The "more" menu of a link: big touch rows with an icon, a label and a short hint.
+ * The "more" menu of a link: only what has no button of its own in the row. A sheet on a phone, a small list beside the button when the
+ * screen is wide.
  * @param {object} ctx
  * @param {object} link
- * @param {{archived: boolean, edit: Function, share: Function, copy: Function, extend: Function, duplicate: Function, remove: Function, pause: Function, resume: Function, archive: Function, restore: Function}} actions
+ * @param {{archived: boolean, anchor?: HTMLElement, edit: Function, extend: Function, duplicate: Function, remove: Function, pause: Function, resume: Function, archive: Function}} actions
  */
-export function openLinkMenu(ctx, link, { archived, edit, share, copy, extend, duplicate, remove, pause, resume, archive, restore }) {
+export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplicate, remove, pause, resume, archive }) {
   const { t } = ctx;
-  let sheet = null;
+  const wide = Boolean(anchor) && window.matchMedia(WIDE).matches;
+  let open = null;
   const item = (iconName, label, hint, run, danger = false) =>
-    el('li', {}, el('button', { class: `adm-menu-item${danger ? ' is-danger' : ''}`, type: 'button', on: { click: () => { sheet.close(); run(); } } }, el('span', { class: 'adm-menu-icon' }, icon(iconName, { size: 18 })), el('span', { class: 'adm-menu-text' }, el('span', { class: 'adm-menu-label', text: label }), hint ? el('span', { class: 'adm-muted', text: hint }) : null)));
-  const manual = link.status === 'r';
+    el('li', {}, el('button', { class: `adm-menu-item${danger ? ' is-danger' : ''}`, type: 'button', on: { click: () => { open.close(); run(); } } }, el('span', { class: 'adm-menu-icon' }, icon(iconName, { size: 18 })), el('span', { class: 'adm-menu-text' }, el('span', { class: 'adm-menu-label', text: label }), hint && !wide ? el('span', { class: 'adm-muted', text: hint }) : null)));
   const paused = link.status === 'p' || link.status === 'x';
+  const common = [item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate)];
   const rows = archived
-    ? [manual ? item('rotate', t('admin.links.restore'), t('admin.links.restoreHint'), restore) : item('rotate', t('admin.links.reopen'), t('admin.links.reopenHint'), extend), item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate), item('pen', t('admin.links.editTitle'), '', edit), item('trash-can', t('admin.links.delete'), '', remove, true)]
-    : [item('pen', t('admin.links.editTitle'), '', edit), paused ? item('play', t('admin.links.resume'), t('admin.links.resumeHint'), resume) : item('pause', t('admin.links.pause'), t('admin.links.pauseHint'), pause), item('clock', t('admin.links.extend'), t('admin.links.extendHint'), extend), item('qrcode', t('admin.links.share'), '', share), item('link', t('common.copy'), '', copy), item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate), item('box-archive', t('admin.links.archive'), t('admin.links.archiveHint'), archive), item('trash-can', t('admin.links.delete'), '', remove, true)];
-  sheet = openSheet({ title: link.label || link.code, body: el('ul', { class: 'adm-menu' }, rows), closeLabel: t('common.close') });
-  return sheet;
+    ? [item('pen', t('admin.links.editTitle'), '', edit), ...common, item('trash-can', t('admin.links.delete'), '', remove, true)]
+    : [
+        item('pen', t('admin.links.editTitle'), '', edit),
+        // Pause has its own button on a wide screen.
+        window.matchMedia(WIDE).matches ? null : paused ? item('play', t('admin.links.resume'), t('admin.links.resumeHint'), resume) : item('pause', t('admin.links.pause'), t('admin.links.pauseHint'), pause),
+        item('clock', t('admin.links.extend'), t('admin.links.extendHint'), extend),
+        ...common,
+        item('box-archive', t('admin.links.archive'), t('admin.links.archiveHint'), archive),
+        item('trash-can', t('admin.links.delete'), '', remove, true),
+      ].filter(Boolean);
+  open = wide ? popover(anchor, rows) : openSheet({ title: link.label || link.code, body: el('ul', { class: 'adm-menu' }, rows), closeLabel: t('common.close') });
+  return open;
 }

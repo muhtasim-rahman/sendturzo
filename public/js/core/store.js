@@ -124,5 +124,9 @@ export function createIdb(dbName, storeName, keyPath) {
       return found && found !== true ? found : null;
     },
     remove: (key) => run('readwrite', (store) => store.delete(key)),
+    all: async () => {
+      const found = await run('readonly', (store) => store.getAll());
+      return Array.isArray(found) ? found : [];
+    },
   };
 }

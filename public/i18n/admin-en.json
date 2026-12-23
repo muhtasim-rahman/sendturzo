@@ -166,7 +166,7 @@
       "shareHint": "Anyone with this address or QR code can send you files while the link is open.",
       "qrLabel": "QR code for this link",
       "qrFailed": "The QR code could not be drawn.",
-      "back": "Back to links",
+      "back": "All links",
       "groupBasics": "Basics",
       "label": "Name (only you see it)",
       "labelPlaceholder": "For example: Wedding photos",
@@ -287,9 +287,12 @@
       "noteHint": "Shown above the file button. Up to 300 characters.",
       "notePlaceholder": "For example: Please send the original photos, not screenshots.",
       "groupOpens": "When it opens",
-      "opensAt": "Opens at",
       "opensHint": "Leave empty to open it now. The open time above counts from this moment.",
-      "opensClear": "Open it now"
+      "opensClear": "Open it now",
+      "noteClose": "Senders can close it",
+      "noteCloseHint": "A closed note stays away for 3 hours on that device.",
+      "opensNow": "Opens as soon as you save.",
+      "saveImage": "Save image"
     },
     "leave": {
       "title": "Discard your changes?",
@@ -298,16 +301,19 @@
       "keep": "Keep editing"
     },
     "duration": {
-      "custom": "Custom",
+      "custom": "Own amount",
       "amount": "Amount",
       "unit": "Unit",
-      "minutes": "Minutes",
-      "hours": "Hours",
-      "days": "Days",
+      "minutes": "min",
+      "hours": "hours",
+      "days": "days",
       "tooShort": "The shortest time is 5 minutes.",
       "tooLong": "The longest time is 365 days.",
       "badNumber": "Write a number, for example 45 or 1.5.",
-      "opensFor": "Open for {span}"
+      "opensFor": "Open for {span}",
+      "pickDate": "Pick a date",
+      "pickFailed": "The calendar could not be loaded. Use an own amount instead.",
+      "until": "Open until {when}"
     },
     "folder": {
       "title": "New folder",

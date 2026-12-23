@@ -228,7 +228,7 @@ test('public view: the few fields a sender needs, nothing about folders, labels,
   const made = (await save(world, { label: 'Private label', prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, passcode: 'secret1', language: 'bn', days: 2 })).body.link;
   const res = await info(world, made.code);
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { ok: true, state: 'ready', expires: world.now + 2 * DAY, opensAt: 0, note: '', limits: { fileSize: 0, files: 100, total: 20 * 1024 ** 3 }, passcode: true, prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, requireMessage: false, sendAgain: true });
+  assert.deepEqual(res.body, { ok: true, state: 'ready', expires: world.now + 2 * DAY, opensAt: 0, note: '', noteClose: true, limits: { fileSize: 0, files: 100, total: 20 * 1024 ** 3 }, passcode: true, prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, requireMessage: false, sendAgain: true });
   for (const secret of ['Private label', MAIN_FOLDER, 'secret1', world.rtdb.getAt(`lnk/${made.code}/pw`), 'owner', 'default-send']) assert.ok(!res.text.includes(secret), secret);
   assert.equal(res.headers.get('Cache-Control'), 'no-store');
   world.now += 3 * DAY;
@@ -305,4 +305,18 @@ test('extend: never past 365 days from now, never on a new link, never together 
   assert.equal(kept.expires, made.expires, 'a refused extend changes nothing');
   assert.equal((await save(world, { label: 'new', extend: 3600 })).status, 400);
   assert.equal((await save(world, { orig: made.code, extend: 3600, ttl: 3600 })).status, 400);
+});
+
+test('v1.3.1: the owner decides whether senders can close the note, and a status change returns the link', async () => {
+  const world = await ready();
+  const made = await save(world, { ttl: 3600, note: 'Hello' });
+  assert.equal(made.body.link.noteClose, true, 'closable unless said otherwise');
+  const code = made.body.link.code;
+  const edited = await save(world, { orig: code, noteClose: false });
+  assert.equal(edited.body.link.noteClose, false);
+  assert.equal((await info(world, code)).body.noteClose, false);
+  assert.equal((await save(world, { orig: code, noteClose: 'no' })).status, 400);
+  const paused = await world.admin('/admin/links/status', { code, status: 'p' });
+  assert.equal(paused.body.link.status, 'p');
+  assert.equal(paused.body.link.code, code);
 });

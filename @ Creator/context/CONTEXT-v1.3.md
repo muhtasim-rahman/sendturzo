@@ -44,3 +44,22 @@ Built from the owner's `v1_2_1.zip`, four screenshots, `SendTurzo.pdf` and the "
 **Owner steps**: SETUP-GUIDE "v1.3.0: deploy". Paste the new `worker/worker.js`; set `TIMEZONE`; optionally `TURNSTILE_SITE_KEY`; push; run TESTING "v1.3.0 manual checks".
 
 **Next (v1.4)**: send log and detail, per-IP limits, Turnstile on suspicion, push notifications, kill switch, audit log; the owner's results of the checks above decide any fix first.
+
+## Entry 2026-12-23 — v1.3.1 build delivered (upload fix, sender page Layout A, admin polish)
+Built from the owner's `v1_3_0.zip`, his live test (screenshots and console log), the v1.3.1 lists and his answers: Layout A; two versions instead of three; keep as much as possible across a reload (up to 5-10 GB if smooth, 1 to 3 days); docx/xlsx only if light; "the link add/edit error must be fixed in this version".
+
+**Root causes of what failed in v1.3.0 (our mistakes)**
+- Every upload blocked: `firebase.json` never allowed `www.googleapis.com` on `/send` (the v1.0.0 spike page had its own rule). RULES A13.
+- New / edit link unusable: the admin preview box and the sender's full-screen preview shared the class `snd-preview`, so the box covered the whole form. Now `adm-preview-frame`. This also hid the v1.3.0 limits and note fields.
+- `?lang=bn` could not be switched: the address won over the choice on every reload.
+- Queue lost on reload before Send, although D-08 asked for it.
+
+**Built**: language change in place; same trailing-slash behaviour for unknown paths; no keyboard blocking; record line removed; readable reason in the Worker's `unhandled` log; `draft-store.js`, `resume.js`, `env.js`; Layout A for passcode, compose, sending, end screens; grouped errors; keep-open note; owner's note with close (`nc`, `noteClose`); previews with zoom and closing by pressing outside; new round WebP photo; time tiles, own amount, calendar; menu beside its button on a PC without the actions that have buttons; one row updates instead of the list (status returns the link); copy tick; new share sheet with "Save image".
+
+**Checked**: 281 tests and the gate. In a headless Chromium with the site's real headers and a fake Worker and Drive: create and edit a link, send 11 files, reload restores them, each preview type, language switch during an upload, over-limit grouping and "Send more", admin menu, copy, share, extend by calendar. The fake cannot prove Google's, Firebase's or Cloudflare's side.
+
+**[verify] on the owner's devices**: a real upload to Drive; large files and the copy on an Android phone and an iPhone; PDF preview on Android; Cloudflare log lines for the earlier `/admin/session` and `/admin/pin` 500s (cause not known from the code); the body of the `/file/start` 409 if it happens again (`closed` or `send_ended`).
+
+**Deviations from the plan**: phones keep a copy rather than a file handle (the handle picker on a phone leaves out camera and gallery choices); Markdown, CSV and code use small own renderers, not libraries.
+
+**Next (v1.3.2)**: see PLAN "v1.3.2 handoff".

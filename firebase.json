@@ -57,6 +57,15 @@
         ]
       },
       {
+        "source": "/send{,/**}",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self'; connect-src 'self' https://sendturzo.programs-turzo.workers.dev https://www.googleapis.com; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+          }
+        ]
+      },
+      {
         "source": "/admin{,/**}",
         "headers": [
           {

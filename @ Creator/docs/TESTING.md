@@ -64,3 +64,13 @@ In `@ Creator/tests/`: `links-v130.test.mjs` (archive, opening time, limits, not
 10. Limits: a link with a 1 MB file limit refuses a 2 MB file with the reason; a link with 1 send is full for the second person and still works for the first.
 11. Passcode link: wrong passcode, right passcode, reload (no new passcode asked for a day), change the passcode in the admin and Send (asks again).
 12. Dark and light, Bangla and English, 360 px wide, keyboard only (Tab, Enter, Escape in the preview).
+
+## v1.3.1 manual checks (আসল phone আর PC)
+1. `/admin` → New link: form দেখা যাবে; name, note, time দিয়ে Save; তারপর row-তে চাপ দিয়ে edit করে Save।
+2. Phone থেকে 3-4টা ছবি আর একটা বড় video পাঠান। Drive-এ folder আর file মিলিয়ে দেখুন।
+3. File যোগ করে "এই ডিভাইসে রাখা আছে" লেখা আসার পর reload দিন: সব ফিরবে। Upload চলাকালে reload দিন: নিজে থেকে চলবে (PC-তে একবার অনুমতি চাইতে পারে)।
+4. বাংলা ↔ English বদলান (`?lang=bn` সহ address-এ, আর upload চলাকালে)।
+5. Preview: PDF, ছবি zoom (দুই আঙুল), md/html/csv-র Preview/Code, docx, xlsx, zip; বাইরে চাপ দিলে বন্ধ।
+6. Link-এ max 3 file দিয়ে 5টা যোগ করুন: একটা note আসবে; পাঠিয়ে "আরও পাঠান" চাপলে বাকি 2টা থাকবে।
+7. PC-তে three-dot menu, copy-র সবুজ tick, QR popup-এর Save image, time-এর calendar।
+8. কিছু আটকালে Console আর Network-এর response-এর screenshot দিন; admin-এ 500 হলে Cloudflare → Workers → sendturzo → Logs-এর `db_error` / `unhandled` লাইন।

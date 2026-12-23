@@ -1,0 +1,15 @@
+fix: v1.3.1 uploads reach Drive, link form works, sender page rebuilt, nothing lost on reload
+
+- Fix every upload being blocked: allow www.googleapis.com in connect-src on /send only (RULES A13, gate CONNECT_ONLY_HOSTS)
+- Fix the new/edit link form being covered by its own preview (class clash with the file viewer)
+- Fix language switching with ?lang= and change language without reloading
+- Strip the trailing slash on unknown paths, stop blocking F12, remove the recorded-data line, log a readable reason for 500s
+- Rebuild the sender page as Layout A: compact list, grouped errors, keep-open note, bottom actions, two columns on PC
+- Keep name, message, files and sends across reload and close (draft-store.js, up to 5 GB copies, 3 days)
+- Add previews: PDF, code, Markdown, CSV, HTML, SVG, zip, docx, xlsx; image zoom; close by pressing outside
+- Add the closable owner's note (nc / noteClose) and return the changed link from links/status
+- Admin: time tiles with own amount and calendar, menu beside its button, row-only updates, copy tick, new share sheet
+- Replace the developer photo with a round WebP without metadata
+- Vendor pdf.js 4.10.38 and flatpickr 4.6.13 with hashes checked by the gate (RULES A14)
+- Add tests/sender.test.mjs and a note-close test; update privacy page, RULES A13-A17, context, plan, guide, testing, layouts
+- Bump version to 1.3.1 and rebuild worker.js

@@ -63,13 +63,14 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     limitTotal: from ? from.limits.total : 0,
     maxSends: from ? from.maxSends : 0,
     note: from ? from.note : '',
+    noteClose: from ? from.noteClose !== false : true,
     opensAt: link ? link.opensAt : 0,
     opensTouched: false,
   };
   const startState = JSON.stringify(s);
   let saved = false;
   let busy = false;
-  const previewHost = el('div', { class: 'snd-preview', inert: '' });
+  const previewHost = el('div', { class: 'adm-preview-frame', inert: '' });
   const status = el('p', { class: 'adm-status', role: 'status', 'aria-live': 'polite' });
 
   /* ---------- small builders ---------- */
@@ -203,7 +204,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
 
   /* ---------- saving ---------- */
   function readBody(extra = {}) {
-    const body = { label: s.label, subfolder: s.subfolder, sendAgain: s.sendAgain, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock && Boolean(s.prefillName || s.prefillMessage), requireName: s.requireName, requireMessage: s.requireMessage, language: s.language, maxFileSize: s.limitFileSize, maxFiles: s.limitFiles, maxTotal: s.limitTotal, maxSends: s.maxSends, note: s.note, ...extra };
+    const body = { label: s.label, subfolder: s.subfolder, sendAgain: s.sendAgain, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock && Boolean(s.prefillName || s.prefillMessage), requireName: s.requireName, requireMessage: s.requireMessage, language: s.language, maxFileSize: s.limitFileSize, maxFiles: s.limitFiles, maxTotal: s.limitTotal, maxSends: s.maxSends, note: s.note, noteClose: s.noteClose, ...extra };
     if (s.opensTouched) body.opensAt = s.opensAt;
     if (!edit) body.ttl = s.ttl;
     else if (s.ttlTouched && s.ttl !== null) body.ttl = s.ttl;
@@ -235,12 +236,14 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     try {
       const res = await api.callAdmin((token) => saveLink(token, readBody(extra)));
       saved = true;
+      // A regenerated address changes the code, so the whole list is read again then.
+      const one = edit && res.link.code !== link.code ? null : res.link;
       if (res.created) {
-        onDone(true);
+        onDone(true, one);
         openShare(ctx, res.link);
       } else {
         toast(t('admin.links.saved'), { ms: 3000 });
-        onDone(true);
+        onDone(true, one);
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
@@ -263,7 +266,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
       await api.callAdmin((token) => deleteLink(token, link.code));
       saved = true;
       toast(t('admin.links.deleted'), { ms: 3000 });
-      onDone(true);
+      onDone(true, { code: link.code, deleted: true });
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) say('hub.errors.generic');
     }
@@ -300,7 +303,8 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     el(
       'div',
       { class: 'adm-formpage' },
-      el('div', { class: 'adm-formhead' }, el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.back'), on: { click: () => requestClose() } }, icon('chevron-left')), el('h2', { class: 'adm-formtitle', text: edit ? t('admin.links.editTitle') : template ? t('admin.links.duplicateTitle') : t('admin.links.newTitle') })),
+      // The page title above already names the screen: only the way back is here.
+      el('div', { class: 'adm-formhead' }, el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact', type: 'button', on: { click: () => requestClose() } }, icon('chevron-left', { size: 16 }), t('admin.links.back'))),
       template ? el('p', { class: 'adm-notice', role: 'status', text: t('admin.links.duplicateNote', { name: template.label || template.code }) }) : null,
       el('div', { class: 'adm-formgrid' }, form, el('aside', { class: 'adm-preview', 'aria-label': t('admin.links.preview') }, el('h3', { class: 'adm-group-title', text: t('admin.links.preview') }), previewHost)),
       el('div', { class: 'adm-savebar' }, status, el('div', { class: 'ui-actions' }, el('button', { class: 'ui-btn', type: 'button', on: { click: () => requestClose() } }, t('common.cancel')), el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: () => submit() } }, icon('check', { size: 16 }), t('admin.links.save')))),

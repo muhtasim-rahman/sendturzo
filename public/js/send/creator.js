@@ -3,7 +3,7 @@
  * Added: v1.3.0
  * Notes: the card replicates the Linkivo card (docs/DESIGN.md section 7) in the Rose palette: a round photo with a ring and a small check
  *   mark, the name, "Developer of SendTurzo", a Portfolio pill and round GitHub and mail buttons. The mail button opens the contact page
- *   (mdturzo.web.app/contact), the same address the done and error screens name. The photo is `assets/creator-photo.png` (transparent, 256 px,
+ *   (mdturzo.web.app/contact), the same address the done and error screens name. The photo is `assets/creator-photo.webp` (v1.3.1: a new photo cut to a circle, 256 px,
  *   no EXIF). Links open in a new tab without giving the new page access to this one.
  */
 import { el } from '../core/ui.js';
@@ -16,7 +16,7 @@ export function creatorCard(t) {
   return el(
     'aside',
     { class: 'snd-creator', 'aria-label': t('send.creator.label') },
-    el('div', { class: 'snd-creator-avatar' }, el('img', { src: '/assets/creator-photo.png', alt: '', width: '56', height: '56', loading: 'lazy', decoding: 'async' }), el('span', { class: 'snd-creator-check' }, icon('check', { size: 10 }))),
+    el('div', { class: 'snd-creator-avatar' }, el('img', { src: '/assets/creator-photo.webp', alt: '', width: '56', height: '56', loading: 'lazy', decoding: 'async' }), el('span', { class: 'snd-creator-check' }, icon('check', { size: 10 }))),
     el('div', { class: 'snd-creator-text' }, el('strong', { class: 'snd-creator-name', text: 'Muhtasim Rahman' }), el('span', { class: 'snd-creator-sub', text: t('send.creator.sub') })),
     el(
       'div',

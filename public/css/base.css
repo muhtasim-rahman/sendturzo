@@ -86,3 +86,9 @@ a { color: var(--accent); text-underline-offset: 3px; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* v1.3.1: holding a finger opens no menu and marks no text; fields and addresses stay selectable. */
+@media (pointer: coarse) {
+  body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  input, textarea, .adm-code, .snd-pv-code { -webkit-user-select: text; user-select: text; }
+}

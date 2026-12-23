@@ -98,6 +98,8 @@ export function hostingChecks(site, version, options = {}) {
       for (const p of ['/send/', '/send/abc123xyz0']) {
         const res = await get(`${site}${p}`);
         must(res.status === 200, `${p} status ${res.status}`);
+        // v1.3.1: without this the browser blocks every upload. (`/send/` itself is redirected, the link pages carry it.)
+        if (p !== '/send/') must(String(res.headers.get('content-security-policy')).includes('https://www.googleapis.com'), `${p} cannot reach Google Drive`);
       }
     }],
     ['/admin overrides referrer, COOP and CSP (later header rule wins)', async () => {

@@ -3,35 +3,20 @@
  *   the sender's page, and a time when the link opens.
  * Added: v1.3.0
  * Notes: kept out of link-form.js so that file stays small. It draws three groups into the form and writes the owner's choices into the
- *   form's own state object `s` (limitFileSize, limitFiles, limitTotal, maxSends, note, opensAt, opensTouched). Sizes are chosen from a short
+ *   form's own state object `s` (limitFileSize, limitFiles, limitTotal, maxSends, note, noteClose, opensAt, opensTouched). Sizes are chosen from a short
  *   list (no free typing of bytes); counts are digits only. 0 means "the default": no size cap, 100 files, 20 GB in one send, any number of
  *   sends. The Worker checks every value again (links.js) and enforces the limits when a sender starts a send (sends.js); nothing here
- *   is a security check. The opening time is read in the browser's own time zone.
+ *   is a security check. The opening time is chosen on the calendar (datepicker.js, v1.3.1) in the browser's own time zone.
  */
 import { el } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { formatBytes } from '../core/format.js';
+import { formatBytes, formatMoment } from '../core/format.js';
+import { dateField } from './datepicker.js';
 
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 export const FILE_SIZES = [0, 50 * MB, 100 * MB, 500 * MB, GB, 2 * GB, 5 * GB, 10 * GB];
 export const TOTAL_SIZES = [0, 100 * MB, 500 * MB, GB, 2 * GB, 5 * GB, 10 * GB, 20 * GB, 50 * GB];
-const pad = (n) => String(n).padStart(2, '0');
-
-/** Epoch seconds to the value of a `datetime-local` input (local time); 0 gives an empty string. */
-export function toLocalInput(epoch) {
-  if (!epoch) return '';
-  const d = new Date(epoch * 1000);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** The value of a `datetime-local` input to epoch seconds; an empty or broken value gives 0 (open now). */
-export function fromLocalInput(value) {
-  if (!value) return 0;
-  const ms = new Date(value).getTime();
-  return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
-}
-
 /** Digits only, at most `max`; anything else gives 0. */
 export const countOf = (value, max) => Math.min(max, Math.max(0, Number.parseInt(String(value).replace(/\D/g, ''), 10) || 0));
 
@@ -62,13 +47,23 @@ export function buildLinkOptions(ctx, s, { changed }) {
   note.value = s.note;
   note.addEventListener('input', () => changed((v) => { s.note = v; })(note.value));
 
-  const opens = el('input', { id: 'lf-opens', class: 'ui-input adm-plain', type: 'datetime-local', value: toLocalInput(s.opensAt) });
-  const clear = el('button', { class: 'ui-btn ui-btn-quiet adm-inline', type: 'button', on: { click: () => { opens.value = ''; s.opensAt = 0; s.opensTouched = true; changed(() => {})(null); } } }, icon('xmark', { size: 16 }), t('admin.links.opensClear'));
-  opens.addEventListener('input', () => {
-    s.opensAt = fromLocalInput(opens.value);
+  const closable = el('input', { id: 'lf-note-close', class: 'adm-switch', type: 'checkbox', role: 'switch', checked: s.noteClose ? true : null });
+  closable.addEventListener('change', () => changed((v) => { s.noteClose = v; })(closable.checked));
+
+  const opensText = el('p', { class: 'adm-field-hint', role: 'status' });
+  const paintOpens = () => {
+    opensText.textContent = s.opensAt ? t('admin.links.opensOn', { when: formatMoment(s.opensAt) }) : t('admin.links.opensNow');
+    clear.hidden = !s.opensAt;
+  };
+  const setOpens = (epoch) => {
+    s.opensAt = epoch;
     s.opensTouched = true;
+    paintOpens();
     changed(() => {})(null);
-  });
+  };
+  const calendar = dateField({ label: t('admin.duration.pickDate'), failed: t('admin.duration.pickFailed'), value: s.opensAt, onPick: setOpens });
+  const clear = el('button', { class: 'ui-btn ui-btn-quiet adm-inline', type: 'button', on: { click: () => { calendar.close(); setOpens(0); } } }, icon('xmark', { size: 16 }), t('admin.links.opensClear'));
+  paintOpens();
 
   return {
     limits: group(
@@ -78,7 +73,7 @@ export function buildLinkOptions(ctx, s, { changed }) {
       field('lf-lim-total', t('admin.links.limitTotal'), sizeSelect('lf-lim-total', TOTAL_SIZES, s.limitTotal, t('admin.links.limitTotalDefault'), changed((v) => { s.limitTotal = v; })), null),
       field('lf-lim-sends', t('admin.links.limitSends'), countInput('lf-lim-sends', s.maxSends, 10000, t('admin.links.limitSendsNone'), changed((v) => { s.maxSends = v; })), t('admin.links.limitSendsHint')),
     ),
-    note: group(t('admin.links.groupNote'), field('lf-note', t('admin.links.note'), note, t('admin.links.noteHint'))),
-    opens: group(t('admin.links.groupOpens'), field('lf-opens', t('admin.links.opensAt'), opens, t('admin.links.opensHint')), clear),
+    note: group(t('admin.links.groupNote'), field('lf-note', t('admin.links.note'), note, t('admin.links.noteHint')), el('label', { class: 'adm-switch-row', for: 'lf-note-close' }, el('span', { class: 'adm-switch-text' }, el('span', { class: 'adm-switch-label', text: t('admin.links.noteClose') }), el('span', { class: 'ui-hint', text: t('admin.links.noteCloseHint') })), closable)),
+    opens: group(t('admin.links.groupOpens'), opensText, calendar.element, clear, el('p', { class: 'ui-hint', text: t('admin.links.opensHint') })),
   };
 }

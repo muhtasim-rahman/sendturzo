@@ -13,7 +13,7 @@ import { createStore } from '../public/js/core/store.js';
 import { resolveLang, fromDevice, fromCountry, translate, lookup, SUPPORTED } from '../public/js/core/lang.js';
 import { idleState, shouldPing, needsRefreshBeforeCall, clock, IDLE_MS } from '../public/js/core/idle.js';
 import { pinReduce, emptyPin, isComplete } from '../public/js/hub/pin-state.js';
-import { shouldBlockKey, isEditable, deterrentWanted, installDeterrent } from '../public/js/core/deterrent.js';
+import { isEditable, deterrentWanted, installDeterrent } from '../public/js/core/deterrent.js';
 import { call, ApiError, API_BASE, door } from '../public/js/core/api.js';
 import { effectiveTheme } from '../public/js/core/theme.js';
 import { formatRelative } from '../public/js/core/format.js';
@@ -152,22 +152,11 @@ test('deterrent: the switch decides whether the menu and the keys are blocked', 
   e = ctx();
   handlers.contextmenu(e);
   assert.equal(e.blocked.prevented, false);
-  const key = { key: 'F12', preventDefault() { this.prevented = true; } };
-  handlers.keydown(key);
-  assert.equal(key.prevented, undefined, 'F12 is free while the deterrent is off');
-  control.set(true);
-  handlers.keydown(key);
-  assert.equal(key.prevented, true);
+  assert.equal(handlers.keydown, undefined, 'v1.3.1: no keyboard shortcut is blocked');
 });
 
 
-test('deterrent: blocks F12 and the inspector shortcuts, never plain typing or paste', () => {
-  assert.equal(shouldBlockKey({ key: 'F12' }), true);
-  assert.equal(shouldBlockKey({ key: 'I', ctrlKey: true, shiftKey: true }), true);
-  assert.equal(shouldBlockKey({ key: 'j', metaKey: true, shiftKey: true }), true);
-  assert.equal(shouldBlockKey({ key: 'u', ctrlKey: true }), true);
-  assert.equal(shouldBlockKey({ key: 'i', metaKey: true, altKey: true }), true);
-  for (const e of [{ key: 'v', ctrlKey: true }, { key: 'c', ctrlKey: true }, { key: 'a' }, { key: 'u' }, { key: 'u', metaKey: true }, { key: 'I', shiftKey: true }, { key: 'Enter' }]) assert.equal(shouldBlockKey(e), false, JSON.stringify(e));
+test('deterrent: knows a text field, where the context menu stays', () => {
   assert.equal(isEditable({ closest: (sel) => (sel.includes('input') ? {} : null) }), true);
   assert.equal(isEditable({ closest: () => null }), false);
   assert.equal(isEditable(null), false);

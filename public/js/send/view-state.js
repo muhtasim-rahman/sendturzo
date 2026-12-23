@@ -41,7 +41,7 @@ export function renderPasscode(host, t, { onSubmit }) {
   clear(host);
   const input = el('input', { id: 'snd-pass', class: 'ui-input snd-input', type: 'password', autocomplete: 'off', maxlength: '32', 'aria-describedby': 'snd-pass-hint' });
   const problem = el('p', { class: 'snd-problem', role: 'alert', hidden: true });
-  const button = el('button', { class: 'ui-btn ui-btn-primary snd-wide', type: 'button' }, icon('lock-open', { size: 16 }), t('send.passcodeOpen'));
+  const button = el('button', { class: 'ui-btn ui-btn-primary snd-send', type: 'button' }, icon('lock-open', { size: 16 }), t('send.passcodeOpen'));
   async function submit() {
     if (!input.value.trim()) return input.focus();
     button.disabled = true;
@@ -62,13 +62,13 @@ export function renderPasscode(host, t, { onSubmit }) {
   host.append(
     el(
       'section',
-      { class: 'snd-card', 'aria-labelledby': 'snd-title' },
-      el('span', { class: 'snd-state-icon' }, icon('key', { size: 28 })),
+      { class: 'snd-app snd-end snd-pass', 'aria-labelledby': 'snd-title' },
+      el('span', { class: 'snd-pass-icon' }, icon('key', { size: 34 })),
       el('h1', { id: 'snd-title', class: 'snd-title', text: t('send.passcodeTitle') }),
       el('p', { class: 'snd-text', text: t('send.passcodeText') }),
       el('div', { class: 'ui-field snd-field' }, el('label', { class: 'ui-label', for: 'snd-pass', text: t('send.passcode') }), input, el('p', { id: 'snd-pass-hint', class: 'ui-hint', text: t('send.passcodeHint') })),
       problem,
-      button,
+      el('div', { class: 'snd-dock' }, button),
     ),
   );
   input.focus();

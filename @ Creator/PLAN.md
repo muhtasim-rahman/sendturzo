@@ -65,3 +65,12 @@ Accessibility pass, performance budget, PWA offline shell, docs finalised, READM
 - O-06 Integrity check: size plus Drive checksum if available, otherwise size only.
 - O-07 Picker grant for `projects/SendTurzo` during Drive connect (default parent).
 - O-08 What to do when Drive is almost full: warn and block new sends above 95 percent.
+
+## v1.3.2 handoff (new features; agreed 2026-12-23, plan and approve before building)
+1. Drive folders: a list in the Drive tab with one default, label, folder ID, "Open in Drive", the path as far as `drive.file` can read it, quick choice in the link form.
+2. Several Drive accounts: add from the panel, storage and folders per account, each link remembers its account (uploads and checks use it); an account in use cannot be removed.
+3. Admin email allow-list: only listed addresses can be or become admin; the current admin is added with the first entry; nobody can remove themself; optional `ADMIN_EMAILS` variable as the way back in.
+4. Invite sheet shows the secret address (middle masked) with copy: needs a new Cloudflare secret `ADMIN_PATH`, checked against `ADMIN_PATH_HASH`, returned only to a signed-in admin (changes D-28).
+5. Bin: deleted links kept 28 days; restore; delete for good one, several or all.
+6. Analytics page: visits, unique visitors, sends, senders, files, size, by day; one link, several or all. Needs a RULES amendment (R4 "no analytics") and a privacy page line; visits count only from that release.
+7. Later: the "what is recorded" line in another form (RULES A16).

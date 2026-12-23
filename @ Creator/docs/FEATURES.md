@@ -67,3 +67,6 @@ Status: `planned` until built. Version = the major part that delivers it.
 | S-03 | Per-IP limits | 1.4 |
 | S-04 | Right-click/F12 deterrent (soft, cosmetic) | 1.1 |
 | S-05 | Security review | 1.4 |
+
+## v1.3.1 changes (2026-12-23)
+R-07 PDF now renders in the preview. R-10: a reload restores the files without choosing them again where the browser has a handle or a copy. F12 and inspecting are no longer blocked. See CONTEXT-v1.3 for the rest.

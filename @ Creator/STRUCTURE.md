@@ -54,3 +54,6 @@ The Worker's tests and tools moved from `@ Creator/worker/` to `@ Creator/tests/
 
 ## v1.3.0 note (2026-12-22)
 New in `public/js/send/`: `uploader.js`, `drive-put.js`, `speed.js`, `files.js`, `collect.js`, `thumbs.js`, `preview.js`, `compose.js`, `sending.js`, `view-state.js`, `creator.js`, `keepawake.js`, `resume-store.js`. New in `public/js/admin/`: `folder-chooser.js`, `link-options.js`. New asset: `public/assets/creator-photo.png`. New in `@ Creator/worker/src/`: `sends.js`, `routes-send.js`. New tests: `links-v130.test.mjs`, `sends.test.mjs`, `send-flow.test.mjs` (in `@ Creator/tests/`), `uploader.test.mjs`, `send-core.test.mjs` (in `tests/` at the project root). `public/admin/index.html` is served at `/admin` (RULES A11). Nothing needs deleting by hand: the owner clears the project root before extracting, so every zip is the whole project.
+
+## v1.3.1 note (2026-12-23)
+New: `public/js/send/` `draft-store.js` (replaces `resume-store.js`), `resume.js`, `env.js`, `notice.js`, `problems.js`, `preview-kind.js`, `render-text.js`, `render-doc.js`, `zip-read.js`, `zoom.js`; `public/js/admin/datepicker.js`; `public/vendor/` (pinned pdf.js and flatpickr, RULES A14); `public/assets/creator-photo.webp` (replaces the PNG); `tests/sender.test.mjs`; `@ Creator/resources/layouts/`.

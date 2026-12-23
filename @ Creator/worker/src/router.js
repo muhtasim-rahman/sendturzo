@@ -36,6 +36,9 @@ function makeContext(request, env, url, deps) {
   };
 }
 
+/** A short, secret-free description of an unexpected error: its name and the start of its message. */
+export const safeReason = (error) => `${String((error && error.name) || 'Error')}: ${String((error && error.message) || '')}`.replace(/https?:\/\/\S+/g, '[url]').replace(/[A-Za-z0-9_\-.]{20,}/g, '[long]').slice(0, 80);
+
 export async function handle(request, env, deps = {}) {
   const started = Date.now();
   const url = new URL(request.url);
@@ -67,7 +70,8 @@ export async function handle(request, env, deps = {}) {
     }
     // A database failure says what failed (method, first path segment, HTTP status) so it can be found in the Cloudflare log.
     if (error instanceof DbError) log('error', 'db_error', { route: url.pathname, status: error.status, reason: error.op, ms: Date.now() - started });
-    else log('error', 'unhandled', { route: url.pathname, status: 500, reason: String((error && error.name) || 'Error').slice(0, 40), ms: Date.now() - started });
+    // v1.3.1: the message too (addresses and long random strings removed, so no token can reach the log).
+    else log('error', 'unhandled', { route: url.pathname, status: 500, reason: safeReason(error), ms: Date.now() - started });
     return serverError(cors);
   }
 }

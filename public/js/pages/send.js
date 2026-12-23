@@ -1,86 +1,153 @@
 /*
  * Purpose: the sender's page /send/<code>: asks the Worker about the link, and then runs the whole send: passcode, choosing files, the queue,
- *   starting the send, uploading, and the end screens; it can also carry on a send that was interrupted.
- * Added: v1.0.0 (a placeholder until v1.2.0; the real sending arrives in v1.3.0)
- * Notes: this file only joins the parts: send/compose.js (the screen before sending), send/uploader.js (the engine), send/sending.js (progress and
- *   end screens), send/preview.js, send/resume-store.js (remembering an unfinished send on this device) and send/keepawake.js. The Worker answers with
- *   the link's public view only; an unknown, malformed or removed code is shown exactly like any invalid link. Files can be added by the button,
- *   or by dropping them anywhere on the page (a veil says so). On Chromium (desktop) the button uses the file picker that gives file handles, so after
- *   a reload the files can be read again after one permission tap; elsewhere the sender chooses the same files again and they are matched by name,
- *   size and time. The page language is the usual one (URL `?lang=` first); `/<code>` links arrive here through pages/not-found.js with their query kept.
- *   Dropped folders are opened (send/collect.js, desktop browsers that allow it). A passcode that was accepted is remembered in this browser for a
- *   day (store.js, key `pw`), per link, and forgotten when the Worker no longer accepts it.
+ *   starting the send, uploading and the end screens. It keeps everything on the device so a reload or a closed tab loses nothing.
+ * Added: v1.0.0 (a placeholder until v1.2.0; real sending in v1.3.0; persistence, the owner's note and language change in place in v1.3.1)
+ * Notes: this file only joins the parts: send/compose.js, send/uploader.js (the engine), send/sending.js, send/preview.js, send/draft-store.js
+ *   (what survives a reload) and send/notice.js. The Worker answers with the link's public view only. Desktop Chromium picks files with file
+ *   handles (read again after one permission tap); other files are copied into the browser's storage within the limits of draft-store.js.
+ *   A passcode that was accepted is remembered for a day (store.js, key `pw`), per link. A change of language draws the current screen again
+ *   without stopping anything.
  */
-import { el, clear, skeleton, errorView, announce, toast, confirmSheet } from '../core/ui.js';
+import { el, clear, fill, skeleton, errorView, announce, toast, confirmSheet } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { ApiError, fileDone, fileStart, linkInfo, linkPass, sendEnd, sendStart, sendStatus } from '../core/api.js';
-import { formatBytes } from '../core/format.js';
 import { renderClosed, renderPasscode } from '../send/view-state.js';
-import { refusalText, renderCompose } from '../send/compose.js';
+import { readSaved, renderResume } from '../send/resume.js';
+import { renderCompose } from '../send/compose.js';
 import { createSendingView } from '../send/sending.js';
 import { createUploader } from '../send/uploader.js';
 import { askOffset, putChunk } from '../send/drive-put.js';
 import { sameFile, validateFiles } from '../send/files.js';
-import { creatorCard, recordNotice } from '../send/creator.js';
+import { creatorCard } from '../send/creator.js';
 import { keepAwake } from '../send/keepawake.js';
 import { openPreview } from '../send/preview.js';
-import { clearSend, loadSend, saveSend } from '../send/resume-store.js';
+import { createDraftStore, expiryFor } from '../send/draft-store.js';
+import { noticeBanner } from '../send/notice.js';
 import { collectDropped } from '../send/collect.js';
-import { prefs } from '../core/store.js';
+import { deviceInfo, recallPass, rememberPass, sleep, waitOnline } from '../send/env.js';
 
-const abortError = () => new DOMException('aborted', 'AbortError');
-const sleep = (ms, signal) =>
-  new Promise((resolve, reject) => {
-    if (signal && signal.aborted) return reject(abortError());
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(abortError());
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-const waitOnline = () => (navigator.onLine !== false ? Promise.resolve() : new Promise((resolve) => { window.addEventListener('online', resolve, { once: true }); setTimeout(resolve, 60000); }));
-
-/** What the page may tell the Worker about this device (worker/src/sends.js keeps only these fields, cut short). */
-const deviceInfo = () => ({ pl: navigator.userAgentData?.platform || navigator.platform || '', sw: screen.width, sh: screen.height, ln: [...(navigator.languages || [])], tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '', cn: navigator.connection?.effectiveType || '' });
+const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+const toItem = (entry) => ({ id: entry.id || newId(), file: entry.file, handle: entry.handle || null, name: entry.file.name, size: entry.file.size, type: entry.file.type, modified: entry.file.lastModified, copy: Boolean(entry.copy) });
+const metaOf = (i) => ({ id: i.id, name: i.name, size: i.size, type: i.type, modified: i.modified, handle: i.handle || null, copy: Boolean(i.copy), later: Boolean(i.later), reason: i.reason || '', resume: i.resume || null });
+const overLimit = (reason) => reason === 'too_many_files' || reason === 'too_big_total';
+const LIVE = ['running', 'paused', 'attention'];
 
 export async function mount(ctx) {
-  const { root, t } = ctx;
+  const { root } = ctx;
+  const t = (key, params) => ctx.t(key, params);
   const code = location.pathname.split('/').filter(Boolean)[1] || '';
+  const store = createDraftStore();
   root.classList.remove('ui-entry');
-  const host = el('main', { class: 'snd-screen' });
-  const footer = el('footer', { class: 'snd-footer' }, creatorCard(t), recordNotice(t));
-  const veil = el('div', { class: 'snd-veil', hidden: true, 'aria-hidden': 'true' }, icon('upload', { size: 28 }), el('p', { text: t('send.dropVeil') }));
-  const input = el('input', { type: 'file', multiple: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' });
-  const installButton = el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact', type: 'button', hidden: true }, icon('download', { size: 16 }), t('send.install'));
 
-  const S = { view: null, passToken: '', session: { name: '', message: '', items: [] }, compose: null, engine: null, awake: keepAwake(), seq: 0, accepting: false, entries: new Map(), token: '' };
+  const top = el('div', { class: 'snd-top' });
+  const noticeHost = el('div', { class: 'snd-notice-host' });
+  const host = el('main', { class: 'snd-screen' });
+  const footer = el('footer', { class: 'snd-footer' });
+  const veilText = el('p', {});
+  const veil = el('div', { class: 'snd-veil', hidden: true, 'aria-hidden': 'true' }, icon('upload', { size: 28 }), veilText);
+  const input = el('input', { type: 'file', multiple: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' });
+  let installEvent = null;
+
+  const session = { name: '', message: '', items: [], lost: [], later: [], refused: [], expanded: false, open: new Set() };
+  const S = { view: null, passToken: '', session, compose: null, engine: null, sender: null, last: null, entries: new Map(), token: '', run: '', ready: false, accepting: false, redraw: null, awake: keepAwake(), lastSave: 0, shape: '', before: { n: 0, bytes: 0 }, blockedSaid: false };
+
+  function drawChrome() {
+    const install = installEvent ? el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact', type: 'button', on: { click: runInstall } }, icon('download', { size: 16 }), t('send.install')) : null;
+    fill(top, install, ctx.langToggle(), ctx.themeToggle());
+    fill(footer, creatorCard(t));
+    veilText.textContent = t('send.dropVeil');
+    fill(noticeHost, S.view && S.view.state === 'ready' ? noticeBanner(t, { code, text: S.view.note, closable: S.view.noteClose !== false }) : null);
+  }
+  /** Every screen says how to draw itself, so a change of language can do it again. */
+  function screenOf(draw) {
+    S.redraw = draw;
+    draw();
+  }
+
+  /* ---------- keeping it across reloads ---------- */
+  function savedFiles() {
+    if (!S.token || !S.engine) return [...session.items, ...session.later.map((i) => ({ ...i, later: true })), ...session.lost].map(metaOf);
+    const resume = new Map(S.engine.persistable().map((p) => [p.id, { key: p.key, session: p.session }]));
+    const open = S.engine.snapshot().files.filter((f) => f.state !== 'done' && f.state !== 'cancelled');
+    return [...open.map((f) => ({ ...S.entries.get(f.id), resume: resume.get(f.id) || null })), ...session.later.map((i) => ({ ...i, later: true }))].map(metaOf);
+  }
+  async function save() {
+    // Not before what is saved has been read back: an early save would overwrite it with an empty queue.
+    if (!S.ready || !S.view || S.view.state !== 'ready') return;
+    const files = savedFiles();
+    if (!files.length && !session.name && !session.message) return store.remove(code);
+    // Files already through in this send (they are no longer in the list): the end screen still counts them after a reload.
+    const through = S.token && S.engine ? S.engine.snapshot().files.filter((f) => f.state === 'done') : [];
+    const before = { n: S.before.n + through.length, bytes: S.before.bytes + through.reduce((sum, f) => sum + f.size, 0) };
+    const record = { code, token: S.token, name: session.name, message: session.message, files, before: S.token ? before : null, exp: expiryFor(S.view.expires) };
+    if ((await store.save(record)) === null) await store.save({ ...record, files: files.map((f) => ({ ...f, handle: null })) });
+  }
+  let saveTimer = 0;
+  function persist(now = false) {
+    clearTimeout(saveTimer);
+    if (now) return save();
+    saveTimer = setTimeout(save, 300);
+    return null;
+  }
+
+  const showKept = () => S.compose?.setKept(session.items.filter((i) => i.copy || i.handle).length, session.items.length);
+  const wanted = (id) => [...session.items, ...session.later].some((i) => i.id === id) || (S.token !== '' && S.entries.has(id));
+  /** Without a file handle the bytes are copied to this device, one file at a time, in the background. */
+  function keepCopy(item) {
+    if (item.handle || item.copy || item.copying) return;
+    item.copying = true;
+    store.copy(code, item.id, item.file).then((ok) => {
+      item.copying = false;
+      item.copy = ok;
+      const running = S.entries.get(item.id);
+      if (running) running.copy = ok;
+      if (ok && !wanted(item.id)) store.drop(code, item.id);
+      showKept();
+      persist();
+    });
+  }
 
   /* ---------- the queue ---------- */
-  function addFiles(entries) {
-    if (!S.accepting) return;
+  function accept(incoming) {
     const limits = S.view.limits;
-    const have = { files: S.session.items.length, bytes: S.session.items.reduce((sum, i) => sum + i.size, 0) };
-    const fresh = entries.filter((e) => !S.session.items.some((i) => sameFile({ name: i.name, size: i.size, modified: i.modified }, e.file)));
-    const { accepted, refused } = validateFiles(fresh.map((e) => e.file), have, limits);
-    for (const file of accepted) {
-      const entry = fresh.find((e) => e.file === file);
-      S.session.items.push({ id: `f${++S.seq}`, file, handle: entry.handle || null, name: file.name, size: file.size, type: file.type, modified: file.lastModified });
+    const have = { files: session.items.length, bytes: session.items.reduce((sum, i) => sum + i.size, 0) };
+    const { accepted, refused } = validateFiles(incoming.map((i) => i.file), have, limits);
+    const taken = new Set(accepted);
+    for (const item of incoming) if (taken.has(item.file)) session.items.push({ ...item, later: false, reason: '' });
+    for (const r of refused) {
+      const item = incoming.find((i) => i.file === r.file);
+      session.refused.push({ name: r.file.name, reason: r.reason });
+      if (S.view.sendAgain !== false && overLimit(r.reason) && !session.later.some((x) => sameFile(x, r.file))) session.later.push({ ...item, later: true, reason: r.reason });
     }
-    const messages = refused.slice(0, 4).map((r) => refusalText(t, r.reason, r.file.name, limits));
-    if (refused.length > 4) messages.push(t('send.refused.more', { count: refused.length - 4 }));
-    S.compose.showProblems(messages);
-    S.compose.refresh();
-    if (accepted.length) announce(t('send.queue.added', { count: accepted.length }));
+    [...session.items, ...session.later].forEach(keepCopy);
+    return accepted.length;
   }
-  const removeItem = (id) => {
-    const i = S.session.items.findIndex((x) => x.id === id);
-    if (i >= 0) S.session.items.splice(i, 1);
+  function addFiles(entries) {
+    if (!S.accepting || !entries.length) return;
+    session.refused = [];
+    const fresh = [];
+    for (const e of entries) {
+      if (session.items.some((i) => sameFile(i, e.file))) continue;
+      const k = session.lost.findIndex((l) => sameFile(l, e.file));
+      const was = k >= 0 ? session.lost.splice(k, 1)[0] : null;
+      fresh.push(toItem({ ...e, id: was?.id }));
+    }
+    const added = accept(fresh);
+    S.compose.refresh();
+    showKept();
+    persist();
+    if (added) announce(t('send.queue.added', { count: added }));
+  }
+  function removeItem(id) {
+    session.items = session.items.filter((i) => i.id !== id);
+    store.drop(code, id);
     S.compose?.refresh();
-  };
+    showKept();
+    persist();
+  }
+  function forget(list) {
+    for (const i of list) store.drop(code, i.id);
+  }
 
   async function pick() {
     if (typeof window.showOpenFilePicker === 'function' && matchMedia('(pointer: fine)').matches) {
@@ -124,40 +191,71 @@ export async function mount(ctx) {
     collectDropped(event.dataTransfer).then(addFiles); // called straight from the event: folder entries are only readable now
   });
 
-  /* ---------- a passcode accepted today is remembered for a day (per link) ---------- */
-  const recallPass = () => {
-    const all = prefs.get('pw') || {};
-    const mine = all[code];
-    return mine && mine.e > Math.floor(Date.now() / 1000) ? String(mine.t) : '';
-  };
-  const rememberPass = (token, exp) => {
-    const now = Math.floor(Date.now() / 1000);
-    const all = Object.fromEntries(Object.entries(prefs.get('pw') || {}).filter(([, v]) => v && v.e > now));
-    if (token) all[code] = { t: token, e: exp };
-    else delete all[code];
-    prefs.set('pw', all);
+  /* ---------- screens ---------- */
+  const closed = (view) => {
+    S.accepting = false;
+    screenOf(() => renderClosed(host, t, view, { lang: ctx.lang }));
   };
 
-  /* ---------- screens ---------- */
+  /** Bring back files that could not be read after a reload: handles ask for permission, the rest are chosen again. */
+  async function restoreLost() {
+    const back = [];
+    for (const item of [...session.lost]) {
+      if (!item.handle) continue;
+      try {
+        if ((await item.handle.requestPermission({ mode: 'read' })) === 'granted') {
+          const file = await item.handle.getFile();
+          if (sameFile(item, file)) back.push({ file, handle: item.handle });
+        }
+      } catch {
+        // the file moved or the browser refused: it is chosen again below
+      }
+    }
+    addFiles(back);
+    if (session.lost.length) input.click();
+  }
+
   function showCompose() {
-    S.accepting = true;
-    S.compose = renderCompose(host, t, S.view, {
-      lang: ctx.lang,
-      session: S.session,
-      onPick: pick,
-      onRemove: removeItem,
-      onClear: () => {
-        S.session.items.length = 0;
-        S.compose.refresh();
-        S.compose.showProblems([]);
-      },
-      onPreview: (id) => openPreview(t, { items: S.session.items, startId: id, onRemove: removeItem }),
-      onStart: startSend,
+    screenOf(() => {
+      S.accepting = true;
+      S.ready = true;
+      S.compose = renderCompose(host, t, S.view, {
+        lang: ctx.lang,
+        session,
+        onPick: pick,
+        onRemove: removeItem,
+        onClear: () => {
+          forget([...session.items, ...session.later]);
+          Object.assign(session, { items: [], later: [], refused: [], expanded: false });
+          S.compose.refresh();
+          S.compose.showProblems([]);
+          showKept();
+          persist();
+        },
+        onDismiss: (reason) => {
+          session.refused = session.refused.filter((r) => r.reason !== reason);
+          forget(session.later.filter((i) => i.reason === reason));
+          session.later = session.later.filter((i) => i.reason !== reason);
+          S.compose.refresh();
+          persist();
+        },
+        onRestore: restoreLost,
+        onForget: () => {
+          forget(session.lost);
+          session.lost = [];
+          S.compose.refresh();
+          persist();
+        },
+        onInput: () => persist(),
+        onPreview: (id) => openPreview(t, { items: session.items, startId: id, onRemove: removeItem }),
+        onStart: startSend,
+      });
+      showKept();
     });
   }
 
   async function startSend() {
-    const { session, view } = S;
+    const { view } = S;
     const name = session.name.trim();
     const message = session.message.trim();
     const lacking = (view.requireName && !name ? ['name_required'] : []).concat(view.requireMessage && !message ? ['message_required'] : []);
@@ -172,43 +270,30 @@ export async function mount(ctx) {
       S.view = { ...S.view, sendAgain: res.again };
       beginUpload(res.token, session.items.map((i) => ({ ...i })));
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'closed') {
-        S.accepting = false;
-        return renderClosed(host, t, { state: error.state || 'stopped' }, { lang: ctx.lang });
-      }
+      if (error instanceof ApiError && error.code === 'closed') return closed({ state: error.state || 'stopped' });
       if (error instanceof ApiError && error.code === 'passcode_required') {
         S.passToken = ''; // the owner changed the passcode: ask again
-        rememberPass('', 0);
-        S.accepting = false;
-        return showPasscode(null);
+        rememberPass(code, '', 0);
+        return showPasscode(showCompose);
       }
-      const key = error instanceof ApiError && t(`send.errors.${error.code}`) !== `send.errors.${error.code}` ? error.code : error instanceof ApiError && error.code === 'network' ? 'network' : 'server';
-      S.compose.showProblems([t(`send.errors.${key}`)]);
+      const known = error instanceof ApiError && t(`send.errors.${error.code}`) !== `send.errors.${error.code}`;
+      S.compose.showProblems([t(`send.errors.${known ? error.code : 'server'}`)]);
     }
   }
 
-  /** Remember the unfinished files of this send on this device (with file handles when the browser allows it). */
-  async function remember(snapshot, force = false) {
-    const now = Date.now();
-    if (!force && now - (remember.last || 0) < 2000) return;
-    remember.last = now;
-    const resume = new Map(S.engine.persistable().map((p) => [p.id, p]));
-    const files = snapshot.files.filter((f) => f.state !== 'done' && f.state !== 'cancelled').map((f) => ({ ...S.entries.get(f.id), resume: resume.get(f.id) ? { key: resume.get(f.id).key, session: resume.get(f.id).session } : null }));
-    const record = { code, token: S.token, name: S.session.name, message: S.session.message };
-    const metaOnly = files.map(({ file, handle, ...rest }) => rest);
-    const withHandles = files.map(({ file, ...rest }) => rest);
-    if (!files.length) return clearSend(code);
-    if ((await saveSend({ ...record, files: withHandles })) === null) await saveSend({ ...record, files: metaOnly });
-  }
-
-  function beginUpload(token, entries) {
+  function beginUpload(token, entries, before = { n: 0, bytes: 0 }) {
+    S.before = before;
     S.accepting = false;
+    S.ready = true;
     S.token = token;
-    S.entries = new Map(entries.map((e) => [e.id, { id: e.id, name: e.name, size: e.size, type: e.type, modified: e.modified, handle: e.handle || null, file: e.file }]));
-    const again = S.view.sendAgain !== false;
-    const view = createSendingView(host, t, {
+    S.run = token;
+    S.entries = new Map(entries.map((e) => [e.id, e]));
+    session.items = [];
+    session.refused = [];
+    const actions = {
       awake: S.awake,
-      again,
+      again: S.view.sendAgain !== false,
+      before,
       onPause: () => S.engine.pause(),
       onResume: () => S.engine.resume(),
       onStop: async () => {
@@ -217,9 +302,16 @@ export async function mount(ctx) {
       onRetry: (id) => S.engine.retry(id),
       onRetryAll: () => S.engine.snapshot().files.filter((f) => f.state === 'failed').forEach((f) => S.engine.retry(f.id)),
       onFinish: () => S.engine.finishNow(),
-      onAgain: again_,
-    });
+      onAgain: sendMore,
+      onPreview: (id) => openPreview(t, { items: [...S.entries.values()], startId: id }),
+    };
+    const draw = () => {
+      S.sender = createSendingView(host, t, actions);
+      if (S.last) S.sender.update(S.last);
+    };
     let last = '';
+    S.last = null;
+    screenOf(draw);
     S.engine = createUploader({
       api: { fileStart: (b) => fileStart(token, b), fileDone: (b) => fileDone(token, b), end: () => sendEnd(token), status: () => sendStatus(token) },
       put: putChunk,
@@ -231,131 +323,171 @@ export async function mount(ctx) {
       },
       waitOnline,
       onChange: (snapshot) => {
-        view.update(snapshot);
+        if (S.run !== token) return;
+        S.last = snapshot;
+        S.sender.update(snapshot);
+        const sent = snapshot.files.filter((f) => f.state === 'done' && S.entries.get(f.id)?.copy).map((f) => f.id);
+        for (const id of sent) S.entries.get(id).copy = false;
+        const shape = snapshot.files.map((f) => f.state).join();
+        let saved = null;
         const ended = ['finished', 'closed', 'stopped'].includes(snapshot.state);
         if (ended && last !== snapshot.state) {
           S.awake.stop();
-          clearSend(code);
+          // What did not go stays on the device, ready for the next send.
+          const left = snapshot.files.filter((f) => f.state !== 'done' && f.state !== 'cancelled').map((f) => S.entries.get(f.id)).filter(Boolean);
+          session.later.unshift(...left.map((e) => ({ ...e, later: true, resume: null })));
+          S.token = ''; // this send is over: what is saved now must not try to carry it on
+          saved = persist(true);
           if (snapshot.state === 'finished') navigator.vibrate?.(20);
           announce(t('send.announce.ended'));
-        } else if (!ended) remember(snapshot, snapshot.state !== last);
+        } else if (!ended && (shape !== S.shape || snapshot.state !== last || Date.now() - S.lastSave > 2000)) {
+          // Saved at every change of a file's state, so a reload knows which files have a Drive address and which are through.
+          S.shape = shape;
+          S.lastSave = Date.now();
+          saved = persist(true);
+        }
+        // A sent file's copy frees its space, but only after the saved list has stopped asking for it.
+        if (sent.length) Promise.resolve(saved).then(() => sent.forEach((id) => store.drop(code, id)));
         last = snapshot.state;
       },
     });
     S.engine.add(entries.map((e) => ({ id: e.id, source: e.file, name: e.name, size: e.size, type: e.type, modified: e.modified, resume: e.resume })));
     S.awake.start();
     S.engine.start();
+    persist(true);
   }
 
-  /** "Send more": a new send on the same link, with the same name and message. */
-  function again_() {
-    S.session.items = [];
+  /** "Send more": a new send on the same link, with the same name and message, and whatever did not fit or did not go. */
+  function sendMore() {
+    const waiting = session.later.splice(0);
+    S.token = '';
+    S.run = '';
     S.engine = null;
+    S.sender = null;
+    S.entries = new Map();
+    Object.assign(session, { items: [], refused: [], expanded: false });
+    accept(waiting);
     showCompose();
+    persist();
   }
 
-  /* ---------- carrying on an interrupted send ---------- */
-  async function showResume(saved) {
-    const total = saved.files.reduce((sum, f) => sum + f.size, 0);
-    const wanted = saved.files.map((f) => ({ ...f }));
-    const found = new Map();
-    const status = el('p', { class: 'snd-problem', role: 'alert', hidden: true });
-    const go = el('button', { class: 'ui-btn ui-btn-primary snd-wide', type: 'button' }, icon('play', { size: 16 }), t('send.resumeNow.continue'));
-    const fresh = el('button', { class: 'ui-btn snd-wide', type: 'button' }, t('send.resumeNow.discard'));
-    const again = el('input', { type: 'file', multiple: true, hidden: true });
-    const missing = () => wanted.filter((f) => !found.has(f.id));
-    const matchFrom = (files) => {
-      for (const w of wanted) {
-        if (found.has(w.id)) continue;
-        const file = files.find((f) => sameFile(w, f));
-        if (file) found.set(w.id, file);
-      }
-    };
-    const begin = () => {
-      S.session.name = saved.name || '';
-      S.session.message = saved.message || '';
-      beginUpload(saved.token, wanted.map((w) => ({ ...w, file: found.get(w.id) })));
-    };
-    go.addEventListener('click', async () => {
-      go.disabled = true;
-      for (const w of wanted) {
-        if (w.handle && !found.has(w.id)) {
-          try {
-            if ((await w.handle.requestPermission({ mode: 'read' })) === 'granted') matchFrom([await w.handle.getFile()]);
-          } catch {
-            // the handle is gone or refused: the sender chooses the file again
-          }
-        }
-      }
-      go.disabled = false;
-      if (!missing().length) return begin();
-      status.textContent = t('send.resumeNow.missing', { names: missing().map((m) => m.name).slice(0, 5).join(', ') });
-      status.hidden = false;
-      again.click();
-    });
-    again.addEventListener('change', () => {
-      matchFrom([...again.files]);
-      again.value = '';
-      if (!missing().length) return begin();
-      status.textContent = t('send.resumeNow.missing', { names: missing().map((m) => m.name).slice(0, 5).join(', ') });
-      status.hidden = false;
-    });
-    fresh.addEventListener('click', async () => {
-      await clearSend(code);
-      showCompose();
-    });
-    clear(host);
-    host.append(el('section', { class: 'snd-card snd-state', 'aria-live': 'polite' }, el('span', { class: 'snd-state-icon' }, icon('rotate', { size: 28 })), el('h1', { class: 'snd-title', text: t('send.resumeNow.title') }), el('p', { class: 'snd-text', text: t('send.resumeNow.text', { count: saved.files.length, size: formatBytes(total) }) }), status, go, fresh, again));
+  /* ---------- after a reload ---------- */
+  function showResume(saved, read) {
+    screenOf(() =>
+      renderResume(host, t, {
+        saved,
+        read,
+        onReady: (files, later) => {
+          session.later = later;
+          beginUpload(saved.token, files, saved.before || undefined);
+        },
+        onDiscard: async () => {
+          await store.remove(code);
+          showCompose();
+        },
+      }),
+    );
+  }
+
+  async function open() {
+    const saved = await store.load(code);
+    if (!saved) return showCompose();
+    session.name = saved.name || '';
+    session.message = saved.message || '';
+    const read = await readSaved(saved, (id) => store.file(code, id));
+    if (saved.token) {
+      if (read.lost.some((f) => !f.later)) return showResume(saved, read);
+      session.later = read.found.filter((f) => f.later);
+      toast(t('send.resumedToast'), { ms: 3500 });
+      return beginUpload(saved.token, read.found.filter((f) => !f.later), saved.before || undefined);
+    }
+    Object.assign(session, { items: [], later: [], lost: read.lost });
+    accept([...read.found].sort((a, b) => Number(a.later) - Number(b.later)));
+    return showCompose();
   }
 
   /* ---------- loading ---------- */
-  function showPasscode(saved) {
-    renderPasscode(host, t, {
-      onSubmit: async (passcode) => {
-        try {
-          const res = await linkPass(code, passcode);
-          S.passToken = res.token;
-          rememberPass(res.token, res.exp);
-        } catch (error) {
-          throw new Error(error instanceof ApiError && ['wrong_passcode', 'rate_limited'].includes(error.code) ? error.code : error instanceof ApiError && error.code === 'network' ? 'network' : 'server');
-        }
-        return saved ? showResume(saved) : showCompose();
-      },
-    });
+  function showPasscode(next) {
+    S.accepting = false;
+    screenOf(() =>
+      renderPasscode(host, t, {
+        onSubmit: async (passcode) => {
+          try {
+            const res = await linkPass(code, passcode);
+            S.passToken = res.token;
+            rememberPass(code, res.token, res.exp);
+          } catch (error) {
+            throw new Error(error instanceof ApiError && ['wrong_passcode', 'rate_limited'].includes(error.code) ? error.code : error instanceof ApiError && error.code === 'network' ? 'network' : 'server');
+          }
+          return next();
+        },
+      }),
+    );
   }
 
   async function load() {
-    clear(host);
-    host.append(el('div', { class: 'snd-card' }, skeleton(4)));
+    screenOf(() => fill(host, el('div', { class: 'snd-app' }, skeleton(5))));
     try {
       S.view = await linkInfo(code);
     } catch (error) {
-      if (error instanceof ApiError && (error.status === 404 || error.code === 'not_found')) return renderClosed(host, t, { state: 'invalid' }, { lang: ctx.lang });
-      clear(host);
-      return host.append(el('div', { class: 'snd-card' }, errorView({ title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: load })));
+      if (error instanceof ApiError && (error.status === 404 || error.code === 'not_found')) {
+        store.remove(code);
+        return closed({ state: 'invalid' });
+      }
+      return screenOf(() => fill(host, el('div', { class: 'snd-app' }, errorView({ title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: load }))));
     }
-    if (S.view.state !== 'ready') return renderClosed(host, t, S.view, { lang: ctx.lang });
-    const saved = await loadSend(code);
-    if (S.view.passcode && !S.passToken) S.passToken = recallPass();
-    if (S.view.passcode && !S.passToken) return showPasscode(saved);
-    return saved ? showResume(saved) : showCompose();
+    drawChrome();
+    if (S.view.state !== 'ready') {
+      if (['expired', 'invalid'].includes(S.view.state)) store.remove(code); // paused or closed links can open again: the files are kept
+      return closed(S.view);
+    }
+    if (S.view.passcode && !S.passToken) S.passToken = recallPass(code);
+    if (S.view.passcode && !S.passToken) return showPasscode(open);
+    return open();
   }
 
-  // Installing the page as an app, where the browser offers it.
+  /* ---------- the page itself ---------- */
+  async function runInstall() {
+    const event = installEvent;
+    installEvent = null;
+    drawChrome();
+    try {
+      await event.prompt();
+    } catch {
+      toast(t('send.errors.server'), { ms: 3000 });
+    }
+  }
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
-    installButton.hidden = false;
-    installButton.onclick = async () => {
-      installButton.hidden = true;
-      try {
-        await event.prompt();
-      } catch {
-        toast(t('send.errors.server'), { ms: 3000 });
-      }
-    };
+    installEvent = event;
+    drawChrome();
+  });
+  window.addEventListener('st-lang', () => {
+    drawChrome();
+    S.redraw?.();
+  });
+  // Leaving: warn only when something would really be lost or stopped.
+  window.addEventListener('beforeunload', (event) => {
+    const busy = S.token && LIVE.includes(S.last?.state);
+    if (busy || session.items.some((i) => !i.copy && !i.handle)) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+  window.addEventListener('pagehide', () => persist(true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') persist(true);
+  });
+  // If the browser itself refuses the upload (a site rule), say so: retrying would not help.
+  document.addEventListener('securitypolicyviolation', (event) => {
+    if (!S.blockedSaid && String(event.violatedDirective).startsWith('connect-src')) {
+      S.blockedSaid = true;
+      toast(t('send.errors.blocked'), { ms: 10000 });
+    }
   });
 
   clear(root);
-  root.append(el('div', { class: 'snd-top' }, installButton, ctx.langToggle(), ctx.themeToggle()), host, footer, veil, input);
-  load();
+  root.append(top, noticeHost, host, footer, veil, input);
+  drawChrome();
+  store.purge().then(load, load);
 }

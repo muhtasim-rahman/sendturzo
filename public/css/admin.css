@@ -174,8 +174,13 @@
 .adm-inline { justify-self: start; margin-top: 8px; }
 .adm-folder { display: grid; gap: 8px; padding-bottom: 8px; }
 .adm-preview { align-self: start; }
-.snd-preview { padding: 12px; border: 1px dashed var(--line); border-radius: 14px; background: var(--bg); }
-.snd-preview .snd-card { max-width: none; box-shadow: none; }
+/* v1.3.1: its own name. In v1.3.0 this box was `.snd-preview`, the same class as the sender's full-screen file viewer, which then covered the whole form. */
+.adm-preview-frame { padding: 12px; border: 1px dashed var(--line); border-radius: 14px; background: var(--bg); }
+.adm-preview-frame .snd-card { max-width: none; box-shadow: none; }
+/* The preview is a phone-wide box whatever the window is: one column, nothing stuck to the bottom. */
+.adm-preview-frame .snd-app.snd-compose { display: flex; max-width: none; }
+.adm-preview-frame .snd-compose > .snd-dock { position: static; }
+.adm-preview-frame .snd-compose .snd-drop:not(.snd-drop-compact) { min-height: 150px; }
 .adm-savebar {
   position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   margin: 8px 0 0; padding: 10px 0; background: var(--bg); border-top: 1px solid var(--line);
@@ -211,3 +216,45 @@
 /* ---------- v1.3.0: folder chooser, technical line, limits ---------- */
 .adm-chooser { display: grid; gap: 12px; }
 .adm-tech { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--sunken); color: var(--muted); font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+
+/* ---------- v1.3.1: quick time tiles, own amount, calendar ---------- */
+.adm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.adm-tiles .adm-chip { min-height: 52px; padding: 6px 4px; border-radius: 12px; font-weight: 600; }
+.adm-duration-custom { flex-wrap: wrap; align-items: center; }
+.adm-duration-custom .adm-duration-amount { flex: 1 1 110px; width: auto; min-width: 0; }
+.adm-units { display: inline-flex; flex: none; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; }
+.adm-units button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.adm-units button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 650; }
+.adm-datefield { display: grid; justify-items: start; gap: 8px; }
+.adm-datefield .adm-inline { margin-top: 0; }
+.adm-cal[hidden] { display: none; }
+.adm-cal { max-width: 100%; overflow-x: auto; }
+.flatpickr-calendar.inline { top: 0; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: none; }
+.flatpickr-months .flatpickr-month, .flatpickr-current-month .flatpickr-monthDropdown-months, .flatpickr-current-month input.cur-year, span.flatpickr-weekday, .flatpickr-weekdays { background: transparent; color: var(--ink); fill: var(--ink); }
+.flatpickr-current-month .flatpickr-monthDropdown-months option { background: var(--surface); }
+.flatpickr-months .flatpickr-prev-month, .flatpickr-months .flatpickr-next-month { color: var(--ink); fill: var(--ink); }
+.flatpickr-day { color: var(--ink); }
+.flatpickr-day:hover, .flatpickr-day:focus { border-color: var(--sunken); background: var(--sunken); }
+.flatpickr-day.today { border-color: var(--accent); }
+.flatpickr-day.selected, .flatpickr-day.selected:hover, .flatpickr-day.selected:focus { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.flatpickr-day.flatpickr-disabled, .flatpickr-day.flatpickr-disabled:hover, .flatpickr-day.prevMonthDay, .flatpickr-day.nextMonthDay { color: var(--muted); opacity: 0.45; }
+.flatpickr-calendar.hasTime .flatpickr-time { border-top: 1px solid var(--line); }
+.flatpickr-time input, .flatpickr-time .flatpickr-time-separator, .flatpickr-time .flatpickr-am-pm { color: var(--ink); }
+.flatpickr-time input:hover, .flatpickr-time input:focus, .flatpickr-time .flatpickr-am-pm:hover, .flatpickr-time .flatpickr-am-pm:focus { background: var(--sunken); }
+.numInputWrapper span { border-color: var(--line); }
+.numInputWrapper span.arrowUp::after { border-bottom-color: var(--muted); }
+.numInputWrapper span.arrowDown::after { border-top-color: var(--muted); }
+
+/* ---------- v1.3.1: menu beside its button, copy tick, share sheet ---------- */
+.adm-pop { position: fixed; z-index: 60; width: 236px; max-height: calc(100vh - 16px); overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.16); }
+.adm-pop .adm-menu-item { min-height: 40px; gap: 10px; padding: 4px 8px; }
+.adm-pop .adm-menu-icon { width: 28px; height: 28px; background: transparent; }
+.adm-pop .adm-menu-label { font-size: 14px; }
+.ui-iconbtn.is-done { color: var(--ok); animation: adm-pop-in 220ms var(--ease-out); }
+@keyframes adm-pop-in { from { transform: scale(0.6); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ui-iconbtn.is-done { animation: none; } }
+.adm-share .adm-qr { padding: 14px; border-radius: 18px; }
+.adm-share-address { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 48px; padding: 2px 4px 2px 14px; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
+.adm-share-url { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.adm-share-actions { display: flex; gap: 10px; width: 100%; }
+.adm-share-actions .ui-btn { flex: 1 1 0; min-height: 48px; }

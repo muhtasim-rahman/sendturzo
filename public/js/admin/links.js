@@ -33,7 +33,7 @@ export function mountLinks(ctx, host, api) {
   let loaded = false;
 
   async function load() {
-    fill(host, skeleton(4));
+    if (!loaded) fill(host, skeleton(4)); // a later reload swaps the list without a flash
     try {
       const [list, drive] = await Promise.all([api.callAdmin((token) => listLinks(token)), api.callAdmin((token) => driveStatus(token))]);
       if (gone) return;
@@ -58,6 +58,21 @@ export function mountLinks(ctx, host, api) {
     if (layer) nav.dismiss(layer);
     else closeUi();
   };
+  /* ---------- one link changed: only its row is drawn again ---------- */
+  function apply(link) {
+    if (!link) return load();
+    const i = links.findIndex((l) => l.code === link.code);
+    const before = i >= 0 ? links[i] : null;
+    if (link.deleted) links = links.filter((l) => l.code !== link.code);
+    else if (before) links[i] = link;
+    else links.unshift(link);
+    if (layer) return undefined; // the form is on screen: the list is drawn when it closes
+    const node = host.querySelector(`[data-code="${link.code}"]`);
+    if (node && before && !link.deleted && isArchived(before) === isArchived(link)) node.replaceWith(row(link, isArchived(link), nowSec()));
+    else paint();
+    return undefined;
+  }
+
   function openForm(link, template = null) {
     scrollBack = window.scrollY;
     api.setTitle(link ? t('admin.links.editTitle') : template ? t('admin.links.duplicateTitle') : t('admin.links.newTitle'));
@@ -65,11 +80,12 @@ export function mountLinks(ctx, host, api) {
       link,
       template,
       requestClose,
-      onDone: (reload) => {
+      onDone: (changed, saved) => {
         form.markClean();
+        if (changed && saved) apply(saved);
         if (layer) nav.dismiss(layer, { force: true });
         else closeUi();
-        if (reload) load();
+        if (changed && !saved) load();
       },
     });
     layer = nav.push({ kind: 'screen', dirty: form.isDirty, onPop: closeUi });
@@ -77,19 +93,30 @@ export function mountLinks(ctx, host, api) {
   }
 
   /* ---------- small actions ---------- */
-  async function copy(link) {
+  async function copy(link, button = null) {
     const ok = await copyText(shareUrl(link));
-    toast(t(ok ? 'common.copied' : 'admin.links.copyFailed'), { ms: 2500 });
     if (ok) announce(t('common.copied'));
+    if (ok && button) {
+      // The button itself says so: a green tick for a moment.
+      button.classList.add('is-done');
+      fill(button, icon('check'));
+      clearTimeout(button.back);
+      button.back = setTimeout(() => {
+        button.classList.remove('is-done');
+        fill(button, icon('copy'));
+      }, 1600);
+      return;
+    }
+    toast(t(ok ? 'common.copied' : 'admin.links.copyFailed'), { ms: 2500 });
   }
-  const addTime = (link) => openTimeSheet(ctx, api, link, { archived: isArchived(link), onDone: load });
+  const addTime = (link) => openTimeSheet(ctx, api, link, { archived: isArchived(link), onDone: apply });
   /** Change the status (a open, p paused, r archived) with one call, say so, and show the new list. */
   async function setStatus(link, status, doneKey) {
     try {
-      await api.callAdmin((token) => setLinkStatus(token, link.code, status));
+      const res = await api.callAdmin((token) => setLinkStatus(token, link.code, status));
       toast(t(doneKey), { ms: 3000 });
       announce(t(doneKey));
-      load();
+      apply(res.link);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) toast(t('hub.errors.generic'), { ms: 4000 });
     }
@@ -97,21 +124,19 @@ export function mountLinks(ctx, host, api) {
   /** Bring an archived link back: when its time already ended it needs more time first, so the time sheet opens instead. */
   const restore = (link) => (link.expires <= nowSec() ? addTime(link) : setStatus(link, 'a', 'admin.links.restored'));
   async function remove(link) {
-    if (await deleteWithConfirm(ctx, api, link)) load();
+    if (await deleteWithConfirm(ctx, api, link)) apply({ code: link.code, deleted: true });
   }
-  const menu = (link) =>
+  const menu = (link, anchor) =>
     openLinkMenu(ctx, link, {
       archived: isArchived(link),
+      anchor,
       edit: () => openForm(link),
-      share: () => openShare(ctx, link),
-      copy: () => copy(link),
       extend: () => addTime(link),
       duplicate: () => openForm(null, link),
       remove: () => remove(link),
       pause: () => setStatus(link, 'p', 'admin.links.pausedDone'),
       resume: () => setStatus(link, 'a', 'admin.links.resumedDone'),
       archive: () => setStatus(link, 'r', 'admin.links.archivedDone'),
-      restore: () => restore(link),
     });
 
   /* ---------- drawing ---------- */
@@ -137,11 +162,11 @@ export function mountLinks(ctx, host, api) {
       ? [el('button', { class: 'ui-btn adm-small', type: 'button', on: { click: () => (manual ? restore(link) : addTime(link)) } }, icon('rotate', { size: 14 }), t(manual ? 'admin.links.restore' : 'admin.links.reopen'))]
       : [
           el('button', { class: 'ui-iconbtn adm-wide-only', type: 'button', 'aria-label': t(paused ? 'admin.links.resumeLabel' : 'admin.links.pauseLabel', { name }), on: { click: () => (paused ? setStatus(link, 'a', 'admin.links.resumedDone') : setStatus(link, 'p', 'admin.links.pausedDone')) } }, icon(paused ? 'play' : 'pause')),
-          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.copyLabel', { name }), on: { click: () => copy(link) } }, icon('copy')),
+          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.copyLabel', { name }), on: { click: (e) => copy(link, e.currentTarget) } }, icon('copy')),
           el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name }), on: { click: () => openShare(ctx, link) } }, icon('qrcode')),
         ];
-    actions.push(el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.moreLabel', { name }), on: { click: () => menu(link) } }, icon('ellipsis')));
-    return el('li', { class: `adm-link${archived ? ' is-archived' : ''}` }, main, el('div', { class: 'adm-link-actions' }, actions));
+    actions.push(el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.moreLabel', { name }), 'aria-haspopup': 'true', 'aria-expanded': 'false', on: { click: (e) => menu(link, e.currentTarget) } }, icon('ellipsis')));
+    return el('li', { class: `adm-link${archived ? ' is-archived' : ''}`, 'data-code': link.code }, main, el('div', { class: 'adm-link-actions' }, actions));
   }
 
   function tabs(activeCount, archivedCount) {

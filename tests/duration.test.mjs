@@ -9,7 +9,7 @@ import { PRESETS, MIN_SECONDS, MAX_SECONDS, customToSeconds, presetFor, splitCus
 import { formatSpan, formatLeft } from '../public/js/core/format.js';
 
 test('duration: the presets are exactly the ones asked for, in order', () => {
-  assert.deepEqual(PRESETS.map((p) => p.seconds), [1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 3 * 86400, 7 * 86400, 15 * 86400, 30 * 86400]);
+  assert.deepEqual(PRESETS.map((p) => p.seconds), [3600, 86400, 7 * 86400, 30 * 86400]);
   assert.ok(PRESETS.every((p) => p.seconds >= MIN_SECONDS && p.seconds <= MAX_SECONDS));
 });
 

@@ -13,7 +13,8 @@
  *   v1.3.0: status `r` is Archived (closed for senders, kept in the admin's Archived tab until restored); `oa` opens-at (epoch seconds,
  *   0 = open now; the open time counts from it); `fs` largest file, `fc` most files, `ts` most bytes in one send (0 = the default of
  *   no size cap, 100 files, 20 GB); `ms` most sends and `sc` sends started so far (a link with `sc >= ms` is full; the count is
- *   advisory, two sends starting in the same instant may both pass); `nt` a note from the owner shown on the sender's page.
+ *   advisory, two sends starting in the same instant may both pass); `nt` a note from the owner shown on the sender's page, and
+ *   `nc` 0 when the sender may not close that note (v1.3.1; missing means they may).
  */
 import { hmacB64u, randomB64u, randomCode } from './crypto-util.js';
 
@@ -117,6 +118,10 @@ export function readLinkFields(body, now = Math.floor(Date.now() / 1000)) {
     if (typeof body.note !== 'string') return { error: 'bad_request' };
     out.nt = clean(body.note, NOTE_MAX);
   }
+  if ('noteClose' in body) {
+    if (typeof body.noteClose !== 'boolean') return { error: 'bad_request' };
+    out.nc = body.noteClose ? 1 : 0;
+  }
   if ('opensAt' in body) {
     const at = body.opensAt;
     if (!Number.isInteger(at) || at < 0 || at > now + MAX_TTL) return { error: 'bad_opens' };
@@ -162,6 +167,7 @@ export function freshLink(fields, now) {
     ms: fields.ms || 0,
     sc: 0,
     nt: fields.nt || '',
+    nc: fields.nc ?? 1,
     oa: fields.oa || 0,
   };
 }
@@ -189,6 +195,7 @@ export function adminView(code, link, now) {
     maxSends: link.ms || 0,
     sends: link.sc || 0,
     note: link.nt || '',
+    noteClose: link.nc !== 0,
     opensAt: link.oa || 0,
   };
 }
@@ -203,6 +210,7 @@ export function publicView(link, now) {
     expires: link.e,
     opensAt: link.oa > now ? link.oa : 0,
     note: link.nt || '',
+    noteClose: link.nc !== 0,
     limits: limitsOf(link),
     passcode: Boolean(link.pw),
     prefillName: link.pn || '',

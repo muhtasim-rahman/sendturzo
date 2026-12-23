@@ -73,7 +73,7 @@ async function save(ctx) {
 
   const link = existing ? { ...existing } : freshLink(fields, now);
   if (existing) {
-    for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg', 'fs', 'fc', 'ts', 'ms', 'nt', 'oa']) if (key in fields) link[key] = fields[key];
+    for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg', 'fs', 'fc', 'ts', 'ms', 'nt', 'nc', 'oa']) if (key in fields) link[key] = fields[key];
     if ('ttl' in fields) link.e = Math.max(now, link.oa || 0) + fields.ttl;
     if ('extend' in fields) {
       const end = Math.max(Number(link.e) || 0, now) + fields.extend;
@@ -116,9 +116,12 @@ async function setStatus(ctx) {
   if (!body || !isText(body.code, 6, 24, CODE) || !STATUSES.includes(body.status)) throw bad();
   await requireAdmin(ctx);
   const db = ctx.db();
-  if (!(await db.get(`lnk/${body.code}`))) throw missing();
-  await db.patch(`lnk/${body.code}`, { s: body.status, u: ctx.nowSec() });
-  return { ok: true };
+  const link = await db.get(`lnk/${body.code}`);
+  if (!link) throw missing();
+  const change = { s: body.status, u: ctx.nowSec() };
+  await db.patch(`lnk/${body.code}`, change);
+  // v1.3.1: the changed link comes back, so the panel redraws one row instead of reading the whole list again.
+  return { ok: true, link: adminView(body.code, { ...link, ...change }, ctx.nowSec()) };
 }
 
 async function remove(ctx) {

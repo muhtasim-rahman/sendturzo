@@ -32,5 +32,7 @@ export async function mount(ctx) {
       // Not the door (or the Worker is unreachable): stay a plain 404.
     }
   }
+  // v1.3.1: every unknown address ends without the slash, like /admin/ does, so the two behave the same in the address bar.
+  if (location.pathname.length > 1 && location.pathname.endsWith('/')) history.replaceState(history.state, '', location.pathname.replace(/\/+$/, '') + location.search + location.hash);
   ctx.applyStrings();
 }

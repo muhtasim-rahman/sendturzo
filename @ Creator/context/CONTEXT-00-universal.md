@@ -110,3 +110,9 @@ Codes often from a phone (Termux). No iPhone. Free tools only, no card. Expects 
 - D-69 D The passcode proof lasts one day (R-02) and is remembered in the browser per link.
 - D-70 D PDF files in the sender's preview show the icon card, not an embedded viewer (the CSP has no frame or object source for blobs). The folder drop works on browsers that give directory entries.
 - D-71 D `TURNSTILE_SITE_KEY` is a Cloudflare Text variable (and in the private `.env`); the Worker hands it to the sender page only when it is well formed. Nothing uses it before v1.4.
+- D-72 D The sender page follows Layout A (one column, compact list, bar of actions at the bottom; two columns on a PC). The layouts are in `resources/layouts/`.
+- D-73 D What a sender chose survives a reload (RULES A17); kept at most 3 days and never longer than the link.
+- D-74 D The work planned as three versions is two: v1.3.1 (fixes, sender page, admin polish), v1.3.2 (new admin features and analytics).
+- D-75 D Previews: pictures with zoom, video, sound, PDF, text and code, Markdown, CSV, HTML (locked frame), SVG, zip list, docx and xlsx as text (own small reader, no library).
+- D-76 D The owner's note sits above the sender page; per link the owner says whether it can be closed; closed means hidden for 3 hours on that device.
+- D-77 D Link time: 1 hour, 1, 7, 30 days, an own amount (min, hours, days) or a date from the calendar.

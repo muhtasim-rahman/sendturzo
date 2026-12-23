@@ -403,6 +403,8 @@ export function checkCsp(value, apiOrigin, { styleInline = false } = {}) {
 
 /** Path rules that may carry a CSP with third-party hosts (D-22). v1.4 adds the receiver page for Turnstile. */
 export const THIRD_PARTY_PATHS = ['/admin{,/**}'];
+/** v1.3.1: hosts a path may CONNECT to and nothing else. The sender's page puts file chunks straight into Google Drive (D-21, D-22). */
+export const CONNECT_ONLY_HOSTS = { '/send{,/**}': ['https://www.googleapis.com'] };
 /** The one path rule that may allow inline styles (A10). */
 export const INLINE_STYLE_PATHS = ['/admin{,/**}'];
 /** v1.2.0: frames the Google Picker opens (not scripts), allowed on the admin path only. */
@@ -424,6 +426,7 @@ export function checkThirdPartyPaths(headerRules, apiOrigin) {
           let origin = '';
           try { origin = new URL(token).origin; } catch { origin = token; }
           if (origin === apiOrigin) continue;
+          if (!catchAll && directive === 'connect-src' && CONNECT_ONLY_HOSTS[rule.source]?.includes(origin)) continue;
           if (catchAll) issues.push(`${rule.source}: global CSP ${directive} names the third-party host ${origin} (D-22)`);
           else if (!THIRD_PARTY_PATHS.includes(rule.source)) issues.push(`${rule.source}: only ${THIRD_PARTY_PATHS.join(', ')} may add third-party hosts, found ${origin} (D-22)`);
           else if (!ALLOWED_SCRIPT_ORIGINS.includes(origin) && !PICKER_FRAME_ORIGINS.includes(origin)) issues.push(`${rule.source}: ${origin} is not on the host allow-list (R1)`);

@@ -13,6 +13,7 @@
  */
 import fs from 'node:fs';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -78,9 +79,12 @@ function syntaxCheck(abs, relPath) {
   }
 }
 
+const VENDOR = 'public/vendor/';
+
 function checkFile(abs, privateValues) {
   const relPath = rel(abs);
   const ext = path.extname(abs).toLowerCase();
+  if (relPath.startsWith(VENDOR)) return; // other people's code: checked byte for byte against the manifest instead (checkVendor)
   if (!isText(abs)) return;
   const text = fs.readFileSync(abs, 'utf8');
   const inSite = relPath.startsWith('public/');
@@ -126,6 +130,19 @@ function checkFile(abs, privateValues) {
 }
 
 /* ---------- repo-level checks ---------- */
+
+/** v1.3.1: third-party files are pinned: every file under public/vendor/ must be listed in its manifest with the same SHA-256. */
+function checkVendor(files) {
+  const manifest = readJson(`${VENDOR}manifest.json`);
+  const found = files.map(rel).filter((f) => f.startsWith(VENDOR) && f !== `${VENDOR}manifest.json`);
+  if (!manifest) return found.length ? fail(VENDOR, 0, 'manifest.json is missing') : undefined;
+  for (const file of found) {
+    const expected = manifest.files[file.slice(VENDOR.length)];
+    if (!expected) fail(file, 0, 'not listed in public/vendor/manifest.json');
+    else if (createHash('sha256').update(fs.readFileSync(path.join(ROOT, file))).digest('hex') !== expected) fail(file, 0, 'differs from the pinned copy in manifest.json');
+  }
+  for (const name of Object.keys(manifest.files)) if (!found.includes(VENDOR + name)) fail(`${VENDOR}${name}`, 0, 'listed in the manifest but missing');
+}
 
 function checkI18n() {
   const en = readJson('public/i18n/en.json');
@@ -275,6 +292,7 @@ function checkGitignore() {
 
 const privateValues = loadPrivateValues();
 for (const abs of walk(ROOT)) checkFile(abs, privateValues);
+checkVendor(walk(ROOT));
 checkI18n();
 checkAdminStrings(walk(ROOT));
 checkLeftovers();

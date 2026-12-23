@@ -153,6 +153,21 @@ test('third-party paths: the global CSP and other paths may not name a third-par
   assert.match(R.checkThirdPartyPaths(other, WORKER)[0], /only \/admin\{,\/\*\*\} may add third-party hosts/);
 });
 
+test('third-party paths: /send may connect to Google Drive, and only connect (v1.3.1)', () => {
+  const rule = (value) => [{ source: '/send{,/**}', headers: [{ key: 'Content-Security-Policy', value }] }];
+  assert.deepEqual(R.checkThirdPartyPaths(rule("connect-src 'self' https://www.googleapis.com"), WORKER), []);
+  assert.equal(R.checkThirdPartyPaths(rule("script-src https://www.googleapis.com"), WORKER).length, 1);
+  assert.equal(R.checkThirdPartyPaths(rule("connect-src https://example.com"), WORKER).length, 1);
+});
+
+test('the sender page is allowed to reach Google Drive (v1.3.1: without this every upload was blocked)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const hosting = JSON.parse(await readFile(new URL('../firebase.json', import.meta.url))).hosting;
+  const rule = hosting.headers.find((h) => h.source === '/send{,/**}');
+  const csp = rule.headers.find((h) => h.key === 'Content-Security-Policy').value;
+  assert.match(csp, /connect-src [^;]*https:\/\/www\.googleapis\.com/);
+});
+
 test('third-party paths: a host outside the allow-list is refused even on /admin/**', () => {
   const rules = [{ source: '/admin{,/**}', headers: csp(`${HUB_CSP}; img-src https://cdn.example`) }];
   assert.match(R.checkThirdPartyPaths(rules, WORKER)[0], /cdn\.example is not on the host allow-list/);

@@ -1,12 +1,12 @@
 /*
  * Purpose: the share sheet of a link: its address, a QR code, copy and (where the device has it) the system share sheet.
- * Added: v1.2.0
+ * Added: v1.2.0 (new layout with a copy button in the address and "Save image" in v1.3.1)
  * Notes: the address is built from this page's own origin, the link code and, when the link has a fixed language, `?lang=`. The QR code is
  *   drawn in the page (admin/qr.js) and always black on white so scanners read it in dark mode too. Nothing here is sent anywhere.
  */
 import { el, openSheet, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { qrSvg } from './qr.js';
+import { qrMatrix, qrSvg } from './qr.js';
 
 /** @param {{code: string, language: string}} link */
 export const shareUrl = (link) => `${location.origin}/${link.code}${link.language ? `?lang=${link.language}` : ''}`;
@@ -20,15 +20,42 @@ export async function copyText(text) {
   }
 }
 
+/** The QR code as a PNG file: black on white with a quiet zone, large enough to print. */
+function saveImage(url, name) {
+  const matrix = qrMatrix(url);
+  const margin = 4;
+  const cell = Math.floor(1024 / (matrix.length + margin * 2));
+  const canvas = el('canvas', { width: String(cell * (matrix.length + margin * 2)), height: String(cell * (matrix.length + margin * 2)) });
+  const draw = canvas.getContext('2d');
+  draw.fillStyle = '#fff';
+  draw.fillRect(0, 0, canvas.width, canvas.height);
+  draw.fillStyle = '#000';
+  matrix.forEach((row, y) => row.forEach((on, x) => on && draw.fillRect((x + margin) * cell, (y + margin) * cell, cell, cell)));
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const href = URL.createObjectURL(blob);
+    const link = el('a', { href, download: `sendturzo-${name}.png` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 2000);
+  }, 'image/png');
+}
+
 /** @param {object} ctx @param {{code: string, language: string, label?: string}} link */
 export function openShare(ctx, link) {
   const { t } = ctx;
   const url = shareUrl(link);
-  const address = el('p', { class: 'adm-code adm-code-small', text: url });
-  const copy = el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: async () => {
+  const address = el('span', { class: 'adm-share-url', text: url.replace(/^https?:\/\//, '') });
+  let back = 0;
+  const copy = el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('common.copy'), on: { click: async () => {
     if (await copyText(url)) {
-      copy.replaceChildren(icon('check', { size: 16 }), t('common.copied'));
+      copy.classList.add('is-done');
+      copy.replaceChildren(icon('check'));
       announce(t('common.copied'));
+      clearTimeout(back);
+      back = setTimeout(() => {
+        copy.classList.remove('is-done');
+        copy.replaceChildren(icon('copy'));
+      }, 1600);
     } else {
       const range = document.createRange();
       range.selectNodeContents(address);
@@ -36,20 +63,19 @@ export function openShare(ctx, link) {
       selection.removeAllRanges();
       selection.addRange(range);
     }
-  } } }, icon('copy', { size: 16 }), t('common.copy'));
-  const actions = [copy];
-  if (typeof navigator.share === 'function') {
-    actions.push(el('button', { class: 'ui-btn', type: 'button', on: { click: () => navigator.share({ title: link.label || 'SendTurzo', url }).catch(() => {}) } }, icon('share-nodes', { size: 16 }), t('admin.links.share')));
-  }
+  } } }, icon('copy'));
   let qr;
+  let save = null;
   try {
-    qr = el('div', { class: 'adm-qr' }, qrSvg(url, { size: 224, label: t('admin.links.qrLabel') }));
+    qr = el('div', { class: 'adm-qr' }, qrSvg(url, { size: 240, label: t('admin.links.qrLabel') }));
+    save = el('button', { class: 'ui-btn', type: 'button', on: { click: () => saveImage(url, link.code) } }, icon('download', { size: 16 }), t('admin.links.saveImage'));
   } catch {
     qr = el('p', { class: 'adm-muted', text: t('admin.links.qrFailed') });
   }
+  const share = typeof navigator.share === 'function' ? el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: () => navigator.share({ title: link.label || 'SendTurzo', url }).catch(() => {}) } }, icon('share-nodes', { size: 16 }), t('admin.links.share')) : null;
   return openSheet({
     title: link.label || t('admin.links.shareTitle'),
     closeLabel: t('common.close'),
-    body: el('div', { class: 'adm-share' }, qr, address, el('div', { class: 'ui-actions' }, actions), el('p', { class: 'adm-muted', text: t('admin.links.shareHint') })),
+    body: el('div', { class: 'adm-share' }, qr, el('p', { class: 'adm-muted', text: t('admin.links.shareHint') }), el('div', { class: 'adm-share-address' }, address, copy), share || save ? el('div', { class: 'adm-share-actions' }, save, share) : null),
   });
 }

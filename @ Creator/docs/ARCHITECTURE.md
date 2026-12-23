@@ -168,3 +168,9 @@ Refusals that a page acts on: 409 `closed` with `state`; 400 `too_large`, `too_m
 - A 1 GB video: pause, resume, reload and resume; the Drive status answer's `Range` header from the browser (spike S-3 said yes).
 - Worker CPU of `send/start` (it makes a Drive folder: two Drive calls) and `file/start` on the free plan.
 - GPS metadata handling is not changed by this version: files are sent as chosen (R-16 is a hint to choose from Files on a phone).
+
+## v1.3.1 additions (2026-12-23)
+- CSP: `/send{,/**}` may connect to `https://www.googleapis.com` (RULES A13).
+- Sender persistence: `draft-store.js` (tables `sendturzo/sends` and `sendturzo-files/blobs`); `pages/send.js` saves the queue as it changes and nothing before the saved one has been read back.
+- Preview: `preview.js` chooses by `preview-kind.js`; `render-text.js`, `render-doc.js` (docx/xlsx through `zip-read.js`, PDF through `/vendor/pdfjs`), `zoom.js`.
+- Link field `nc` (0: the sender cannot close the note); public and admin views carry `noteClose`. `POST /admin/links/status` answers with the changed link.

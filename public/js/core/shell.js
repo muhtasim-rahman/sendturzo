@@ -4,8 +4,8 @@
  * Added: v1.1.0 (admin route, switchable deterrent and floating scrollbar in v1.2.1)
  * Notes: the route comes from `<body data-route>` (landing, 404, send, admin). Page modules export `mount(ctx)`. The context hands
  *   a page its strings (`t`), the root element, small controls (theme and language buttons) and `applyStrings`. Changing the
- *   language reloads the page; state that must survive (the sign-in proof) already lives in sessionStorage. v1.2.1: the admin route
- *   is English only (strings = en.json plus admin-en.json, no language choice). The right-click and F12 deterrent is off on an admin
+ *   language reloaded the page until v1.3.1; now the strings are swapped and `st-lang` is fired, and a page that built its own text draws it again. v1.2.1: the admin route
+ *   is English only (strings = en.json plus admin-en.json, no language choice). The right-click deterrent is off on an admin
  *   page in a browser that holds a remembered-device token or a signed-in session (`ctx.deterrent.refresh`).
  */
 import { deterrentWanted, installDeterrent } from './deterrent.js';
@@ -56,15 +56,36 @@ async function createContext(root, admin) {
     log('warn', 'strings_failed', { reason: lang });
   }
   const t = (key, params) => translate(strings, key, params);
+  let switching = false;
   const ctx = {
     root,
     lang,
     strings,
     t,
     applyStrings: () => applyStrings(document, strings),
-    setLang(next) {
-      prefs.set('lang', next);
-      location.reload();
+    /** v1.3.1: the words change in place, so a running upload and the typed text are never lost. `?lang=` is taken out of the address: it would win over this choice on the next load. */
+    async setLang(next) {
+      if (switching || next === ctx.lang) return;
+      switching = true;
+      try {
+        const loaded = await loadStrings(next);
+        strings = loaded;
+        ctx.strings = loaded;
+        ctx.lang = next;
+        prefs.set('lang', next);
+        document.documentElement.lang = next;
+        const url = new URL(location.href);
+        if (url.searchParams.has('lang')) {
+          url.searchParams.delete('lang');
+          history.replaceState(history.state, '', url);
+        }
+        applyStrings(document, loaded);
+        window.dispatchEvent(new Event('st-lang'));
+      } catch {
+        toast(t('error.text'), { ms: 3000 });
+      } finally {
+        switching = false;
+      }
     },
     themeToggle() {
       const button = el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('common.theme') });
@@ -77,7 +98,7 @@ async function createContext(root, admin) {
       return button;
     },
     langToggle() {
-      const other = lang === 'bn' ? 'en' : 'bn';
+      const other = ctx.lang === 'bn' ? 'en' : 'bn';
       return el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact', type: 'button', 'aria-label': t('common.language'), on: { click: () => ctx.setLang(other) } }, icon('language', { size: 16 }), t('common.languageName'));
     },
   };

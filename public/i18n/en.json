@@ -14,12 +14,6 @@
       "title": "Send files",
       "text": "Whatever you send goes privately to the owner of this link."
     },
-    "steps": {
-      "label": "Steps",
-      "add": "Add files",
-      "review": "Check them",
-      "send": "Send"
-    },
     "name": "Your name",
     "message": "Message",
     "passcode": "Passcode",
@@ -37,18 +31,14 @@
     "until": "Open until {date}",
     "opens": "Opens {date}",
     "queue": {
-      "title": "Files to send ({count})",
+      "title": "{count} files",
       "clear": "Clear all",
       "preview": "Preview {name}",
       "remove": "Remove {name}",
-      "added": "{count} files added"
-    },
-    "refused": {
-      "empty": "{name} is empty, so it was skipped.",
-      "too_large": "{name} is bigger than the {size} limit for one file.",
-      "too_many_files": "One send holds up to {files} files, so {name} was not added.",
-      "too_big_total": "{name} would go over the {size} limit for one send.",
-      "more": "{count} more files were not added."
+      "added": "{count} files added",
+      "more": "Show {count} more",
+      "less": "Show fewer",
+      "all": "Show all {count} files"
     },
     "states": {
       "invalid": {
@@ -88,7 +78,8 @@
       "drive_not_ready": "The owner's storage is not ready. Please try again later.",
       "passcode_required": "Enter the passcode first.",
       "too_large": "A file is bigger than this link allows.",
-      "bad_size": "A file could not be read."
+      "bad_size": "A file could not be read.",
+      "blocked": "This browser blocked the upload because of a site setting. Please tell the owner."
     },
     "units": {
       "h": "h",
@@ -103,8 +94,6 @@
     "resume": "Resume",
     "stop": "Stop",
     "retry": "Retry",
-    "awake": "Your screen stays on while files are sending. Keep this page open.",
-    "keepOpen": "Keep this page open and your screen on while files are sending.",
     "fileState": {
       "queued": "Waiting",
       "starting": "Starting",
@@ -182,7 +171,12 @@
       "next": "Next file",
       "remove": "Remove",
       "cannot": "This file cannot be shown here",
-      "none": "No preview for this type"
+      "none": "No preview for this type",
+      "view": "Preview",
+      "code": "Code",
+      "cut": "Only the beginning of this file is shown.",
+      "htmlNote": "Scripts do not run here and the page’s own styling may be missing.",
+      "inside": "{count} items inside"
     },
     "creator": {
       "label": "About the creator",
@@ -193,7 +187,53 @@
     "notice": "What you send is saved with your name, your message, your device details and your approximate location, so the owner knows who sent it.",
     "dropVeil": "Drop files to add them",
     "install": "Install app",
-    "photoNote": "On a phone, choose photos from Files, not the gallery, to keep their original details such as location."
+    "photoNote": "On a phone, choose photos from Files, not the gallery, to keep their original details such as location.",
+    "dropTouch": "Photos, videos, documents, anything",
+    "group": {
+      "show": "List",
+      "empty": {
+        "title": "{count} empty files skipped",
+        "help": "An empty file has nothing to send.",
+        "later": "An empty file has nothing to send."
+      },
+      "too_large": {
+        "title": "{count} files are too big",
+        "help": "One file may be up to {size}. Make them smaller, or ask the owner for a new link.",
+        "later": "One file may be up to {size}."
+      },
+      "too_many_files": {
+        "title": "{count} files were not added",
+        "help": "One send holds up to {files} files. Remove some to make room.",
+        "later": "One send holds up to {files} files. Send these, then press \"Send more\": the rest will be waiting."
+      },
+      "too_big_total": {
+        "title": "{count} files were not added",
+        "help": "One send holds up to {total}. Remove some to make room.",
+        "later": "One send holds up to {total}. Send these, then press \"Send more\": the rest will be waiting."
+      }
+    },
+    "lost": {
+      "title": "{count} files need to be chosen again",
+      "text": "The browser could not keep them after the page closed.",
+      "restore": "Bring them back",
+      "forget": "Leave them out"
+    },
+    "kept": {
+      "all": "Saved on this device: a reload will not lose them.",
+      "some": "{safe} of {total} saved on this device. Keep this page open until the rest are saved."
+    },
+    "stats": {
+      "done": "Sent",
+      "busy": "Sending",
+      "waiting": "Waiting"
+    },
+    "keep": {
+      "title": "Your files are uploading",
+      "pausedTitle": "Upload paused",
+      "text": "Keep this page open. Do not close or minimise the browser or app."
+    },
+    "failedLater": "They will be waiting when you press \"Send more\".",
+    "resumedToast": "Carrying on where you left off"
   },
   "error": {
     "title": "Something went wrong",

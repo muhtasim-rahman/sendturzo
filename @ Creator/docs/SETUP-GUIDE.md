@@ -216,3 +216,15 @@ Admin এখন শুধু `https://sendturzo.web.app/admin/`-এ। প্র
 
 ## v1.5 শুরুর আগে
 - কিছু নয়। শুধু বিভিন্ন ফোনে আর browser-এ চূড়ান্ত test করার জন্য সময় রাখো।
+
+## v1.3.1: deploy করার ধাপ
+1. আগের মতোই project root খালি করে এই zip "Extract here" করুন। এতে পুরো project আছে।
+2. `@ Creator/worker/worker.js` পুরোটা Cloudflare-এর `sendturzo` Worker-এ paste করে Deploy দিন। না দিলে note বন্ধ করার option আর row update কাজ করবে না।
+3. নতুন কোনো Cloudflare variable বা `.env` value লাগবে না।
+4. `git push` করুন। `firebase.json` বদলেছে, তাই CI-র deploy শেষ হওয়া পর্যন্ত অপেক্ষা করুন।
+5. পুরোনো পাতা cache-এ থাকলে একবার reload দিন।
+
+### Google branding ("home page is not registered to you")
+- Search Console-এ `https://sendturzo.web.app/` যে account verify করেছে, সেই account-কে Cloud project `sendturzo`-র Owner বা Editor হতে হবে (IAM page-এ দেখুন)।
+- Verify করার 24 ঘণ্টা পর Branding → "I have fixed the issues" → Proceed।
+- App "In production" আছে। Upload এই verification-এর উপর নির্ভর করে না। সাবধানতা হিসেবে Drive tab থেকে একবার reconnect করুন।
