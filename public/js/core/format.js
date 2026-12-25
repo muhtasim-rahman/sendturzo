@@ -1,7 +1,7 @@
 /*
  * Purpose: small formatting helpers for sizes and durations shown to people.
  * Added: v1.0.0
- * Notes: Pure, tested in tests/core.test.mjs. Latin digits in every language (open decision O-03 default). formatRelative added in v1.1.0, formatDay in v1.2.0,
+ * Notes: Pure, tested in core.test.mjs. Latin digits in every language (open decision O-03 default). formatRelative added in v1.1.0, formatDay in v1.2.0,
  *   formatSpan, formatLeft and formatMoment in v1.2.1 (English only: they are used by the admin panel).
  */
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -52,14 +52,13 @@ export function formatDay(sec, lang = 'en') {
 export function formatSpan(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '0 minutes';
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  if (seconds < 3600) return plural(Math.round(seconds / 60), 'minute');
-  if (seconds < 86400) {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.round((seconds % 3600) / 60);
-    return minutes ? `${hours} h ${minutes} min` : plural(hours, 'hour');
-  }
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.round((seconds % 86400) / 3600);
+  // Round first, then split: rounding the parts apart could say "23 h 60 min".
+  const total = Math.round(seconds / 60);
+  if (total < 60) return plural(total, 'minute');
+  if (total < 1440) return total % 60 ? `${Math.floor(total / 60)} h ${total % 60} min` : plural(total / 60, 'hour');
+  const inHours = Math.round(seconds / 3600);
+  const days = Math.floor(inHours / 24);
+  const hours = inHours % 24;
   return hours && days < 3 ? `${days} d ${hours} h` : plural(days + (hours >= 12 && days >= 3 ? 1 : 0), 'day');
 }
 

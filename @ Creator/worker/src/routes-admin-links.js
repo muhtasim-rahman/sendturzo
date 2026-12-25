@@ -1,25 +1,26 @@
 /*
  * Purpose: the admin side of send links: list, save (create, edit, custom or new code), change status, delete.
- * Added: v1.2.0 (open time as ttl and extend in v1.2.1; archive, opens-at, limits and the note in v1.3.0)
+ * Added: v1.2.0 (open time as ttl and extend in v1.2.1; archive, opens-at, limits and the note in v1.3.0; the bin, the per-device limit,
+ *   addresses of 1 to 128 characters and a Drive account per link in v1.3.2)
  * Notes: every route needs an admin session. Creating a link needs Drive to be connected with a main folder (`cfg/drive.d`), because
  *   a link that cannot receive files would only confuse a sender. A different folder for one link is verified with Drive first and
- *   its name is saved with it, so listing links never calls Drive. Regenerating a link gives it a new code and removes the old one
- *   (the old address stops working at once). At most 200 links exist. Passcodes are hashed with a per-link salt and never returned.
+ *   its name is saved with it, so listing links never calls Drive. A new address removes the old one (it stops working at once) and takes
+ *   the link's records with it. Delete moves the link to the bin (bin.js). At most 200 links exist. Passcodes are hashed, never returned.
  */
 import { readJson, isText } from './body.js';
 import { POLICY } from './admin-policy.js';
 import { adminOnly, requireAdmin } from './admin-auth.js';
 import { memoryHit } from './limits.js';
 import { HttpError, bad, missing, tooMany } from './respond.js';
-import { MAX_LINKS, MAX_TTL, STATUSES, adminView, codeProblem, freshLink, hashPasscode, newCode, newSalt, readLinkFields } from './links.js';
+import { CODE_PATTERN, MAX_LINKS, MAX_TTL, STATUSES, adminView, codeProblem, freshLink, hashPasscode, newCode, newSalt, readLinkFields } from './links.js';
+import { tidy, toBin } from './bin.js';
 import { driveAccess, readFolder } from './drive-api.js';
-import { driveState } from './routes-admin-drive.js';
+import { driveState } from './drive-accounts.js';
 
 const burst = (ctx) => {
   const hit = memoryHit('link', ctx.ip, POLICY.burst.link, 60, ctx.nowSec());
   if (!hit.allowed) throw tooMany(hit.retryAfter);
 };
-const CODE = /^[a-z0-9_-]{6,24}$/;
 
 async function list(ctx) {
   burst(ctx);
@@ -27,10 +28,11 @@ async function list(ctx) {
   const now = ctx.nowSec();
   const all = (await ctx.db().get('lnk')) || {};
   const links = Object.entries(all)
-    .filter(([code, link]) => CODE.test(code) && link && typeof link === 'object')
+    .filter(([code, link]) => CODE_PATTERN.test(code) && link && typeof link === 'object')
     .map(([code, link]) => adminView(code, link, now))
     .sort((a, b) => b.created - a.created);
-  return { ok: true, links, max: MAX_LINKS };
+  const binned = Object.keys((await ctx.db().shallow('bin')) || {}).length;
+  return { ok: true, links, max: MAX_LINKS, binned };
 }
 
 async function freeCode(db) {
@@ -41,13 +43,21 @@ async function freeCode(db) {
   throw new HttpError(503, 'try_again');
 }
 
+/** A renamed link keeps its history. A send that is running keeps its old address and ends with "not found". */
+async function moveNode(db, from, to) {
+  const value = await db.get(from);
+  if (value === null || value === undefined) return;
+  await db.patch(to, value); // merged: a binned link may have left lines under the new address
+  await db.remove(from);
+}
+
 async function save(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 4096);
   if (!body) throw bad();
   const parsed = readLinkFields(body, ctx.nowSec());
   if (parsed.error) throw new HttpError(400, parsed.error);
-  if (body.orig !== undefined && !(typeof body.orig === 'string' && CODE.test(body.orig))) throw bad();
+  if (body.orig !== undefined && !(typeof body.orig === 'string' && CODE_PATTERN.test(body.orig))) throw bad();
   if (body.code !== undefined && typeof body.code !== 'string') throw bad();
   await requireAdmin(ctx);
   const db = ctx.db();
@@ -73,7 +83,7 @@ async function save(ctx) {
 
   const link = existing ? { ...existing } : freshLink(fields, now);
   if (existing) {
-    for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg', 'fs', 'fc', 'ts', 'ms', 'nt', 'nc', 'oa']) if (key in fields) link[key] = fields[key];
+    for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg', 'fs', 'fc', 'ts', 'ms', 'md', 'nt', 'nc', 'oa']) if (key in fields) link[key] = fields[key];
     if ('ttl' in fields) link.e = Math.max(now, link.oa || 0) + fields.ttl;
     if ('extend' in fields) {
       const end = Math.max(Number(link.e) || 0, now) + fields.extend;
@@ -92,28 +102,35 @@ async function save(ctx) {
       link.pw = await hashPasscode(ctx.env.PIN_PEPPER, link.ps, fields.passcode);
     }
   }
-  if ('folder' in fields && fields.folder !== (link.f || '')) {
+  if ('folder' in fields && (fields.folder !== (link.f || '') || (fields.account || '') !== (link.da || ''))) {
     if (fields.folder === '') {
       link.f = '';
       link.fn = '';
+      link.da = '';
     } else {
-      if (!account) throw new HttpError(409, 'drive_not_ready');
-      const token = await driveAccess(ctx, account.id, account.record);
-      const folder = await readFolder(ctx, account.id, token, fields.folder);
+      // The folder belongs to one account: the one the panel names, else the default one.
+      const owner = fields.account ? (await driveState(db, fields.account)).account : account;
+      if (!owner) throw new HttpError(409, 'drive_not_ready');
+      const token = await driveAccess(ctx, owner.id, owner.record);
+      const folder = await readFolder(ctx, owner.id, token, fields.folder);
       if (!folder) throw new HttpError(400, 'folder_unavailable');
       link.f = folder.id;
       link.fn = folder.name;
+      link.da = owner.id;
     }
   }
   await db.put(`lnk/${code}`, link);
-  if (orig && code !== orig) await db.remove(`lnk/${orig}`);
+  if (orig && code !== orig) {
+    await db.remove(`lnk/${orig}`);
+    for (const node of ['an', 'dvc', 'snd']) await moveNode(db, `${node}/${orig}`, `${node}/${code}`);
+  }
   return { ok: true, link: adminView(code, link, now), created: !orig };
 }
 
 async function setStatus(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 256);
-  if (!body || !isText(body.code, 6, 24, CODE) || !STATUSES.includes(body.status)) throw bad();
+  if (!body || !isText(body.code, 1, 128, CODE_PATTERN) || !STATUSES.includes(body.status)) throw bad();
   await requireAdmin(ctx);
   const db = ctx.db();
   const link = await db.get(`lnk/${body.code}`);
@@ -127,11 +144,13 @@ async function setStatus(ctx) {
 async function remove(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 256);
-  if (!body || !isText(body.code, 6, 24, CODE)) throw bad();
+  if (!body || !isText(body.code, 1, 128, CODE_PATTERN)) throw bad();
   await requireAdmin(ctx);
   const db = ctx.db();
-  if (!(await db.get(`lnk/${body.code}`))) throw missing();
-  await db.remove(`lnk/${body.code}`);
+  const link = await db.get(`lnk/${body.code}`);
+  if (!link) throw missing();
+  await toBin(db, body.code, link, ctx.nowSec());
+  await tidy(db, ctx.nowSec());
   return { ok: true };
 }
 

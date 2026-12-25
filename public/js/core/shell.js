@@ -26,9 +26,14 @@ const PAGES = {
   admin: () => import('../hub/hub.js'),
 };
 
-async function chooseLanguage() {
+async function chooseLanguage(route) {
+  const param = new URLSearchParams(location.search).get('lang');
+  const saved = prefs.get('lang');
+  // v1.3.2: a send link carries its own language (English unless the owner chose Bangla), so only `?lang=` or the sender's own earlier
+  // choice come before it; the page applies the link's language once it knows it (ctx.setLang with keep: false).
+  if (route === 'send') return resolveLang({ param, saved, device: [], country: 'XX' }).lang;
   const device = navigator.languages && navigator.languages.length ? [...navigator.languages] : [navigator.language];
-  const input = { param: new URLSearchParams(location.search).get('lang'), saved: prefs.get('lang'), device };
+  const input = { param, saved, device };
   let decision = resolveLang(input);
   if (decision.needsCountry) {
     let country = session.get('country');
@@ -45,8 +50,8 @@ async function chooseLanguage() {
   return decision.lang;
 }
 
-async function createContext(root, admin) {
-  const lang = admin ? 'en' : await chooseLanguage();
+async function createContext(root, admin, route) {
+  const lang = admin ? 'en' : await chooseLanguage(route);
   document.documentElement.lang = lang;
   let strings = {};
   try {
@@ -64,7 +69,8 @@ async function createContext(root, admin) {
     t,
     applyStrings: () => applyStrings(document, strings),
     /** v1.3.1: the words change in place, so a running upload and the typed text are never lost. `?lang=` is taken out of the address: it would win over this choice on the next load. */
-    async setLang(next) {
+    /** `keep: false` (v1.3.2) shows a language without remembering it as this person's choice. */
+    async setLang(next, { keep = true } = {}) {
       if (switching || next === ctx.lang) return;
       switching = true;
       try {
@@ -72,10 +78,10 @@ async function createContext(root, admin) {
         strings = loaded;
         ctx.strings = loaded;
         ctx.lang = next;
-        prefs.set('lang', next);
+        if (keep) prefs.set('lang', next);
         document.documentElement.lang = next;
         const url = new URL(location.href);
-        if (url.searchParams.has('lang')) {
+        if (keep && url.searchParams.has('lang')) {
           url.searchParams.delete('lang');
           history.replaceState(history.state, '', url);
         }
@@ -87,6 +93,8 @@ async function createContext(root, admin) {
         switching = false;
       }
     },
+    /** Did this person (or their address) already choose a language? */
+    chosen: () => Boolean(new URLSearchParams(location.search).get('lang') || prefs.get('lang')),
     themeToggle() {
       const button = el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('common.theme') });
       const paint = () => button.replaceChildren(icon(effectiveTheme(savedMode(), window.matchMedia('(prefers-color-scheme: dark)').matches) === 'dark' ? 'sun' : 'moon'));
@@ -112,7 +120,7 @@ export async function startShell() {
   const control = installDeterrent(document, true);
   initTheme();
   installScrollbar();
-  const ctx = await createContext(root, admin);
+  const ctx = await createContext(root, admin, route);
   /** `signedIn` is set by the admin page while a session is open. A remembered-device token also switches the deterrent off. */
   let signedIn = false;
   const refresh = async (state) => {

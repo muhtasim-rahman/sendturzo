@@ -5,15 +5,21 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COPY_CAP, KEEP_MS, createDraftStore, expiryFor } from '../public/js/send/draft-store.js';
-import { groupRefused, shortName } from '../public/js/send/problems.js';
-import { fingerprint, isHidden } from '../public/js/send/notice.js';
-import { viewFor } from '../public/js/send/preview-kind.js';
-import { markdownBlocks, parseCsv, tokenize } from '../public/js/send/render-text.js';
-import { columnOf } from '../public/js/send/render-doc.js';
-import { zipEntries, zipText } from '../public/js/send/zip-read.js';
-import { zoomStep, MAX_ZOOM } from '../public/js/send/zoom.js';
-import { visibleIds } from '../public/js/send/sending.js';
+import { COPY_CAP, KEEP_MS, createDraftStore, expiryFor } from '../../../public/js/send/draft-store.js';
+import { groupRefused, shortName } from '../../../public/js/send/problems.js';
+import { fingerprint, isHidden } from '../../../public/js/send/notice.js';
+import { viewFor } from '../../../public/js/send/preview-kind.js';
+import { markdownBlocks, parseCsv, tokenize } from '../../../public/js/send/render-text.js';
+import { columnOf } from '../../../public/js/send/render-doc.js';
+import { zipEntries, zipText } from '../../../public/js/send/zip-read.js';
+import { zoomStep, MAX_ZOOM } from '../../../public/js/send/zoom.js';
+import { resultOf } from '../../../public/js/send/sending.js';
+import { outcomeOf } from '../../../public/js/send/done.js';
+import { splitLeft } from '../../../public/js/send/countdown.js';
+import { buildReport, mailtoFor, deviceLine } from '../../../public/js/send/report.js';
+import { due } from '../../../public/js/core/live.js';
+import { readSaved } from '../../../public/js/send/resume.js';
+import { HANDLE_COPY_MAX, createKeeper } from '../../../public/js/send/keeper.js';
 
 const table = (keyName) => {
   const rows = new Map();
@@ -147,7 +153,53 @@ test('zoom stays between 1 and the maximum and keeps the picture in its box', ()
   assert.deepEqual(zoomStep(one, 10, 10, 0.2, 100, 100), { scale: 1, x: 0, y: 0 });
 });
 
-test('the folded list shows what moves or failed, and the next two', () => {
-  const files = ['done', 'uploading', 'failed', 'queued', 'queued', 'queued'].map((state, i) => ({ id: String(i), state }));
-  assert.deepEqual([...visibleIds(files)], ['1', '2', '3', '4']);
+test('v1.3.2: the result of a send counts what was through before a reload, and says how it ended', () => {
+  const snapshot = { state: 'finished', closedState: '', files: [{ name: 'b', size: 20, state: 'done' }, { name: 'c', size: 5, state: 'failed', error: 'network', sent: 2 }, { name: 'd', size: 1, state: 'cancelled' }] };
+  const result = resultOf(snapshot, [{ name: 'a', size: 10 }], 99);
+  assert.deepEqual(result.sent.map((f) => f.name), ['a', 'b']);
+  assert.deepEqual(result.failed, [{ name: 'c', size: 5, error: 'network', sent: 2 }]);
+  assert.equal(result.bytes, 30);
+  assert.equal(outcomeOf(result), 'done');
+  assert.equal(outcomeOf({ state: 'finished', sent: [] }), 'nothing');
+  assert.equal(outcomeOf({ state: 'closed', sent: [] }), 'closed');
+});
+
+test('v1.3.2: countdown parts, the refresh rule and the error summary', () => {
+  assert.deepEqual(splitLeft(2 * 86400 + 3 * 3600 + 4 * 60 + 5), { d: 2, h: 3, m: 4, s: 5 });
+  assert.deepEqual(splitLeft(-4), { d: 0, h: 0, m: 0, s: 0 });
+  assert.equal(due(100000, { lastActive: 90000, lastRun: 60000 }), true);
+  assert.equal(due(100000, { lastActive: 30000, lastRun: 0 }), false, 'nobody there');
+  assert.equal(due(100000, { lastActive: 99000, lastRun: 90000 }), false, 'too soon');
+  const text = buildReport({ code: 'abc', version: '1.3.2', time: 'now', device: 'Chrome, Windows', sent: 1, total: 2, failed: [{ name: 'x.jpg', size: 2048, error: 'network', sent: 0 }] });
+  assert.match(text, /Link: abc/);
+  assert.match(text, /Sent: 1 of 2 files/);
+  assert.match(text, /1\. x\.jpg \| .* \| network/);
+  const mail = mailtoFor('a@b.co', 'z'.repeat(5000));
+  assert.ok(mail.startsWith('mailto:a@b.co?subject=') && mail.length < 2200);
+  assert.match(deviceLine({ userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile', onLine: true }, { width: 360, height: 800 }), /^Chrome 131, Android, 360x800$/);
+});
+
+test('v1.3.2: a saved send keeps the files already through, and they need no bytes', async () => {
+  const read = await readSaved({ files: [{ id: '1', done: true, name: 'a' }, { id: '2', name: 'b', size: 1, copy: false }] }, async () => null);
+  assert.deepEqual(read.done.map((f) => f.id), ['1']);
+  assert.deepEqual(read.lost.map((f) => f.id), ['2']);
+  assert.equal(read.found.length, 0);
+});
+
+test('v1.3.2: what is saved while sending lists every file, done ones included, and the last result afterwards', async () => {
+  const saved = [];
+  const store = { save: async (r) => (saved.push(r), true), remove: async () => true, copy: async () => true, drop: async () => true };
+  const files = [{ id: '2', name: 'b', size: 2, state: 'done' }, { id: '3', name: 'c', size: 3, state: 'uploading' }];
+  const session = { name: 'n', message: '', items: [], later: [], lost: [] };
+  const S = { view: { state: 'full', expires: 0 }, ready: true, token: 'tok', before: [{ id: '1', name: 'a', size: 1 }], entries: new Map([['3', { id: '3', name: 'c', size: 3 }]]), engine: { persistable: () => [{ id: '3', key: 'k', session: 's' }], snapshot: () => ({ files }) }, result: null };
+  const keeper = createKeeper({ store, code: 'x', S, session });
+  await keeper.persist(true);
+  assert.deepEqual(saved[0].files.map((f) => [f.id, f.done]), [['1', true], ['2', true], ['3', false]]);
+  assert.deepEqual(saved[0].files[2].resume, { key: 'k', session: 's' });
+  S.token = '';
+  S.engine = null;
+  S.result = { state: 'finished', sent: [], failed: [] };
+  await keeper.persist(true);
+  assert.equal(saved[1].result.state, 'finished');
+  assert.equal(HANDLE_COPY_MAX, 256 * 1024 ** 2);
 });

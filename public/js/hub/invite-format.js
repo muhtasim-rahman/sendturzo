@@ -2,7 +2,7 @@
  * Purpose: the look of an invite code while it is typed: upper case, only the 32 allowed characters, groups of four joined by
  *   dashes (XXXX-XXXX-XXXX), and where the caret goes afterwards.
  * Added: v1.2.0
- * Notes: pure functions, tested in tests/client.test.mjs. The alphabet and the length are the Worker's (worker/src/invites.js):
+ * Notes: pure functions, tested in client.test.mjs. The alphabet and the length are the Worker's (worker/src/invites.js):
  *   no 0, O, 1 or I. Anything else a person types or pastes (spaces, dashes, lower case) is cleaned, never rejected, because a
  *   code copied from a chat arrives with all kinds of decoration. The Worker still validates the code itself.
  */

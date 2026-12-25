@@ -1,7 +1,7 @@
 /*
  * Purpose: what the admin can do with one link from the list: the "more" menu, adding time (extend, or reopen for a link that ended)
  *   and delete with a confirmation.
- * Added: v1.2.1 (pause, resume, archive and restore in the menu in v1.3.0)
+ * Added: v1.2.1 (pause, resume, archive and restore in the menu in v1.3.0; the same button closes its menu in v1.3.2)
  * Notes: adding time sends `extend` (seconds) to the Worker, which adds it to the end of a link that is still open and counts from now
  *   for one that already ended, so "Reopen" and "Extend" are the same call with different words. Every call goes through
  *   `api.callAdmin`. The sheets are layers of the panel's back navigation (core/ui.js openSheet).
@@ -105,10 +105,15 @@ export async function deleteWithConfirm(ctx, api, link) {
 /** The width from which the list shows more buttons and the menu opens beside its button (the same as admin.css). */
 const WIDE = '(min-width: 640px)';
 
-/** A small list beside `anchor`; a press anywhere else, Escape, scrolling or resizing closes it. */
+/** The list that is open now, if any, and the button it belongs to. */
+let shown = null;
+export const closeLinkMenu = () => shown?.close();
+
+/** A small list beside `anchor`; a press anywhere else, the button again, Escape, scrolling or resizing closes it. */
 function popover(anchor, rows) {
   const box = el('ul', { class: 'adm-menu adm-pop' }, rows);
   const off = () => {
+    if (shown?.anchor === anchor) shown = null;
     box.remove();
     anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
@@ -138,7 +143,8 @@ function popover(anchor, rows) {
   window.addEventListener('resize', off);
   window.addEventListener('popstate', off);
   box.querySelector('button')?.focus({ preventScroll: true });
-  return { close: off };
+  shown = { close: off, anchor };
+  return shown;
 }
 
 /**
@@ -150,6 +156,8 @@ function popover(anchor, rows) {
  */
 export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplicate, remove, pause, resume, archive }) {
   const { t } = ctx;
+  // v1.3.2: the three dots pressed again close their own menu (before, a second one opened on top of it).
+  if (anchor && shown?.anchor === anchor) return shown.close();
   const wide = Boolean(anchor) && window.matchMedia(WIDE).matches;
   let open = null;
   const item = (iconName, label, hint, run, danger = false) =>

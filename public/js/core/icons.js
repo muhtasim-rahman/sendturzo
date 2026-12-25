@@ -4,11 +4,15 @@
  * Notes: Icons: Font Awesome Free 6.7.2 by @fontawesome (https://fontawesome.com), licence CC BY 4.0
  *   (https://fontawesome.com/license/free), copyright 2024 Fonticons, Inc. Path data is unchanged. Add an icon by copying its
  *   viewBox and path from the package's svgs/solid folder. Some icons are NOT from Font Awesome: ellipsis, box-archive and folder-plus
- *   (v1.2.1) and file, file-lines, image, film, music, upload, globe, envelope (v1.3.0) are drawn for this project in the same filled style (512 box, holes wound against the outline). Decorative icons get aria-hidden; pass `label` for an icon that stands alone.
+ *   (v1.2.1), file, file-lines, image, film, music, upload, globe, envelope (v1.3.0) and camera, chart-column, sliders (v1.3.2) are drawn for this project in the same filled style (512 box, holes wound against the outline). Decorative icons get aria-hidden; pass `label` for an icon that stands alone.
  */
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const ICONS = {
+  'sliders': ['0 0 512 512', 'M32 96h256V64h64v32h128v32H352v32h-64v-32H32zM32 240h96v-32h64v32h288v32H192v32h-64v-32H32zM32 384h288v-32h64v32h96v32h-96v32h-64v-32H32z'],
+  'chevron-right': ['0 0 320 512', 'M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z'],
+  'camera': ['0 0 512 512', 'M64 144h80l32-48h160l32 48h80a48 48 0 0 1 48 48v208a48 48 0 0 1-48 48H64a48 48 0 0 1-48-48V192a48 48 0 0 1 48-48zM256 208a88 88 0 1 0 0 176 88 88 0 1 0 0-176zM256 248a48 48 0 1 1 0 96 48 48 0 1 1 0-96z'],
+  'chart-column': ['0 0 512 512', 'M32 32h40v408h408v40H32zM120 256h72v152h-72zM232 120h72v288h-72zM344 192h72v216h-72z'],
   'ellipsis': ['0 0 512 512', 'M64 208a48 48 0 1 0 0 96 48 48 0 1 0 0-96zm192 0a48 48 0 1 0 0 96 48 48 0 1 0 0-96zm192 0a48 48 0 1 0 0 96 48 48 0 1 0 0-96z'],
   'box-archive': ['0 0 512 512', 'M32 64h448a32 32 0 0 1 32 32v48a32 32 0 0 1-32 32H32a32 32 0 0 1-32-32V96a32 32 0 0 1 32-32zM48 224h416v192a64 64 0 0 1-64 64H112a64 64 0 0 1-64-64zM184 288a24 24 0 0 0 0 48h144a24 24 0 0 0 0-48z'],
   'folder-plus': ['0 0 512 512', 'M64 64h128l48 48h208a48 48 0 0 1 48 48v240a48 48 0 0 1-48 48H64a48 48 0 0 1-48-48V112a48 48 0 0 1 48-48zM238 252v66h-66v36h66v66h36v-66h66v-36h-66v-66z'],

@@ -5,7 +5,7 @@
  * Notes: the steps are the ones of ISO/IEC 18004: pick the smallest version that fits, add the mode and length bits, pad, split into
  *   blocks, add Reed-Solomon error correction, interleave, draw the fixed patterns (finders, timing, alignment, format and version
  *   bits), place the bits in the zigzag order, and try all 8 masks, keeping the one with the lowest penalty. `qrMatrix` is pure and
- *   tested in tests/client.test.mjs; the whole of it was also checked offline against a real QR decoder. A link address is about 45
+ *   tested in client.test.mjs; the whole of it was also checked offline against a real QR decoder. A link address is about 45
  *   bytes, so versions 3 to 4 (29 or 33 modules) are what is used in practice. Throws `qr_too_long` past 213 bytes.
  */
 const ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26]; // level M, indexed by version

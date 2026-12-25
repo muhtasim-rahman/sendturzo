@@ -1,9 +1,10 @@
 /*
- * Purpose: the admin panel: the shell (header, section navigation), cards, lists, the link rows with their tabs, the link form with its
- *   preview, the open-time chips, the menu and folder sheets, the share sheet.
- * Added: v1.2.0 (redesigned in v1.2.1: side column on wide screens, tab bar on phones, Active and Archived tabs, tinted states)
+ * Purpose: the admin panel: the shell (header, section navigation), cards, lists, the link rows with their tabs, the link editor, the
+ *   open-time chips, the date popup, the menu and folder sheets, the share sheet, Drive accounts, the Bin and Analytics.
+ * Added: v1.2.0 (redesigned in v1.2.1: side column on wide screens, tab bar on phones, Active and Archived tabs, tinted states; the
+ *   compact editor without preview, accounts, Bin and Analytics in v1.3.2)
  * Notes: class prefix adm- (hub.css keeps the sign-in and PIN screens). Mobile first. The navigation is a bar fixed to the bottom with
- *   icons and short labels (48px+ targets); from 900px it becomes a column on the left and the form shows its preview beside it. No
+ *   icons and short labels (48px+ targets); from 900px it becomes a column on the left and the editor has two columns. No
  *   gradients, one hairline border, tinted (not shadowed) states made with color-mix on the tokens of base.css. Progress bars use the
  *   native <progress> element, so no inline style is needed (CSP). Motion is short, uses transform and opacity, hover is gated by
  *   (hover: hover), and prefers-reduced-motion switches it off (base.css).
@@ -29,7 +30,7 @@
 .adm-view.is-busy { opacity: 0.7; pointer-events: none; }
 @keyframes adm-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .adm-section { margin: 0 0 26px; }
-.adm-text { text-align: left; }
+.adm-app .adm-text, .ui-sheet .adm-text { text-align: left; }
 .adm-muted { margin: 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .adm-person-name { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .adm-you { font-weight: 400; color: var(--muted); }
@@ -164,32 +165,62 @@
 .adm-duration-unit { width: auto; min-width: 130px; }
 .adm-field-hint { margin: 0; min-height: 20px; font-size: 14px; color: var(--muted); }
 
-/* ---------- the link form ---------- */
-.adm-formhead { display: flex; align-items: center; gap: 4px; margin: 0 0 12px -8px; }
-.adm-formtitle { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
-.adm-formgrid { display: grid; gap: 20px; }
-.adm-group { display: grid; gap: 4px; margin: 0 0 18px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.adm-group-title { margin: 0 0 6px; font-size: 13px; font-weight: 650; letter-spacing: 0.01em; color: var(--muted); }
+/* ---------- the link editor (v1.3.2) ---------- */
+.adm-formhead { display: flex; align-items: center; gap: 4px; margin: 0 0 10px -8px; }
+.adm-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.adm-editor-col { display: grid; gap: 12px; min-width: 0; }
+.adm-block { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.adm-block > *, .adm-fold-body > * { min-width: 0; margin-top: 0; margin-bottom: 0; }
+.adm-block-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 650; }
+.adm-block-title > svg, .adm-fold > summary > svg:first-child { flex: none; color: var(--accent); }
+.adm-fold { display: block; padding: 0; }
+.adm-fold > summary { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 8px 14px; border-radius: 14px; font-size: 14px; list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.adm-fold > summary::-webkit-details-marker { display: none; }
+.adm-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.adm-fold-title { flex: none; font-weight: 650; }
+.adm-fold-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12.5px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.adm-fold-sum.is-set { color: var(--accent); }
+.adm-fold > summary > svg:last-child { flex: none; color: var(--muted); transition: transform 160ms var(--ease-out); }
+.adm-fold[open] > summary > svg:last-child { transform: rotate(90deg); }
+.adm-fold-body { display: grid; gap: 10px; padding: 2px 14px 14px; }
+.adm-editor .ui-field { margin: 0; }
+.adm-editor .ui-label { margin: 0 0 4px; font-size: 13px; }
+.adm-editor .ui-input { min-height: 42px; font-size: 15px; }
+.adm-editor .ui-hint { margin: 4px 0 0; font-size: 12.5px; }
+.adm-editor .ui-hint span { display: block; }
+.adm-editor .ui-actions { margin: 0; }
+.adm-editor .adm-switch-row { min-height: 40px; padding: 2px 0; }
+.adm-editor .adm-switch-label { font-size: 14.5px; }
+.adm-editor .adm-switch-text .ui-hint { margin: 0; }
+.adm-editor .adm-seg { margin: 0; gap: 6px; }
+.adm-editor .adm-seg-item span { min-height: 36px; padding: 0 13px; font-size: 14px; }
+.adm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.adm-textarea { min-height: 62px; padding: 9px 12px; resize: vertical; }
 .adm-plain { text-transform: none; letter-spacing: 0; }
-.adm-inline { justify-self: start; margin-top: 8px; }
-.adm-folder { display: grid; gap: 8px; padding-bottom: 8px; }
-.adm-preview { align-self: start; }
-/* v1.3.1: its own name. In v1.3.0 this box was `.snd-preview`, the same class as the sender's full-screen file viewer, which then covered the whole form. */
-.adm-preview-frame { padding: 12px; border: 1px dashed var(--line); border-radius: 14px; background: var(--bg); }
-.adm-preview-frame .snd-card { max-width: none; box-shadow: none; }
-/* The preview is a phone-wide box whatever the window is: one column, nothing stuck to the bottom. */
-.adm-preview-frame .snd-app.snd-compose { display: flex; max-width: none; }
-.adm-preview-frame .snd-compose > .snd-dock { position: static; }
-.adm-preview-frame .snd-compose .snd-drop:not(.snd-drop-compact) { min-height: 150px; }
+.adm-address { display: flex; align-items: center; gap: 6px; }
+.adm-address > input { flex: 1 1 auto; min-width: 0; }
+.adm-address > .ui-btn { flex: none; min-height: 42px; }
+.adm-square { width: 42px; padding: 0; }
+.adm-warn { color: var(--warn); }
+.adm-pass, .adm-folderfield { display: grid; gap: 8px; }
+.adm-opens { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.adm-opens-text { display: grid; flex: 1 1 150px; min-width: 0; }
+.adm-opens-text .ui-label { margin: 0; color: var(--muted); }
+.adm-opens-text strong { font-size: 14.5px; }
+.adm-editor .adm-tiles .adm-chip { min-height: 40px; }
+.adm-ends { display: grid; gap: 1px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.adm-ends strong { font-size: 17px; }
+.adm-ends-label { color: var(--muted); font-size: 12.5px; }
+.adm-inline { justify-self: start; }
 .adm-savebar {
   position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  margin: 8px 0 0; padding: 10px 0; background: var(--bg); border-top: 1px solid var(--line);
+  margin: 12px 0 0; padding: 10px 0; background: var(--bg); border-top: 1px solid var(--line);
 }
 .adm-savebar .adm-status { flex: 1 1 160px; margin: 0; }
+.adm-savebar .ui-actions { margin: 0 0 0 auto; }
 @media (min-width: 900px) {
   .adm-savebar { bottom: 0; }
-  .adm-formgrid { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
-  .adm-preview { position: sticky; top: 80px; }
+  .adm-editor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ---------- switches and segmented choices ---------- */
@@ -225,10 +256,14 @@
 .adm-units { display: inline-flex; flex: none; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; }
 .adm-units button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
 .adm-units button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 650; }
-.adm-datefield { display: grid; justify-items: start; gap: 8px; }
-.adm-datefield .adm-inline { margin-top: 0; }
-.adm-cal[hidden] { display: none; }
-.adm-cal { max-width: 100%; overflow-x: auto; }
+.adm-datesheet { display: grid; justify-items: center; gap: 8px; }
+.adm-datesheet .adm-sheet-actions { justify-self: stretch; margin-top: 4px; }
+.adm-datesheet .adm-sheet-actions .ui-btn { flex: 1 1 0; min-height: 44px; }
+.adm-cal { display: flex; justify-content: center; max-width: 100%; min-height: 300px; }
+.adm-cal-when { margin: 0; font-weight: 600; }
+.adm-chip-date { display: inline-flex; grid-column: 1 / -1; align-items: center; justify-content: center; gap: 7px; }
+.adm-tiles .adm-chip.adm-chip-date { min-height: 40px; }
+@media (max-height: 640px) { .flatpickr-day { height: 32px; line-height: 32px; } .adm-cal { min-height: 260px; } }
 .flatpickr-calendar.inline { top: 0; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: none; }
 .flatpickr-months .flatpickr-month, .flatpickr-current-month .flatpickr-monthDropdown-months, .flatpickr-current-month input.cur-year, span.flatpickr-weekday, .flatpickr-weekdays { background: transparent; color: var(--ink); fill: var(--ink); }
 .flatpickr-current-month .flatpickr-monthDropdown-months option { background: var(--surface); }
@@ -258,3 +293,68 @@
 .adm-share-url { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .adm-share-actions { display: flex; gap: 10px; width: 100%; }
 .adm-share-actions .ui-btn { flex: 1 1 0; min-height: 48px; }
+
+/* ---------- v1.3.2: Google's folder window kept inside the screen. Its size is set in its own inline style, so these need !important. ---------- */
+.picker-dialog { max-width: calc(100vw - 16px) !important; max-height: calc(100vh - 16px) !important; max-height: calc(100dvh - 16px) !important; }
+.picker-dialog-content, .picker-dialog iframe { max-width: 100% !important; max-height: calc(100dvh - 40px) !important; }
+@media (max-width: 599px) {
+  .picker-dialog { position: fixed !important; top: 8px !important; right: 8px !important; bottom: auto !important; left: 8px !important; width: auto !important; box-sizing: border-box; padding: 6px !important; }
+  .picker-dialog-content, .picker-dialog iframe { width: 100% !important; height: calc(100dvh - 40px) !important; }
+}
+
+/* ---------- v1.3.2: Drive accounts and folders ---------- */
+.adm-intro { margin-bottom: 12px; }
+.adm-account { margin-bottom: 14px; }
+.adm-account-head { display: flex; align-items: center; gap: 12px; }
+.adm-account-head p { margin: 0; }
+.adm-account-head .adm-pill { margin: 2px 0 0; }
+.adm-account-head .adm-avatar { width: 40px; height: 40px; }
+.adm-quota { display: grid; gap: 6px; }
+.adm-folders { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; list-style: none; }
+.adm-folderrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px 8px 10px 12px; }
+.adm-folderrow + .adm-folderrow { border-top: 1px solid var(--line); }
+.adm-folderrow.is-default { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.adm-folderrow > .adm-row-icon { padding-top: 2px; }
+.adm-folderrow > .adm-row-main { display: grid; flex: 1 1 180px; justify-items: start; gap: 1px; }
+.adm-folderrow .adm-person-name { font-size: 15px; }
+.adm-path { font-size: 13px; }
+.adm-folderid { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 0; border: 0; background: transparent; color: var(--muted); font: 12px/1.4 var(--mono); cursor: pointer; }
+.adm-folderid span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-folderactions { display: flex; align-items: center; margin-left: auto; }
+.adm-account-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.adm-account-foot .ui-hint { flex: 1 1 200px; margin: 0; }
+
+/* ---------- v1.3.2: the Bin ---------- */
+.adm-binlink { margin-top: 4px; }
+.adm-bin-all { margin: 10px 0; }
+.adm-binrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; }
+.adm-binrow + .adm-binrow { border-top: 1px solid var(--line); }
+.adm-binrow .adm-row-main { flex: 1 1 220px; }
+.adm-binrow .adm-link-url { margin: 0; padding: 0; }
+.adm-binrow .ui-actions { margin: 0; }
+
+/* ---------- v1.3.2: Analytics ---------- */
+.adm-tiles6 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+@media (min-width: 1000px) { .adm-tiles6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.adm-tile { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.adm-tile span { color: var(--muted); font-size: 12px; }
+.adm-tile strong { overflow: hidden; font-size: 19px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.adm-tile[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.adm-view .adm-block + .adm-block { margin-top: 12px; }
+.adm-editor .adm-block + .adm-block { margin-top: 0; }
+.adm-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; }
+.adm-chart svg { display: block; width: 100%; height: 180px; }
+.adm-chart-scale { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.adm-chart-days { display: flex; grid-column: 2; justify-content: space-between; color: var(--muted); font-size: 11px; }
+.adm-chart-bar { fill: var(--accent); }
+.adm-chart-hit { fill: transparent; }
+.adm-chart g:hover .adm-chart-hit { fill: var(--sunken); }
+.adm-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.adm-statlist { margin: 0; padding: 0; list-style: none; }
+.adm-statlist li { display: grid; gap: 1px; padding: 8px 0; }
+.adm-statlist li + li { border-top: 1px solid var(--line); }
+.adm-statname { font-weight: 600; overflow-wrap: anywhere; }
+.adm-checks { display: grid; gap: 2px; }
+.adm-check { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.adm-check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.adm-secret { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }

@@ -1,14 +1,16 @@
 /*
  * Purpose: the small screens of the sender's page that are not about files: a link that cannot be used (invalid, expired, paused, stopped, full,
- *   not open yet) and the passcode question.
- * Added: v1.3.0 (these were part of send-ready.js before)
+ *   not open yet, this device's limit reached) and the passcode question.
+ * Added: v1.3.0 (rebuilt in v1.3.2: the passcode question is a real form a password manager can save)
  * Notes: the words never say more than the link's public state allows: an archived link looks "stopped", an unknown or removed code looks
- *   "invalid". Dates are written in the page language with Latin digits (open decision O-03). Shared by the real page and the admin's live preview.
+ *   "invalid". Dates are written in the page language with Latin digits (open decision O-03). The passcode form carries the link's address as
+ *   a hidden user name, so a browser's password manager can keep one passcode per link; where the browser has PasswordCredential it is asked
+ *   to save directly after the passcode was accepted.
  */
 import { el, clear } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 
-const STATE_ICONS = { invalid: 'link-slash', expired: 'clock', paused: 'pause', stopped: 'stop', full: 'user-group', scheduled: 'calendar-days' };
+const STATE_ICONS = { invalid: 'link-slash', expired: 'clock', paused: 'pause', stopped: 'stop', full: 'user-group', scheduled: 'calendar-days', device_full: 'mobile-screen' };
 
 /** A date and time in the page language, Latin digits, the device's own time zone. */
 export function whenText(sec, lang) {
@@ -27,48 +29,70 @@ export function renderClosed(host, t, view, { lang }) {
     el(
       'section',
       { class: 'snd-card snd-state', 'aria-live': 'polite' },
-      el('span', { class: 'snd-state-icon' }, icon(STATE_ICONS[name], { size: 28 })),
+      el('span', { class: 'snd-badge' }, icon(STATE_ICONS[name], { size: 26 })),
       el('h1', { class: 'snd-title', text: t(`send.states.${name}.title`) }),
       el('p', { class: 'snd-text', text: t(`send.states.${name}.text`, { date: view.opensAt ? whenText(view.opensAt, lang) : '' }) }),
     ),
   );
 }
 
+/** Ask the browser's password manager to keep this passcode under the link's address. Never fails. */
+function offerToSave(code, password) {
+  try {
+    if (window.PasswordCredential && navigator.credentials?.store) navigator.credentials.store(new window.PasswordCredential({ id: code, password, name: `SendTurzo ${code}` })).catch(() => {});
+  } catch {
+    // the form below still lets the browser offer it by itself
+  }
+}
+
 /**
  * The passcode question. `onSubmit(passcode)` resolves with nothing when it worked, or rejects with an Error whose message is a send.errors key.
  */
-export function renderPasscode(host, t, { onSubmit }) {
+export function renderPasscode(host, t, { code, onSubmit }) {
   clear(host);
-  const input = el('input', { id: 'snd-pass', class: 'ui-input snd-input', type: 'password', autocomplete: 'off', maxlength: '32', 'aria-describedby': 'snd-pass-hint' });
+  const user = el('input', { class: 'snd-user', type: 'text', name: 'username', autocomplete: 'username', value: code, readonly: true, tabindex: '-1' });
+  const input = el('input', { id: 'snd-pass', class: 'ui-input snd-input', type: 'password', name: 'password', autocomplete: 'current-password', maxlength: '32', 'aria-describedby': 'snd-pass-hint' });
+  const peek = el('button', { class: 'ui-iconbtn snd-peek', type: 'button', 'aria-pressed': 'false', 'aria-label': t('send.passcodeShow') }, icon('eye', { size: 16 }));
+  peek.addEventListener('click', () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    peek.setAttribute('aria-pressed', String(show));
+    input.focus();
+  });
   const problem = el('p', { class: 'snd-problem', role: 'alert', hidden: true });
-  const button = el('button', { class: 'ui-btn ui-btn-primary snd-send', type: 'button' }, icon('lock-open', { size: 16 }), t('send.passcodeOpen'));
-  async function submit() {
-    if (!input.value.trim()) return input.focus();
+  const button = el('button', { class: 'ui-btn ui-btn-primary snd-send', type: 'submit' }, icon('lock-open', { size: 16 }), t('send.passcodeOpen'));
+  const form = el(
+    'form',
+    { class: 'snd-pass-form', method: 'post', novalidate: true },
+    user,
+    el('div', { class: 'ui-field snd-field' }, el('label', { class: 'ui-label', for: 'snd-pass', text: t('send.passcode') }), el('div', { class: 'snd-pass-row' }, input, peek), el('p', { id: 'snd-pass-hint', class: 'ui-hint', text: t('send.passcodeHint') })),
+    problem,
+    button,
+  );
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const value = input.value;
+    if (!value.trim()) return input.focus();
     button.disabled = true;
     problem.hidden = true;
     try {
-      await onSubmit(input.value);
+      await onSubmit(value);
+      offerToSave(code, value);
     } catch (error) {
-      problem.textContent = t(`send.errors.${error.message}`) || t('send.errors.server');
+      problem.textContent = t(`send.errors.${error.message}`);
       problem.hidden = false;
       button.disabled = false;
       input.select();
     }
-  }
-  button.addEventListener('click', submit);
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') submit();
   });
   host.append(
     el(
       'section',
-      { class: 'snd-app snd-end snd-pass', 'aria-labelledby': 'snd-title' },
-      el('span', { class: 'snd-pass-icon' }, icon('key', { size: 34 })),
+      { class: 'snd-card snd-gate', 'aria-labelledby': 'snd-title' },
+      el('span', { class: 'snd-badge' }, icon('key', { size: 24 })),
       el('h1', { id: 'snd-title', class: 'snd-title', text: t('send.passcodeTitle') }),
       el('p', { class: 'snd-text', text: t('send.passcodeText') }),
-      el('div', { class: 'ui-field snd-field' }, el('label', { class: 'ui-label', for: 'snd-pass', text: t('send.passcode') }), input, el('p', { id: 'snd-pass-hint', class: 'ui-hint', text: t('send.passcodeHint') })),
-      problem,
-      el('div', { class: 'snd-dock' }, button),
+      form,
     ),
   );
   input.focus();

@@ -2,8 +2,8 @@
  * Purpose: the admin panel shell shown after the PIN: header (brand, theme, lock), the three views (Links, Drive, Account) with their
  *   navigation (a bar at the bottom on a phone, a column at the side on a wide screen), the app-like back navigation, and the idle
  *   clock that locks the panel after 10 minutes without activity.
- * Added: v1.1.0 (the navigation and the Links and Drive views added in v1.2.0; back navigation and the new layout in v1.2.1; the Drive result is read
- *   before the back navigation starts, and `st-active` counts as activity, in v1.3.0)
+ * Added: v1.1.0 (the navigation and the Links and Drive views added in v1.2.0; back navigation and the new layout in v1.2.1; the Drive
+ *   result is read before the back navigation starts, and `st-active` counts as activity, in v1.3.0; Analytics and `peek` in v1.3.2)
  * Notes: imported only after a successful PIN (hub.js) and dropped on every lock. Locking removes all admin content from the
  *   page and the session token from memory and sessionStorage. The session is kept alive with a ping at most once a minute
  *   while the person is active; before any call the token is refreshed if the last ping is old. A 401 from the Worker means
@@ -22,12 +22,14 @@ import { idleState, needsRefreshBeforeCall, shouldPing } from '../core/idle.js';
 import { mountLinks } from './links.js';
 import { mountDrive } from './drive.js';
 import { mountAccount } from './account.js';
+import { mountStats } from './stats.js';
 
 // `st-active` is sent by code that works inside a frame the page cannot hear (the Google Picker): browsing there is activity too.
 const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll', 'st-active'];
 const VIEWS = [
   { name: 'links', icon: 'link', mount: mountLinks },
   { name: 'drive', icon: 'cloud', mount: mountDrive },
+  { name: 'stats', icon: 'chart-column', mount: mountStats },
   { name: 'account', icon: 'user', mount: mountAccount },
 ];
 
@@ -84,6 +86,17 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
     }
   }
 
+  /** v1.3.2: a background read: it neither counts as activity nor keeps the session alive, so the auto lock is not put off. */
+  async function peek(fn) {
+    if (ended) throw new ApiError(401, 'unauthorized');
+    try {
+      return await fn(token);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) lock('expired');
+      throw error;
+    }
+  }
+
   function lock(reason) {
     if (ended) return;
     stop();
@@ -116,6 +129,7 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
 
   const api = {
     callAdmin,
+    peek,
     first,
     me,
     lock,

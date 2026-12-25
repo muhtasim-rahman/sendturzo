@@ -61,16 +61,19 @@ export const listDevices = (token, opts) => call('/admin/devices', { bearer: tok
 export const removeDevice = (token, id, opts) => call('/admin/devices/remove', { bearer: token, body: { id }, ...opts });
 export const driveStatus = (token, opts) => call('/admin/drive', { bearer: token, ...opts });
 export const driveConnect = (token, opts) => call('/admin/drive/connect', { bearer: token, ...opts });
-export const driveDisconnect = (token, opts) => call('/admin/drive/disconnect', { bearer: token, ...opts });
-export const drivePicker = (token, opts) => call('/admin/drive/picker', { bearer: token, ...opts });
+export const driveDisconnect = (token, account = '', opts) => call('/admin/drive/disconnect', { bearer: token, body: account ? { account } : {}, ...opts });
+export const drivePicker = (token, account = '', opts) => call('/admin/drive/picker', { bearer: token, body: account ? { account } : {}, ...opts });
 export const driveFolder = (token, body, opts) => call('/admin/drive/folder', { bearer: token, body, ...opts });
-export const driveFolders = (token, opts) => call('/admin/drive/folders', { bearer: token, ...opts });
+export const driveFolders = (token, account = '', opts) => call('/admin/drive/folders', { bearer: token, body: account ? { account } : {}, ...opts });
+export const driveFolderLabel = (token, body, opts) => call('/admin/drive/folder/label', { bearer: token, body, ...opts });
+export const driveFolderRemove = (token, body, opts) => call('/admin/drive/folder/remove', { bearer: token, body, ...opts });
 export const driveNewFolder = (token, body, opts) => call('/admin/drive/newfolder', { bearer: token, body, ...opts });
 export const listLinks = (token, opts) => call('/admin/links', { bearer: token, ...opts });
 export const saveLink = (token, body, opts) => call('/admin/links/save', { bearer: token, body, ...opts });
 export const setLinkStatus = (token, code, status, opts) => call('/admin/links/status', { bearer: token, body: { code, status }, ...opts });
 export const deleteLink = (token, code, opts) => call('/admin/links/delete', { bearer: token, body: { code }, ...opts });
-export const linkInfo = (code, opts) => call(`/link?c=${encodeURIComponent(code)}`, { method: 'GET', ...opts });
+/** v1.3.2: `did` = this browser's random id (per-device limit, counting people); `first` = count this load as a visit. */
+export const linkInfo = (code, { did = '', first = false, ...opts } = {}) => call(`/link?c=${encodeURIComponent(code)}${did ? `&d=${encodeURIComponent(did)}` : ''}${first ? '&v=1' : ''}`, { method: 'GET', ...opts });
 
 /* v1.3.0: the sender's routes. The send token travels in the body (never in a URL or a header another site could read). */
 export const linkPass = (code, passcode, opts) => call('/link/pass', { body: { code, passcode }, ...opts });
@@ -79,3 +82,12 @@ export const fileStart = (token, body, opts) => call('/file/start', { body: { to
 export const fileDone = (token, body, opts) => call('/file/done', { body: { token, ...body }, ...opts });
 export const sendEnd = (token, opts) => call('/send/end', { body: { token }, ...opts });
 export const sendStatus = (token, opts) => call('/send/status', { body: { token }, ...opts });
+
+/* v1.3.2: the bin, the statistics and the email allow-list. `target` is `{id}` or `{all: true}`. */
+export const listBin = (token, opts) => call('/admin/bin', { bearer: token, ...opts });
+export const restoreBin = (token, target, opts) => call('/admin/bin/restore', { bearer: token, body: target, ...opts });
+export const eraseBin = (token, target, opts) => call('/admin/bin/delete', { bearer: token, body: target, ...opts });
+export const readStats = (token, body, opts) => call('/admin/stats', { bearer: token, body, ...opts });
+export const listAllowed = (token, opts) => call('/admin/allow', { bearer: token, ...opts });
+export const addAllowed = (token, email, opts) => call('/admin/allow/add', { bearer: token, body: { email }, ...opts });
+export const removeAllowed = (token, id, opts) => call('/admin/allow/remove', { bearer: token, body: { id }, ...opts });

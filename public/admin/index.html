@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Purpose: the one admin page (/admin/): sign-in, PIN and the admin panel, all drawn by js/hub/hub.js.
-     Added: v1.1.0 as /hub/ (admin.css and send.css for the panel and the link preview in v1.2.0; became /admin/ in v1.2.1)
+     Added: v1.1.0 as /hub/ (admin.css for the panel in v1.2.0; became /admin/ in v1.2.1; the sender's stylesheet left with the link preview in v1.3.2)
      Notes: until a door ticket, sign-in proof, remembered device or session exists, this page looks exactly like the 404 page (same markup, same text), so a stranger sees nothing about an admin area. /admin/** has its own header rule in firebase.json that allows Google sign-in and the Drive folder picker. -->
 <html lang="en">
 <head>
@@ -20,7 +20,6 @@
 <link rel="stylesheet" href="/css/ui.css">
 <link rel="stylesheet" href="/css/hub.css">
 <link rel="stylesheet" href="/css/admin.css">
-<link rel="stylesheet" href="/css/send.css">
 </head>
 <body data-route="admin">
 <main id="app" class="ui-entry">

@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNav, EXIT_WINDOW_MS } from '../public/js/core/nav.js';
+import { createNav, EXIT_WINDOW_MS } from '../../../public/js/core/nav.js';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const settle = async () => {

@@ -6,7 +6,9 @@
  *   f/fn folder id and name ('' means the default-send folder), sf a subfolder per send, ag send again, pn/pm name and message prefill,
  *   lk prefill locked, rn/rm name and message required, pw/ps passcode hash and its salt, lg link language (en or bn or '').
  *   The public view never contains the folder, the label, the passcode hash or anything about the admin. Codes are 10 characters of a
- *   31-letter alphabet without look-alikes (about 50 bits); a custom code is 6 to 24 of a-z, 0-9, `_`, `-`, and not a reserved word.
+ *   31-letter alphabet without look-alikes (about 50 bits); a custom code is 1 to 128 of a-z, 0-9, `_`, `-`, and not a reserved word
+ *   (v1.3.2, the owner's choice; a short code is easy to guess, the panel says so). v1.3.2: `md` most sends per device (0 = no limit),
+ *   `da` the Drive account of the link's own folder, `lg` the language of the sender's page (en unless bn; it is no longer in the address).
  *   All limits are enforced here, never in the page. v1.2.1: how long a link stays open is sent as `ttl` (seconds, 5 minutes to 365 days,
  *   counted from now); the old whole-days `days` is still accepted and becomes a ttl. `extend` (seconds) adds time to a link that is
  *   already saved: to its end when it is still open, to now when it already ended (that is how an old link is reopened).
@@ -20,7 +22,8 @@ import { hmacB64u, randomB64u, randomCode } from './crypto-util.js';
 
 export const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const CODE_LENGTH = 10;
-export const CODE_PATTERN = /^[a-z0-9_-]{6,24}$/;
+export const CODE_PATTERN = /^[a-z0-9_-]{1,128}$/;
+export const ACCOUNT_PATTERN = /^[A-Za-z0-9_-]{6,40}$/;
 export const MAX_LINKS = 200;
 export const MAX_DAYS = 365;
 export const DEFAULT_DAYS = 7;
@@ -35,7 +38,7 @@ export const MAX_SIZE = 5 * 1024 ** 4; // 5 TiB, Drive's own limit for one file
 export const MAX_SENDS = 10000;
 export const NOTE_MAX = 300;
 /** Words that are real paths of the site or would be confusing: a link may never use them as its code. */
-export const RESERVED = new Set(['assets', 'privacy', 'terms', 'sendturzo', 'manifest', 'favicon', 'robots', 'sitemap', 'static', 'health', 'worker', 'support', 'contact', 'upload', 'uploads', 'public', 'private', 'secure', 'logout', 'signin', 'signup', 'webapp', 'service', 'sw-js', 'index', 'default', 'create']);
+export const RESERVED = new Set(['assets', 'privacy', 'terms', 'sendturzo', 'manifest', 'favicon', 'robots', 'sitemap', 'static', 'health', 'worker', 'support', 'contact', 'upload', 'uploads', 'public', 'private', 'secure', 'logout', 'signin', 'signup', 'webapp', 'service', 'sw-js', 'index', 'default', 'create', 'admin', 'send', 's', 'css', 'js', 'i18n', 'icons', 'vendor', 'sw', 'api', 'hub', 'app', '404']);
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 const HAS_CONTROL = /[\u0000-\u001f\u007f-\u009f]/; // a separate pattern for .test(): a global one remembers its last position
 
@@ -101,14 +104,14 @@ export function readLinkFields(body, now = Math.floor(Date.now() / 1000)) {
   }
   if ('language' in body) {
     if (!['', 'en', 'bn'].includes(body.language)) return { error: 'bad_request' };
-    out.lg = body.language;
+    out.lg = body.language === 'bn' ? 'bn' : 'en';
   }
   if ('passcode' in body) {
     if (body.passcode === null || body.passcode === '') out.passcode = null;
     else if (typeof body.passcode !== 'string' || body.passcode.length < 4 || body.passcode.length > 32 || HAS_CONTROL.test(body.passcode)) return { error: 'bad_passcode' };
     else out.passcode = body.passcode;
   }
-  for (const [name, key, max] of [['maxFileSize', 'fs', MAX_SIZE], ['maxFiles', 'fc', MAX_FILES], ['maxTotal', 'ts', MAX_SIZE], ['maxSends', 'ms', MAX_SENDS]]) {
+  for (const [name, key, max] of [['maxFileSize', 'fs', MAX_SIZE], ['maxFiles', 'fc', MAX_FILES], ['maxTotal', 'ts', MAX_SIZE], ['maxSends', 'ms', MAX_SENDS], ['maxPerDevice', 'md', MAX_SENDS]]) {
     if (name in body) {
       if (!Number.isInteger(body[name]) || body[name] < 0 || body[name] > max) return { error: 'bad_limit' };
       out[key] = body[name];
@@ -130,6 +133,10 @@ export function readLinkFields(body, now = Math.floor(Date.now() / 1000)) {
   if ('folder' in body) {
     if (body.folder !== '' && body.folder !== null && !(typeof body.folder === 'string' && /^[A-Za-z0-9_-]{10,100}$/.test(body.folder))) return { error: 'bad_request' };
     out.folder = body.folder || '';
+  }
+  if ('account' in body) {
+    if (body.account !== '' && !(typeof body.account === 'string' && ACCOUNT_PATTERN.test(body.account))) return { error: 'bad_request' };
+    out.account = body.account;
   }
   return { value: out };
 }
@@ -160,7 +167,9 @@ export function freshLink(fields, now) {
     rm: fields.rm ?? 0,
     pw: '',
     ps: '',
-    lg: fields.lg || '',
+    lg: fields.lg || 'en',
+    md: fields.md || 0,
+    da: '',
     fs: fields.fs || 0,
     fc: fields.fc || 0,
     ts: fields.ts || 0,
@@ -171,6 +180,9 @@ export function freshLink(fields, now) {
     oa: fields.oa || 0,
   };
 }
+
+/** The language of a link's page: links saved before v1.3.2 with "automatic" open in English now. */
+export const languageOf = (link) => (link.lg === 'bn' ? 'bn' : 'en');
 
 /** What the admin sees for one link. */
 export function adminView(code, link, now) {
@@ -190,7 +202,9 @@ export function adminView(code, link, now) {
     requireName: link.rn === 1,
     requireMessage: link.rm === 1,
     passcode: Boolean(link.pw),
-    language: link.lg || '',
+    language: languageOf(link),
+    maxPerDevice: link.md || 0,
+    account: link.da || '',
     limits: { fileSize: link.fs || 0, files: link.fc || 0, total: link.ts || 0 },
     maxSends: link.ms || 0,
     sends: link.sc || 0,
@@ -209,6 +223,9 @@ export function publicView(link, now) {
     state: state === 'archived' ? 'stopped' : state,
     expires: link.e,
     opensAt: link.oa > now ? link.oa : 0,
+    // v1.3.2: the server's clock (for the countdown; a phone's own clock can be wrong) and the language of the page.
+    now,
+    language: languageOf(link),
     note: link.nt || '',
     noteClose: link.nc !== 0,
     limits: limitsOf(link),

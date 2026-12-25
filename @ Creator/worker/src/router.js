@@ -16,10 +16,13 @@ import { adminPeopleRoutes } from './routes-admin-people.js';
 import { adminDeviceRoutes } from './routes-admin-device.js';
 import { adminDriveRoutes } from './routes-admin-drive.js';
 import { adminLinkRoutes } from './routes-admin-links.js';
+import { adminBinRoutes } from './routes-admin-bin.js';
+import { adminStatsRoutes } from './routes-admin-stats.js';
+import { adminAllowRoutes } from './routes-admin-allow.js';
 import { publicLinkRoutes } from './routes-public-link.js';
 import { sendRoutes } from './routes-send.js';
 
-const ROUTES = { ...publicRoutes, ...publicLinkRoutes, ...adminAuthRoutes, ...adminPeopleRoutes, ...adminDeviceRoutes, ...adminDriveRoutes, ...adminLinkRoutes, ...sendRoutes };
+const ROUTES = { ...publicRoutes, ...publicLinkRoutes, ...adminAuthRoutes, ...adminPeopleRoutes, ...adminDeviceRoutes, ...adminDriveRoutes, ...adminLinkRoutes, ...adminBinRoutes, ...adminStatsRoutes, ...adminAllowRoutes, ...sendRoutes };
 
 function makeContext(request, env, url, deps) {
   const fetchFn = deps.fetchFn || ((...args) => fetch(...args));

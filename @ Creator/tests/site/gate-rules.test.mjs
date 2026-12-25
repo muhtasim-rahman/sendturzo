@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as R from '../tools/gate/rules.mjs';
+import * as R from '../../tools/gate/rules.mjs';
 
 const ALLOW = { storage: new Set(['public/js/core/store.js']), logging: new Set(['public/js/core/log.js']) };
 
@@ -162,7 +162,7 @@ test('third-party paths: /send may connect to Google Drive, and only connect (v1
 
 test('the sender page is allowed to reach Google Drive (v1.3.1: without this every upload was blocked)', async () => {
   const { readFile } = await import('node:fs/promises');
-  const hosting = JSON.parse(await readFile(new URL('../firebase.json', import.meta.url))).hosting;
+  const hosting = JSON.parse(await readFile(new URL('../../../firebase.json', import.meta.url))).hosting;
   const rule = hosting.headers.find((h) => h.source === '/send{,/**}');
   const csp = rule.headers.find((h) => h.key === 'Content-Security-Policy').value;
   assert.match(csp, /connect-src [^;]*https:\/\/www\.googleapis\.com/);

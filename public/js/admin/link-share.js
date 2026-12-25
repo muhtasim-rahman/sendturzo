@@ -1,15 +1,17 @@
 /*
  * Purpose: the share sheet of a link: its address, a QR code, copy and (where the device has it) the system share sheet.
  * Added: v1.2.0 (new layout with a copy button in the address and "Save image" in v1.3.1)
- * Notes: the address is built from this page's own origin, the link code and, when the link has a fixed language, `?lang=`. The QR code is
+ * Notes: the address is built from this page's own origin and the link code (v1.3.2: the language is saved with the link, not put in the
+ *   address; a long code uses `/s/`). The QR code is
  *   drawn in the page (admin/qr.js) and always black on white so scanners read it in dark mode too. Nothing here is sent anywhere.
  */
 import { el, openSheet, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { qrMatrix, qrSvg } from './qr.js';
+import { shortPath } from '../core/route.js';
 
-/** @param {{code: string, language: string}} link */
-export const shareUrl = (link) => `${location.origin}/${link.code}${link.language ? `?lang=${link.language}` : ''}`;
+/** @param {{code: string}} link */
+export const shareUrl = (link) => `${location.origin}${shortPath(link.code)}`;
 
 export async function copyText(text) {
   try {
@@ -40,7 +42,7 @@ function saveImage(url, name) {
   }, 'image/png');
 }
 
-/** @param {object} ctx @param {{code: string, language: string, label?: string}} link */
+/** @param {object} ctx @param {{code: string, label?: string}} link */
 export function openShare(ctx, link) {
   const { t } = ctx;
   const url = shareUrl(link);

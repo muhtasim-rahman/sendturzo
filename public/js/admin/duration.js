@@ -1,15 +1,16 @@
 /*
  * Purpose: how long a link stays open: four quick choices (1 hour, 1, 7 and 30 days), an own amount in minutes, hours or days, or an end
  *   date from a calendar; the maths behind them, and the control. Used by the link form and by the reopen and extend sheets.
- * Added: v1.2.1 (fewer choices and the calendar in v1.3.1)
+ * Added: v1.2.1 (fewer choices and the calendar in v1.3.1; the calendar as a popup and `rebase` in v1.3.2)
  * Notes: all times are seconds, the unit the Worker takes (`ttl`, `extend`). The Worker refuses less than 5 minutes and more than 365
  *   days; the same limits are checked here first so the person sees a plain message. `customToSeconds`, `secondsUntil` and `describe`
- *   are pure and tested (tests/duration.test.mjs); `mountDuration` reports a valid number of seconds, or null while the own amount is not
+ *   are pure and tested (duration.test.mjs); `mountDuration` reports a valid number of seconds, or null while the own amount is not
  *   usable. A chosen date becomes seconds counted from `base()`: now, or for an extension the link's present end.
  */
-import { el } from '../core/ui.js';
+import { el, fill } from '../core/ui.js';
+import { icon } from '../core/icons.js';
 import { formatMoment, formatSpan } from '../core/format.js';
-import { dateField } from './datepicker.js';
+import { pickDate } from './datepicker.js';
 
 export const MIN_SECONDS = 300;
 export const MAX_SECONDS = 365 * 86400;
@@ -71,9 +72,9 @@ export function secondsUntil(epoch, base) {
 /**
  * @param {{t: Function}} ctx
  * @param {{value: number|null, onChange: (seconds: number|null) => void, label: string, idPrefix: string, base?: () => number}} options value
- *   is the starting number of seconds (null: nothing chosen yet). Returns `{element, get, set}`.
+ *   is the starting number of seconds (null: nothing chosen yet); `quiet` writes the line under it only for a problem. Returns `{element, get, set, rebase}`.
  */
-export function mountDuration(ctx, { value, onChange, label, idPrefix, base = () => Math.floor(Date.now() / 1000) }) {
+export function mountDuration(ctx, { value, onChange, label, idPrefix, base = () => Math.floor(Date.now() / 1000), quiet = false }) {
   const { t } = ctx;
   let seconds = value;
   let mode = value !== null && !presetFor(value) ? 'own' : 'preset';
@@ -84,22 +85,21 @@ export function mountDuration(ctx, { value, onChange, label, idPrefix, base = ()
   const amount = el('input', { class: 'ui-input adm-duration-amount', id: `${idPrefix}-amount`, type: 'text', inputmode: 'decimal', autocomplete: 'off', value: start.amount, placeholder: t('admin.duration.custom'), 'aria-label': t('admin.duration.amount') });
   const units = UNITS.map((u) => el('button', { type: 'button', 'aria-pressed': 'false', text: t(`admin.duration.${u.key}`), on: { click: () => { unit = u.key; fromOwn(); } } }));
   const note = el('p', { class: 'adm-field-hint', id: `${idPrefix}-note`, role: 'status' });
-  const calendar = dateField({
-    label: t('admin.duration.pickDate'),
-    failed: t('admin.duration.pickFailed'),
-    min: () => base() + MIN_SECONDS + 60,
-    max: () => base() + MAX_SECONDS,
-    onPick: (epoch) => {
-      mode = 'date';
-      until = epoch;
-      amount.value = '';
-      seconds = secondsUntil(epoch, base()).seconds ?? null;
-      report();
-    },
+  const dateButton = el('button', { class: 'adm-chip adm-chip-date', type: 'button', 'aria-pressed': 'false' });
+  dateButton.addEventListener('click', async () => {
+    const epoch = await pickDate(ctx, { value: mode === 'date' ? until : 0, min: () => base() + MIN_SECONDS + 60, max: () => base() + MAX_SECONDS });
+    if (!epoch) return;
+    mode = 'date';
+    until = epoch;
+    amount.value = '';
+    seconds = secondsUntil(epoch, base()).seconds ?? null;
+    report();
   });
 
   function paint() {
     for (const [key, chip] of chips) chip.setAttribute('aria-pressed', String(mode === 'preset' && seconds === key));
+    dateButton.setAttribute('aria-pressed', String(mode === 'date'));
+    fill(dateButton, icon('calendar-days', { size: 14 }), mode === 'date' ? formatMoment(until) : t('admin.duration.pickDate'));
     units.forEach((button, i) => button.setAttribute('aria-pressed', String(UNITS[i].key === unit)));
     let text = seconds ? t('admin.duration.opensFor', { span: describe(seconds) }) : '';
     if (mode === 'own') {
@@ -110,7 +110,10 @@ export function mountDuration(ctx, { value, onChange, label, idPrefix, base = ()
     } else if (mode === 'date') {
       text = seconds ? t('admin.duration.until', { when: formatMoment(until) }) : t('admin.duration.tooShort');
     }
-    note.textContent = text;
+    // `quiet`: the screen around already shows the chosen time, so only a problem is written here.
+    const problem = (mode === 'own' && Boolean(customToSeconds(amount.value, unit).error)) || (mode === 'date' && !seconds);
+    note.textContent = quiet && !problem ? '' : text;
+    note.hidden = !note.textContent;
   }
   function report() {
     paint();
@@ -124,18 +127,24 @@ export function mountDuration(ctx, { value, onChange, label, idPrefix, base = ()
   }
 
   for (const preset of PRESETS) {
-    chips.set(preset.seconds, el('button', { class: 'adm-chip', type: 'button', 'aria-pressed': 'false', text: preset.label, on: { click: () => { mode = 'preset'; seconds = preset.seconds; amount.value = ''; calendar.close(); report(); } } }));
+    chips.set(preset.seconds, el('button', { class: 'adm-chip', type: 'button', 'aria-pressed': 'false', text: preset.label, on: { click: () => { mode = 'preset'; seconds = preset.seconds; amount.value = ''; report(); } } }));
   }
   amount.addEventListener('input', () => {
     mode = 'own';
     fromOwn();
   });
 
-  const element = el('div', { class: 'adm-duration', role: 'group', 'aria-label': label }, el('div', { class: 'adm-chips adm-tiles' }, [...chips.values()]), el('div', { class: 'adm-duration-custom' }, amount, el('div', { class: 'adm-units' }, units)), calendar.element, note);
+  const element = el('div', { class: 'adm-duration', role: 'group', 'aria-label': label }, el('div', { class: 'adm-chips adm-tiles' }, [...chips.values()], dateButton), el('div', { class: 'adm-duration-custom' }, amount, el('div', { class: 'adm-units' }, units)), note);
   paint();
   return {
     element,
     get: () => seconds,
+    /** The start moved (the opening time): a chosen end date means a different number of seconds now. */
+    rebase() {
+      if (mode !== 'date') return;
+      seconds = secondsUntil(until, base()).seconds ?? null;
+      report();
+    },
     set(next) {
       seconds = next;
       mode = next !== null && !presetFor(next) ? 'own' : 'preset';

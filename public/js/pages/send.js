@@ -1,110 +1,94 @@
 /*
  * Purpose: the sender's page /send/<code>: asks the Worker about the link, and then runs the whole send: passcode, choosing files, the queue,
- *   starting the send, uploading and the end screens. It keeps everything on the device so a reload or a closed tab loses nothing.
- * Added: v1.0.0 (a placeholder until v1.2.0; real sending in v1.3.0; persistence, the owner's note and language change in place in v1.3.1)
- * Notes: this file only joins the parts: send/compose.js, send/uploader.js (the engine), send/sending.js, send/preview.js, send/draft-store.js
- *   (what survives a reload) and send/notice.js. The Worker answers with the link's public view only. Desktop Chromium picks files with file
- *   handles (read again after one permission tap); other files are copied into the browser's storage within the limits of draft-store.js.
- *   A passcode that was accepted is remembered for a day (store.js, key `pw`), per link. A change of language draws the current screen again
- *   without stopping anything.
+ *   starting the send, uploading and the result. It keeps everything on the device so a reload or a closed tab loses nothing.
+ * Added: v1.0.0 (a placeholder until v1.2.0; sending in v1.3.0; persistence in v1.3.1; new screens, the countdown, live refresh, the sent
+ *   list and error summary in v1.3.2)
+ * Notes: this file only joins the parts in send/: compose, sending, done, view-state, resume, keeper (what is saved), run (the upload itself),
+ *   preview, countdown, report, source-sheet, drop-veil, notice. The Worker answers with the link's public view only. While somebody is
+ *   active the link is asked again every 30 s (core/live.js) and only a change redraws. A send that was already admitted carries on after a
+ *   reload even when the link has since reached its limit. A change of language draws the current screen again without stopping anything.
  */
-import { el, clear, fill, skeleton, errorView, announce, toast, confirmSheet } from '../core/ui.js';
+import { el, clear, fill, skeleton, errorView, announce, toast } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, fileDone, fileStart, linkInfo, linkPass, sendEnd, sendStart, sendStatus } from '../core/api.js';
+import { ApiError, linkInfo, linkPass, sendStart } from '../core/api.js';
+import { formatBytes } from '../core/format.js';
+import { createLive } from '../core/live.js';
 import { renderClosed, renderPasscode } from '../send/view-state.js';
 import { readSaved, renderResume } from '../send/resume.js';
 import { renderCompose } from '../send/compose.js';
-import { createSendingView } from '../send/sending.js';
-import { createUploader } from '../send/uploader.js';
-import { askOffset, putChunk } from '../send/drive-put.js';
+import { outcomeOf, renderDone } from '../send/done.js';
+import { buildReport, deviceLine, reportBlock } from '../send/report.js';
+import { startRun } from '../send/run.js';
 import { sameFile, validateFiles } from '../send/files.js';
-import { creatorCard } from '../send/creator.js';
+import { creatorCard, recordNotice } from '../send/creator.js';
 import { keepAwake } from '../send/keepawake.js';
 import { openPreview } from '../send/preview.js';
-import { createDraftStore, expiryFor } from '../send/draft-store.js';
+import { createDraftStore } from '../send/draft-store.js';
+import { createKeeper } from '../send/keeper.js';
 import { noticeBanner } from '../send/notice.js';
-import { collectDropped } from '../send/collect.js';
-import { deviceInfo, recallPass, rememberPass, sleep, waitOnline } from '../send/env.js';
+import { countdownChip } from '../send/countdown.js';
+import { openSources } from '../send/source-sheet.js';
+import { dropVeil } from '../send/drop-veil.js';
+import { deviceId, deviceInfo, recallPass, rememberPass } from '../send/env.js';
 
 const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 const toItem = (entry) => ({ id: entry.id || newId(), file: entry.file, handle: entry.handle || null, name: entry.file.name, size: entry.file.size, type: entry.file.type, modified: entry.file.lastModified, copy: Boolean(entry.copy) });
-const metaOf = (i) => ({ id: i.id, name: i.name, size: i.size, type: i.type, modified: i.modified, handle: i.handle || null, copy: Boolean(i.copy), later: Boolean(i.later), reason: i.reason || '', resume: i.resume || null });
 const overLimit = (reason) => reason === 'too_many_files' || reason === 'too_big_total';
 const LIVE = ['running', 'paused', 'attention'];
+/** A send that was admitted before may carry on in these states. */
+const CARRY_ON = ['ready', 'full', 'device_full'];
+/** Errors the sender can put right; anything else also gets the summary to pass on. */
+const OWN_FAULT = ['name_required', 'message_required', 'too_many_files', 'too_big_total', 'rate_limited'];
+const signature = (view) => JSON.stringify({ ...view, now: 0 });
+const touchDevice = () => matchMedia('(pointer: coarse)').matches;
 
 export async function mount(ctx) {
   const { root } = ctx;
   const t = (key, params) => ctx.t(key, params);
   const code = location.pathname.split('/').filter(Boolean)[1] || '';
   const store = createDraftStore();
+  const did = deviceId();
   root.classList.remove('ui-entry');
 
-  const top = el('div', { class: 'snd-top' });
+  const countdown = countdownChip(t, { onEnd: () => refresh(true) });
+  const tools = el('div', { class: 'snd-tools' });
   const noticeHost = el('div', { class: 'snd-notice-host' });
-  const host = el('main', { class: 'snd-screen' });
+  const host = el('div', { class: 'snd-screen' });
   const footer = el('footer', { class: 'snd-footer' });
-  const veilText = el('p', {});
-  const veil = el('div', { class: 'snd-veil', hidden: true, 'aria-hidden': 'true' }, icon('upload', { size: 28 }), veilText);
+  const page = el('div', { class: 'snd-page', 'data-width': 'narrow' }, el('div', { class: 'snd-top' }, countdown.element, tools), noticeHost, host, footer);
   const input = el('input', { type: 'file', multiple: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' });
   let installEvent = null;
 
-  const session = { name: '', message: '', items: [], lost: [], later: [], refused: [], expanded: false, open: new Set() };
-  const S = { view: null, passToken: '', session, compose: null, engine: null, sender: null, last: null, entries: new Map(), token: '', run: '', ready: false, accepting: false, redraw: null, awake: keepAwake(), lastSave: 0, shape: '', before: { n: 0, bytes: 0 }, blockedSaid: false };
+  const session = { name: '', message: '', items: [], lost: [], later: [], refused: [], open: new Set() };
+  const S = { view: null, sig: '', screen: '', passToken: '', compose: null, engine: null, sender: null, last: null, entries: new Map(), token: '', run: '', ready: false, accepting: false, redraw: null, awake: keepAwake(), before: [], result: null, blockedSaid: false, version: '' };
+  const keeper = createKeeper({ store, code, S, session });
+  const { persist, keepCopy, showKept } = keeper;
+  const veil = dropVeil({ t, accepting: () => S.accepting, onFiles: (entries) => addFiles(entries) });
+  fetch('/app.json').then((res) => res.json()).then((app) => {
+    S.version = app.version || '';
+  }, () => {});
 
   function drawChrome() {
     const install = installEvent ? el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact', type: 'button', on: { click: runInstall } }, icon('download', { size: 16 }), t('send.install')) : null;
-    fill(top, install, ctx.langToggle(), ctx.themeToggle());
-    fill(footer, creatorCard(t));
-    veilText.textContent = t('send.dropVeil');
+    fill(tools, install, ctx.langToggle(), ctx.themeToggle());
+    fill(footer, creatorCard(t), recordNotice(t));
+    veil.paint();
+    countdown.paint();
     fill(noticeHost, S.view && S.view.state === 'ready' ? noticeBanner(t, { code, text: S.view.note, closable: S.view.noteClose !== false }) : null);
   }
-  /** Every screen says how to draw itself, so a change of language can do it again. */
-  function screenOf(draw) {
+
+  /** Every screen says how wide it is and how to draw itself, so a change of language can do it again. A new screen slides in. */
+  function screenOf(name, width, draw) {
+    const changed = name !== S.screen;
+    S.screen = name;
     S.redraw = draw;
+    page.dataset.width = width;
     draw();
-  }
-
-  /* ---------- keeping it across reloads ---------- */
-  function savedFiles() {
-    if (!S.token || !S.engine) return [...session.items, ...session.later.map((i) => ({ ...i, later: true })), ...session.lost].map(metaOf);
-    const resume = new Map(S.engine.persistable().map((p) => [p.id, { key: p.key, session: p.session }]));
-    const open = S.engine.snapshot().files.filter((f) => f.state !== 'done' && f.state !== 'cancelled');
-    return [...open.map((f) => ({ ...S.entries.get(f.id), resume: resume.get(f.id) || null })), ...session.later.map((i) => ({ ...i, later: true }))].map(metaOf);
-  }
-  async function save() {
-    // Not before what is saved has been read back: an early save would overwrite it with an empty queue.
-    if (!S.ready || !S.view || S.view.state !== 'ready') return;
-    const files = savedFiles();
-    if (!files.length && !session.name && !session.message) return store.remove(code);
-    // Files already through in this send (they are no longer in the list): the end screen still counts them after a reload.
-    const through = S.token && S.engine ? S.engine.snapshot().files.filter((f) => f.state === 'done') : [];
-    const before = { n: S.before.n + through.length, bytes: S.before.bytes + through.reduce((sum, f) => sum + f.size, 0) };
-    const record = { code, token: S.token, name: session.name, message: session.message, files, before: S.token ? before : null, exp: expiryFor(S.view.expires) };
-    if ((await store.save(record)) === null) await store.save({ ...record, files: files.map((f) => ({ ...f, handle: null })) });
-  }
-  let saveTimer = 0;
-  function persist(now = false) {
-    clearTimeout(saveTimer);
-    if (now) return save();
-    saveTimer = setTimeout(save, 300);
-    return null;
-  }
-
-  const showKept = () => S.compose?.setKept(session.items.filter((i) => i.copy || i.handle).length, session.items.length);
-  const wanted = (id) => [...session.items, ...session.later].some((i) => i.id === id) || (S.token !== '' && S.entries.has(id));
-  /** Without a file handle the bytes are copied to this device, one file at a time, in the background. */
-  function keepCopy(item) {
-    if (item.handle || item.copy || item.copying) return;
-    item.copying = true;
-    store.copy(code, item.id, item.file).then((ok) => {
-      item.copying = false;
-      item.copy = ok;
-      const running = S.entries.get(item.id);
-      if (running) running.copy = ok;
-      if (ok && !wanted(item.id)) store.drop(code, item.id);
-      showKept();
-      persist();
-    });
+    if (!changed) return;
+    host.classList.remove('snd-enter');
+    void host.offsetWidth; // starts the animation again
+    host.classList.add('snd-enter');
+    if (window.scrollY > 0) window.scrollTo(0, 0); // on a phone the next step starts at the top
   }
 
   /* ---------- the queue ---------- */
@@ -150,7 +134,9 @@ export async function mount(ctx) {
   }
 
   async function pick() {
-    if (typeof window.showOpenFilePicker === 'function' && matchMedia('(pointer: fine)').matches) {
+    // A phone or tablet is asked where from (gallery, camera, video, audio, files).
+    if (touchDevice()) return openSources(t, (files) => addFiles(files.map((file) => ({ file }))));
+    if (typeof window.showOpenFilePicker === 'function') {
       try {
         const handles = await window.showOpenFilePicker({ multiple: true });
         const files = await Promise.all(handles.map((h) => h.getFile()));
@@ -167,34 +153,10 @@ export async function mount(ctx) {
     input.value = '';
   });
 
-  // Dropping files anywhere on the page adds them (a veil says so while they are over it).
-  let depth = 0;
-  const hasFiles = (event) => event.dataTransfer && [...event.dataTransfer.types].includes('Files');
-  window.addEventListener('dragenter', (event) => {
-    if (!hasFiles(event) || !S.accepting) return;
-    depth++;
-    veil.hidden = false;
-  });
-  window.addEventListener('dragleave', (event) => {
-    if (!hasFiles(event)) return;
-    depth = Math.max(0, depth - 1);
-    if (depth === 0) veil.hidden = true;
-  });
-  window.addEventListener('dragover', (event) => {
-    if (hasFiles(event)) event.preventDefault();
-  });
-  window.addEventListener('drop', (event) => {
-    if (!hasFiles(event)) return;
-    event.preventDefault();
-    depth = 0;
-    veil.hidden = true;
-    collectDropped(event.dataTransfer).then(addFiles); // called straight from the event: folder entries are only readable now
-  });
-
   /* ---------- screens ---------- */
   const closed = (view) => {
     S.accepting = false;
-    screenOf(() => renderClosed(host, t, view, { lang: ctx.lang }));
+    screenOf(`closed-${view.state}`, 'narrow', () => renderClosed(host, t, view, { lang: ctx.lang }));
   };
 
   /** Bring back files that could not be read after a reload: handles ask for permission, the rest are chosen again. */
@@ -216,7 +178,7 @@ export async function mount(ctx) {
   }
 
   function showCompose() {
-    screenOf(() => {
+    screenOf('compose', 'wide', () => {
       S.accepting = true;
       S.ready = true;
       S.compose = renderCompose(host, t, S.view, {
@@ -226,7 +188,7 @@ export async function mount(ctx) {
         onRemove: removeItem,
         onClear: () => {
           forget([...session.items, ...session.later]);
-          Object.assign(session, { items: [], later: [], refused: [], expanded: false });
+          Object.assign(session, { items: [], later: [], refused: [] });
           S.compose.refresh();
           S.compose.showProblems([]);
           showKept();
@@ -254,6 +216,9 @@ export async function mount(ctx) {
     });
   }
 
+  const reportText = ({ sent = 0, total = 0, result = '', reason = '', failed = [], at = Math.floor(Date.now() / 1000) }) =>
+    buildReport({ code, version: S.version, time: `${new Date(at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`, device: deviceLine(), sent, total, result, reason, failed });
+
   async function startSend() {
     const { view } = S;
     const name = session.name.trim();
@@ -265,9 +230,11 @@ export async function mount(ctx) {
       return;
     }
     S.compose.showProblems([]);
+    const bytes = session.items.reduce((sum, i) => sum + i.size, 0);
     try {
-      const res = await sendStart({ code, name, message, pass: S.passToken, files: session.items.length, bytes: session.items.reduce((sum, i) => sum + i.size, 0), device: deviceInfo() });
+      const res = await sendStart({ code, name, message, pass: S.passToken, did, files: session.items.length, bytes, device: deviceInfo() });
       S.view = { ...S.view, sendAgain: res.again };
+      S.sig = signature(S.view);
       beginUpload(res.token, session.items.map((i) => ({ ...i })));
     } catch (error) {
       if (error instanceof ApiError && error.code === 'closed') return closed({ state: error.state || 'stopped' });
@@ -277,95 +244,48 @@ export async function mount(ctx) {
         return showPasscode(showCompose);
       }
       const known = error instanceof ApiError && t(`send.errors.${error.code}`) !== `send.errors.${error.code}`;
-      S.compose.showProblems([t(`send.errors.${known ? error.code : 'server'}`)]);
+      const shown = known ? error.code : 'server';
+      const summary = OWN_FAULT.includes(shown) ? null : reportBlock(t, reportText({ result: `Could not start: ${session.items.length} files, ${formatBytes(bytes)}`, reason: error instanceof ApiError ? `${error.code} (${error.status || 0})` : 'unexpected' }), { contact: S.view.contact });
+      S.compose.showProblems([t(`send.errors.${shown}`)], summary);
     }
   }
 
-  function beginUpload(token, entries, before = { n: 0, bytes: 0 }) {
-    S.before = before;
+  function showDone(result) {
+    S.result = result;
     S.accepting = false;
     S.ready = true;
-    S.token = token;
-    S.run = token;
-    S.entries = new Map(entries.map((e) => [e.id, e]));
-    session.items = [];
-    session.refused = [];
-    const actions = {
-      awake: S.awake,
-      again: S.view.sendAgain !== false,
-      before,
-      onPause: () => S.engine.pause(),
-      onResume: () => S.engine.resume(),
-      onStop: async () => {
-        if (await confirmSheet({ title: t('send.stopConfirm.title'), text: t('send.stopConfirm.text'), confirmLabel: t('send.stop'), cancelLabel: t('send.stopConfirm.keep'), closeLabel: t('common.close'), danger: true })) S.engine.stop();
-      },
-      onRetry: (id) => S.engine.retry(id),
-      onRetryAll: () => S.engine.snapshot().files.filter((f) => f.state === 'failed').forEach((f) => S.engine.retry(f.id)),
-      onFinish: () => S.engine.finishNow(),
-      onAgain: sendMore,
-      onPreview: (id) => openPreview(t, { items: [...S.entries.values()], startId: id }),
-    };
-    const draw = () => {
-      S.sender = createSendingView(host, t, actions);
-      if (S.last) S.sender.update(S.last);
-    };
-    let last = '';
-    S.last = null;
-    screenOf(draw);
-    S.engine = createUploader({
-      api: { fileStart: (b) => fileStart(token, b), fileDone: (b) => fileDone(token, b), end: () => sendEnd(token), status: () => sendStatus(token) },
-      put: putChunk,
-      ask: askOffset,
-      sleep,
-      every: (fn, ms) => {
-        const id = setInterval(fn, ms);
-        return () => clearInterval(id);
-      },
-      waitOnline,
-      onChange: (snapshot) => {
-        if (S.run !== token) return;
-        S.last = snapshot;
-        S.sender.update(snapshot);
-        const sent = snapshot.files.filter((f) => f.state === 'done' && S.entries.get(f.id)?.copy).map((f) => f.id);
-        for (const id of sent) S.entries.get(id).copy = false;
-        const shape = snapshot.files.map((f) => f.state).join();
-        let saved = null;
-        const ended = ['finished', 'closed', 'stopped'].includes(snapshot.state);
-        if (ended && last !== snapshot.state) {
-          S.awake.stop();
-          // What did not go stays on the device, ready for the next send.
-          const left = snapshot.files.filter((f) => f.state !== 'done' && f.state !== 'cancelled').map((f) => S.entries.get(f.id)).filter(Boolean);
-          session.later.unshift(...left.map((e) => ({ ...e, later: true, resume: null })));
-          S.token = ''; // this send is over: what is saved now must not try to carry it on
-          saved = persist(true);
-          if (snapshot.state === 'finished') navigator.vibrate?.(20);
-          announce(t('send.announce.ended'));
-        } else if (!ended && (shape !== S.shape || snapshot.state !== last || Date.now() - S.lastSave > 2000)) {
-          // Saved at every change of a file's state, so a reload knows which files have a Drive address and which are through.
-          S.shape = shape;
-          S.lastSave = Date.now();
-          saved = persist(true);
-        }
-        // A sent file's copy frees its space, but only after the saved list has stopped asking for it.
-        if (sent.length) Promise.resolve(saved).then(() => sent.forEach((id) => store.drop(code, id)));
-        last = snapshot.state;
-      },
+    const outcome = outcomeOf(result);
+    screenOf('done', result.sent.length || result.failed.length || outcome !== 'stopped' ? 'wide' : 'narrow', () => {
+      const offer = S.view.state === 'ready' && S.view.sendAgain !== false && outcome !== 'closed';
+      const trouble = result.failed.length > 0 || outcome === 'nothing' || outcome === 'closed';
+      const report = trouble
+        ? reportBlock(t, reportText({ sent: result.sent.length, total: result.sent.length + result.failed.length, reason: result.reason ? `link ${result.reason}` : '', failed: result.failed, at: result.at }), { contact: S.view.contact })
+        : null;
+      renderDone(host, t, result, { onAgain: offer ? sendMore : null, report });
     });
-    S.engine.add(entries.map((e) => ({ id: e.id, source: e.file, name: e.name, size: e.size, type: e.type, modified: e.modified, resume: e.resume })));
-    S.awake.start();
-    S.engine.start();
+  }
+
+  /** The send is over: keep the result and what did not go, and show it. */
+  function ended(result) {
+    S.awake.stop();
+    const left = S.engine.snapshot().files.filter((f) => f.state !== 'done' && f.state !== 'cancelled').map((f) => S.entries.get(f.id)).filter(Boolean);
+    session.later.unshift(...left.map((e) => ({ ...e, later: true, resume: null })));
+    S.token = ''; // this send is over: what is saved now must not try to carry it on
+    showDone(result);
     persist(true);
+    if (result.state === 'finished') navigator.vibrate?.(20);
+    announce(t('send.announce.ended'));
+  }
+
+  function beginUpload(token, entries, before = []) {
+    startRun({ S, session, store, code, t, host, persist, screenOf, onEnded: ended }, token, entries, before);
   }
 
   /** "Send more": a new send on the same link, with the same name and message, and whatever did not fit or did not go. */
   function sendMore() {
     const waiting = session.later.splice(0);
-    S.token = '';
-    S.run = '';
-    S.engine = null;
-    S.sender = null;
-    S.entries = new Map();
-    Object.assign(session, { items: [], refused: [], expanded: false });
+    Object.assign(S, { token: '', run: '', engine: null, sender: null, result: null, entries: new Map(), before: [] });
+    Object.assign(session, { items: [], refused: [] });
     accept(waiting);
     showCompose();
     persist();
@@ -373,24 +293,24 @@ export async function mount(ctx) {
 
   /* ---------- after a reload ---------- */
   function showResume(saved, read) {
-    screenOf(() =>
+    screenOf('resume', 'narrow', () =>
       renderResume(host, t, {
         saved,
         read,
         onReady: (files, later) => {
           session.later = later;
-          beginUpload(saved.token, files, saved.before || undefined);
+          beginUpload(saved.token, files, read.done);
         },
         onDiscard: async () => {
           await store.remove(code);
-          showCompose();
+          if (S.view.state === 'ready') showCompose();
+          else closed(S.view);
         },
       }),
     );
   }
 
-  async function open() {
-    const saved = await store.load(code);
+  async function open(saved) {
     if (!saved) return showCompose();
     session.name = saved.name || '';
     session.message = saved.message || '';
@@ -399,51 +319,106 @@ export async function mount(ctx) {
       if (read.lost.some((f) => !f.later)) return showResume(saved, read);
       session.later = read.found.filter((f) => f.later);
       toast(t('send.resumedToast'), { ms: 3500 });
-      return beginUpload(saved.token, read.found.filter((f) => !f.later), saved.before || undefined);
+      return beginUpload(saved.token, read.found.filter((f) => !f.later), read.done);
+    }
+    if (saved.result) {
+      session.later = read.found;
+      return showDone(saved.result);
     }
     Object.assign(session, { items: [], later: [], lost: read.lost });
     accept([...read.found].sort((a, b) => Number(a.later) - Number(b.later)));
     return showCompose();
   }
 
-  /* ---------- loading ---------- */
+  /* ---------- loading and keeping up ---------- */
   function showPasscode(next) {
     S.accepting = false;
-    screenOf(() =>
+    screenOf('passcode', 'narrow', () =>
       renderPasscode(host, t, {
+        code,
         onSubmit: async (passcode) => {
           try {
             const res = await linkPass(code, passcode);
             S.passToken = res.token;
             rememberPass(code, res.token, res.exp);
           } catch (error) {
-            throw new Error(error instanceof ApiError && ['wrong_passcode', 'rate_limited'].includes(error.code) ? error.code : error instanceof ApiError && error.code === 'network' ? 'network' : 'server');
+            throw new Error(error instanceof ApiError && ['wrong_passcode', 'rate_limited', 'network'].includes(error.code) ? error.code : 'server');
           }
-          return next();
+          await next();
         },
       }),
     );
   }
 
+  /** Show what the link says, using what is saved on this device. */
+  async function arrive() {
+    const saved = await store.load(code);
+    const { state } = S.view;
+    if (saved?.token && CARRY_ON.includes(state)) return open(saved); // admitted before: no passcode and no limit stands in the way
+    if (saved?.result && !saved.token) return open(saved);
+    if (state !== 'ready') {
+      if (['expired', 'invalid'].includes(state)) store.remove(code); // paused or closed links can open again: the files are kept
+      return closed(S.view);
+    }
+    if (S.view.passcode && !S.passToken) S.passToken = recallPass(code);
+    if (S.view.passcode && !S.passToken) return showPasscode(() => open(saved));
+    return open(saved);
+  }
+
   async function load() {
-    screenOf(() => fill(host, el('div', { class: 'snd-app' }, skeleton(5))));
+    screenOf('loading', 'narrow', () => fill(host, el('div', { class: 'snd-card' }, skeleton(5))));
     try {
-      S.view = await linkInfo(code);
+      S.view = await linkInfo(code, { did, first: true });
     } catch (error) {
       if (error instanceof ApiError && (error.status === 404 || error.code === 'not_found')) {
         store.remove(code);
         return closed({ state: 'invalid' });
       }
-      return screenOf(() => fill(host, el('div', { class: 'snd-app' }, errorView({ title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: load }))));
+      return screenOf('error', 'narrow', () => fill(host, el('div', { class: 'snd-card' }, errorView({ title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: load }))));
     }
+    S.sig = signature(S.view);
+    if (!ctx.chosen() && S.view.language && S.view.language !== ctx.lang) await ctx.setLang(S.view.language, { keep: false });
+    countdown.set(S.view);
     drawChrome();
-    if (S.view.state !== 'ready') {
-      if (['expired', 'invalid'].includes(S.view.state)) store.remove(code); // paused or closed links can open again: the files are kept
-      return closed(S.view);
+    await arrive();
+    createLive({ run: () => refresh() });
+  }
+
+  /** Ask again; only a difference changes the screen. `force` is the countdown reaching zero. */
+  async function refresh(force = false) {
+    if (!S.view || S.screen === 'loading' || S.screen === 'error') return;
+    let view;
+    try {
+      view = await linkInfo(code, { did });
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) return;
+      view = { state: 'invalid' };
     }
-    if (S.view.passcode && !S.passToken) S.passToken = recallPass(code);
-    if (S.view.passcode && !S.passToken) return showPasscode(open);
-    return open();
+    if (signature(view) === S.sig && !force) return;
+    const before = S.view;
+    S.view = { ...view, sendAgain: view.sendAgain ?? before.sendAgain };
+    S.sig = signature(view);
+    countdown.set(S.view);
+    if (S.token && LIVE.includes(S.last?.state)) {
+      if (!CARRY_ON.includes(view.state)) S.engine.check(); // the engine closes the send itself
+      return drawChrome();
+    }
+    if (!ctx.chosen() && view.language && view.language !== ctx.lang) await ctx.setLang(view.language, { keep: false });
+    drawChrome();
+    if (S.screen === 'done') return S.redraw();
+    if (view.state !== 'ready') return closed(view);
+    if (S.screen.startsWith('closed')) return arrive(); // the owner opened it again
+    if (S.screen === 'compose') {
+      // Redraw with the new words and limits without taking the cursor away from a sender who is typing.
+      const active = document.activeElement;
+      const id = active?.id;
+      const range = id && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
+      S.redraw();
+      const again = id ? document.getElementById(id) : null;
+      again?.focus({ preventScroll: true });
+      if (again && range) again.setSelectionRange(...range);
+    }
+    return null;
   }
 
   /* ---------- the page itself ---------- */
@@ -487,7 +462,7 @@ export async function mount(ctx) {
   });
 
   clear(root);
-  root.append(top, noticeHost, host, footer, veil, input);
+  root.append(page, veil.element, input);
   drawChrome();
   store.purge().then(load, load);
 }

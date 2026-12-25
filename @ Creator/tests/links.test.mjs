@@ -22,8 +22,9 @@ const info = (world, code, extra = {}) => world.call(`/link?c=${code}`, { method
 test('codeProblem and readLinkFields: the rules in one place', () => {
   assert.equal(codeProblem('abc123'), null);
   assert.equal(codeProblem('my-link_2'), null);
-  for (const code of ['abc12', 'x'.repeat(25), 'ABC123', 'ab cdef', '-abcdef', 'abcdef_', 'a/b/c/d', '', null, 5]) assert.equal(codeProblem(code), 'shape', String(code));
-  for (const code of ['privacy', 'assets', 'sendturzo', 'manifest']) assert.equal(codeProblem(code), 'reserved', code);
+  for (const code of ['x'.repeat(129), 'ABC123', 'ab cdef', '-abcdef', 'abcdef_', '-', '_', 'a/b/c/d', '', null, 5]) assert.equal(codeProblem(code), 'shape', String(code));
+  for (const code of ['a', 'abc12', 'x'.repeat(128)]) assert.equal(codeProblem(code), null, code.slice(0, 8));
+  for (const code of ['privacy', 'assets', 'sendturzo', 'manifest', 'admin', 'send', 's']) assert.equal(codeProblem(code), 'reserved', code);
   assert.deepEqual(readLinkFields({}), { value: {} });
   assert.equal(readLinkFields({ days: 0 }).error, 'bad_days');
   assert.equal(readLinkFields({ days: 366 }).error, 'bad_days');
@@ -71,7 +72,7 @@ test('create: needs Drive and a main folder first; then a random code, 7 days, s
   assert.match(link.code, CODE_PATTERN);
   assert.equal(link.expires, world.now + 7 * DAY);
   assert.equal(link.state, 'ready');
-  assert.deepEqual({ sub: link.subfolder, again: link.sendAgain, lock: link.lock, rn: link.requireName, rm: link.requireMessage, pw: link.passcode, folder: link.folder, lang: link.language }, { sub: true, again: true, lock: false, rn: false, rm: false, pw: false, folder: null, lang: '' });
+  assert.deepEqual({ sub: link.subfolder, again: link.sendAgain, lock: link.lock, rn: link.requireName, rm: link.requireMessage, pw: link.passcode, folder: link.folder, lang: link.language }, { sub: true, again: true, lock: false, rn: false, rm: false, pw: false, folder: null, lang: 'en' });
   const stored = world.rtdb.getAt(`lnk/${link.code}`);
   assert.equal(stored.s, 'a');
   assert.equal(stored.f, '');
@@ -97,7 +98,7 @@ test('custom code: checked for shape, reserved words and clashes; a second admin
   assert.equal((await save(world, { code: 'wedding-2027' })).body.link.code, 'wedding-2027');
   assert.equal((await save(world, { code: 'wedding-2027' })).body.error, 'code_taken');
   assert.equal((await save(world, { code: 'Wedding' })).body.error, 'bad_code');
-  assert.equal((await save(world, { code: 'abc' })).body.error, 'bad_code');
+  assert.equal((await save(world, { code: '-abc' })).body.error, 'bad_code');
   assert.equal((await save(world, { code: 'privacy' })).body.error, 'reserved_code');
   assert.equal((await save(world, { code: 7 })).status, 400);
   assert.equal(Object.keys(world.rtdb.getAt('lnk')).length, 1);
@@ -199,7 +200,7 @@ test('list, status and delete: newest first, states follow the clock, pause and 
   assert.equal((await world.admin('/admin/links/delete', { code: a.code })).status, 200);
   assert.equal(world.rtdb.getAt(`lnk/${a.code}`), null);
   assert.equal((await world.admin('/admin/links/delete', { code: a.code })).status, 404);
-  assert.equal((await world.admin('/admin/links/delete', { code: 'x' })).status, 400);
+  assert.equal((await world.admin('/admin/links/delete', { code: 'X!' })).status, 400);
 });
 
 test('admin routes: no session, a wrong origin or a stranger gets nothing', async () => {
@@ -228,7 +229,7 @@ test('public view: the few fields a sender needs, nothing about folders, labels,
   const made = (await save(world, { label: 'Private label', prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, passcode: 'secret1', language: 'bn', days: 2 })).body.link;
   const res = await info(world, made.code);
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { ok: true, state: 'ready', expires: world.now + 2 * DAY, opensAt: 0, note: '', noteClose: true, limits: { fileSize: 0, files: 100, total: 20 * 1024 ** 3 }, passcode: true, prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, requireMessage: false, sendAgain: true });
+  assert.deepEqual(res.body, { ok: true, state: 'ready', expires: world.now + 2 * DAY, opensAt: 0, now: world.now, language: 'bn', note: '', noteClose: true, limits: { fileSize: 0, files: 100, total: 20 * 1024 ** 3 }, passcode: true, prefillName: 'Rahim', prefillMessage: 'Hi', lock: true, requireName: true, requireMessage: false, sendAgain: true });
   for (const secret of ['Private label', MAIN_FOLDER, 'secret1', world.rtdb.getAt(`lnk/${made.code}/pw`), 'owner', 'default-send']) assert.ok(!res.text.includes(secret), secret);
   assert.equal(res.headers.get('Cache-Control'), 'no-store');
   world.now += 3 * DAY;

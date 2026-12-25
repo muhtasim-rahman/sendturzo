@@ -2,12 +2,12 @@
 # Purpose: pack the project into one zip for the AI chat or a backup: every file, no wrapper folder,
 #   nothing that .gitignore excludes (scratch folders, .env files, old zips, node_modules).
 # Added: v1.0.0
-# Notes: usage `bash tools/pack.sh [output-dir]`. Output goes to "@ Versions/" by default (git-ignored).
+# Notes: usage `bash "@ Creator/tools/pack.sh" [output-dir]`. Output goes to "@ Versions/" by default (git-ignored).
 #   The zip is named after public/app.json, for example v1_0_0.zip. Needs zip and node. Uses git when
 #   available (tracked plus untracked-but-not-ignored files), otherwise falls back to find.
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 version="$(node -p "JSON.parse(require('fs').readFileSync('public/app.json','utf8')).version")"
 out_dir="${1:-@ Versions}"
 zip_name="v${version//./_}.zip"

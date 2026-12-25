@@ -33,15 +33,14 @@ SendTurzo/
 │   │     js/core/ shared modules (store, log, api, lang, theme, ui, icons, idle, shell, ...), js/pages/ entry pages, js/hub/ sign-in and PIN screens, js/admin/ the panel (loaded only after the PIN; core/nav.js and core/scrollbar.js are shared)
 │   ├── sw.js  manifest.webmanifest  app.json
 ├── database/rules.json        RTDB rules (deny-all). Deployed by CI.
-├── tools/                     check.mjs (gate) + gate/rules.mjs, smoke.mjs, ci-auth.sh, pack.sh (dependency-free)
-├── tests/                     node:test files for the site, the gate and the smoke tool; run by CI and by tools/check.mjs
+├── .github/                   deploy workflow and ci-auth.sh
 ├── firebase.json  package.json  .env.example  .gitignore  README.md      (.env: git-ignored, never committed; no .firebaserc, CI reads the project id from its key)
 ```
 
 ## Placement rules
-- Anything CI must see lives OUTSIDE `@ Creator/` (public/, database/, tools/, tests/). The Worker is not deployed by CI, so it lives INSIDE `@ Creator/worker/` together with everything that needs its source.
+- What is deployed by CI lives OUTSIDE `@ Creator/` (public/, database/). The gate, the tests and the tools live INSIDE it (v1.3.2, RULES A18), as does the Worker with everything that needs its source.
 - Environment values live in the owner's private `.env` (git-ignored) and in Cloudflare variables, never in the tree. `.env.example` lists the keys with dummy values.
-- Nothing outside `@ Creator/` may depend on `@ Creator/`; it can be removed before the repo goes public. The gate and the remaining tests pass without it (checked on every delivery).
+- Nothing outside `@ Creator/` may depend on `@ Creator/`; it can be removed before the repo goes public. The site still deploys without it; the gate and tests then do not run (A18).
 - Secrets live nowhere in this tree. They live in Cloudflare secrets, GitHub secrets, and the owner's private folder outside the project.
 - Every code file starts with a header comment (purpose, version added, notes). Size limits are in RULES.md. Generated single-file Workers (`worker/v*/worker.js`) are exempt from the size limits and are checked for syntax and for being fresh.
 - `@ Creator/history/` and `@ Creator/commits/` are never deployed.
@@ -57,3 +56,6 @@ New in `public/js/send/`: `uploader.js`, `drive-put.js`, `speed.js`, `files.js`,
 
 ## v1.3.1 note (2026-12-23)
 New: `public/js/send/` `draft-store.js` (replaces `resume-store.js`), `resume.js`, `env.js`, `notice.js`, `problems.js`, `preview-kind.js`, `render-text.js`, `render-doc.js`, `zip-read.js`, `zoom.js`; `public/js/admin/datepicker.js`; `public/vendor/` (pinned pdf.js and flatpickr, RULES A14); `public/assets/creator-photo.webp` (replaces the PNG); `tests/sender.test.mjs`; `@ Creator/resources/layouts/`.
+
+## v1.3.2 note (2026-12-26)
+Moved: `tools/check.mjs`, `tools/gate/`, `tools/smoke.mjs`, `tools/pack.sh` → `@ Creator/tools/`; `tests/` → `@ Creator/tests/site/`; `tools/ci-auth.sh` → `.github/ci-auth.sh`. Removed: `public/js/pages/send-ready.js` (the preview). New modules are listed in ARCHITECTURE "v1.3.2 additions".

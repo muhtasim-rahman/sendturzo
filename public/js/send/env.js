@@ -25,6 +25,16 @@ export const waitOnline = () => (navigator.onLine !== false ? Promise.resolve() 
 /** What the page may tell the Worker about this device (worker/src/sends.js keeps only these fields, cut short). */
 export const deviceInfo = () => ({ pl: navigator.userAgentData?.platform || navigator.platform || '', sw: screen.width, sh: screen.height, ln: [...(navigator.languages || [])], tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '', cn: navigator.connection?.effectiveType || '' });
 
+/** v1.3.2: a random id for this browser, made once. The Worker only ever keeps a keyed hash of it. */
+export function deviceId() {
+  const old = prefs.get('did');
+  if (/^[A-Za-z0-9_-]{16,64}$/.test(old || '')) return old;
+  const bytes = crypto.getRandomValues(new Uint8Array(18));
+  const made = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_');
+  prefs.set('did', made);
+  return made;
+}
+
 export function recallPass(code) {
   const mine = (prefs.get('pw') || {})[code];
   return mine && mine.e > Math.floor(Date.now() / 1000) ? String(mine.t) : '';

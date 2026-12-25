@@ -25,7 +25,7 @@ Admin browser --> hidden door --> Google sign-in --> Worker whitelist --> PIN --
 - `/` landing: logo and one line, no actions.
 - `/send/**` receiver page. `/s/**` client-side redirect to `/send/<code>`.
 - Any other path serves `404.html` (status 404). Its small script does two things:
-  - A path matching a code pattern (6 to 24 chars of `a-z0-9_-`) is redirected to `/send/<code>`. The `/send` page validates through the Worker.
+  - A path matching a code pattern (v1.3.2: 1 to 31 chars of `a-z0-9_-` bare, or up to 128 as `/s/<code>`) is redirected to `/send/<code>`. The `/send` page validates through the Worker.
   - A path of one segment, 32 to 128 characters of letters, digits, `-` or `_`, is offered to the Worker `POST /door`. If it is the door, the Worker returns a short-lived signed ticket; the page keeps it in sessionStorage and moves to `/admin/`. If not, nothing visible happens and the page stays a normal 404 (its text appears only after the check, so there is no flash).
 - `/admin/` is the one real static page that holds the admin screens (v1.2.1; before that there were two doors, `/hub/` and a 404-page trick for `/admin`). Without a door ticket, a sign-in proof, a device token or a live session it draws exactly the 404 page, so it reveals nothing about an admin area (its status is 200, not 404). It has its own header rule (`/admin/**`: Google sign-in and the Picker hosts). The admin screens are English only (`i18n/admin-en.json`).
 - The hidden admin path is never in code, manifest or docs. Only its keyed hash (`ADMIN_PATH_HASH`) is in a Worker secret. Whoever sets it up knows it.
@@ -174,3 +174,20 @@ Refusals that a page acts on: 409 `closed` with `state`; 400 `too_large`, `too_m
 - Sender persistence: `draft-store.js` (tables `sendturzo/sends` and `sendturzo-files/blobs`); `pages/send.js` saves the queue as it changes and nothing before the saved one has been read back.
 - Preview: `preview.js` chooses by `preview-kind.js`; `render-text.js`, `render-doc.js` (docx/xlsx through `zip-read.js`, PDF through `/vendor/pdfjs`), `zoom.js`.
 - Link field `nc` (0: the sender cannot close the note); public and admin views carry `noteClose`. `POST /admin/links/status` answers with the changed link.
+
+## v1.3.2 additions (2026-12-26)
+### Schema
+- `lnk/<code>`: `md` most sends per device (0 = none), `da` Drive account of the link's own folder, `lg` `en`|`bn`.
+- `snd/<code>/<send>`: `da` account used, `dh` person key.
+- `dvc/<code>/<person>` = sends so far (only for links with `md`).
+- `an/<code>/<random>` = `v|day|person`, `s|day|person` or `f|day|person|bytes`. Pruned after 400 days when read.
+- `bin/<id>` = `{c, l, x}` (address, link record, deleted at). 28 days.
+- `fol/<account>/<folder>` = `{n, l, p, c}` (name, label, path as far as readable, added).
+- `allow/<keyed hash of address>` = `{m, c}`; `adm/<sub>.eh` = that hash of the admin's own address.
+- person = keyed hash of the browser id (or IP); never the id or address.
+
+### Routes (POST, site Origin, admin session)
+`/admin/bin`, `/admin/bin/restore`, `/admin/bin/delete` (`{id}` or `{all:true}`); `/admin/stats` (`{days, codes?}`); `/admin/allow`, `/admin/allow/add`, `/admin/allow/remove`; `/admin/drive/folder/label`, `/admin/drive/folder/remove`. `account` is accepted by `/admin/drive/{picker,folder,newfolder,folders,disconnect}` and `/admin/links/save`. `/link` takes `d` (browser id) and `v=1` (first load: a visit) and answers `now`, `language`, `device`, `contact`; `/send/start` takes `did`. State `device_full` joins `full`.
+
+### Browser
+`core/live.js` (30 s refresh while active), `send/` `run.js`, `keeper.js`, `done.js`, `countdown.js`, `report.js`, `source-sheet.js`, `drop-veil.js`; `admin/` `form-parts.js`, `folder-field.js`, `bin.js`, `stats.js`, `allow.js`. The admin refresh uses `api.peek`, which does not count as activity, so auto lock is unchanged. An active page costs at most 2 Worker requests a minute.

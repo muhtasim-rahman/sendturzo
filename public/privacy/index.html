@@ -33,7 +33,7 @@
     </a>
   </div>
   <h1>Privacy policy</h1>
-  <p class="doc-meta">Last updated: 23 December 2026</p>
+  <p class="doc-meta">Last updated: 26 December 2026</p>
 
   <h2>1. What SendTurzo is</h2>
   <p>SendTurzo (<a href="https://sendturzo.web.app/">sendturzo.web.app</a>) is a small private service that lets one person, the owner, receive files, photos and messages from people they choose. The owner shares a private link. Whoever opens that link can send to the owner. Everything that is sent is saved in the owner's own Google Drive. The service is run by Muhtasim Rahman (known as Turzo), an individual developer in Bangladesh. It has no advertising and no public sign-up.</p>
@@ -50,11 +50,11 @@
     <li>the name and message they type, and the files they choose, with each file's name, size and result;</li>
     <li>technical details of the connection and device, kept for the owner's records: IP address; the country, region, city, network name and time zone that Cloudflare derives from the connection; the browser, platform, screen size, language list, time zone and connection type reported by the page; and the time of each action.</li>
   </ul>
-  <p>SendTurzo sets no cookies for senders and uses no analytics, tracking or advertising tools.</p>
-  <p><strong>Kept on the sender's own device:</strong> so that reloading or closing the page does not lose anything, the chosen files (or the browser's permission to read them again) and the typed name and message are kept in the browser for up to three days, and never longer than the link is open. Each file is removed once it has been sent; anything left over is removed when that time has passed and the site is next opened. Clearing the browser's site data removes it at once. This copy never leaves the device by itself.</p>
+  <p><strong>Counting visits and sends:</strong> the owner can see how many times each link was opened, how many sends and files arrived, their size, and roughly how many different people they came from, by day. For this the browser keeps a random ID made by the site itself. Only a keyed fingerprint of that ID (or of the IP address if the browser gives none) is stored with these counts; it cannot be turned back into the ID or the address. The same ID is used when a link limits how many times one device may send. The counts are kept for up to 400 days. SendTurzo sets no cookies for senders, uses no third-party analytics or advertising tools, and does not follow anyone across other sites.</p>
+  <p><strong>Kept on the sender's own device:</strong> so that reloading or closing the page does not lose anything, the chosen files (or the browser's permission to read them again) and the typed name and message are kept in the browser for up to three days, and never longer than the link is open. Each file is removed once it has been sent; anything left over is removed when that time has passed and the site is next opened. Clearing the browser's site data removes it at once. This copy never leaves the device by itself. If a link has a passcode, your browser may offer to save it in its password manager; that is your choice and SendTurzo never receives that saved copy.</p>
   <p><strong>From admins</strong>, when they sign in with Google:</p>
   <ul>
-    <li>the Google account name, email address and account identifier that Google confirms at sign-in. They are used only to recognise an authorised admin. The email address is kept only in a masked form (for example t***@gmail.com) and shown only to other admins;</li>
+    <li>the Google account name, email address and account identifier that Google confirms at sign-in. They are used only to recognise an authorised admin. The email address is kept only in a masked form (for example t***@gmail.com) and shown only to other admins. If the owner keeps a list of allowed addresses, each is stored as a keyed fingerprint with a masked form;</li>
     <li>a secret PIN, stored only as a one-way hash, never in readable form;</li>
     <li>if the admin chooses &ldquo;remember this device&rdquo;, a device record with a coarse browser and system label (for example &ldquo;Chrome, Windows&rdquo;) and the time it was last used.</li>
   </ul>
@@ -74,7 +74,7 @@
   <p>Connections are encrypted. The admin area is hidden from the public and needs Google sign-in and a PIN. Drive access tokens are encrypted, PINs are hashed, and every request is checked and rate limited. No system is perfectly secure, but the service is built to keep the collected information to the minimum it needs.</p>
 
   <h2>8. How long it is kept</h2>
-  <p>Records about what was sent are kept until the owner deletes them. Files stay in the owner's Drive until the owner deletes them there. Admin records are removed when the admin is removed. When the owner disconnects Google Drive in the admin area, the stored token is deleted and Google is told to revoke it. The owner can also remove SendTurzo's access at any time in the Google Account permissions page.</p>
+  <p>Records about what was sent are kept until the owner deletes them. A deleted link and its records wait in a bin for 28 days, where the owner can put it back or remove it for good. Files stay in the owner's Drive until the owner deletes them there. Admin records are removed when the admin is removed. When the owner disconnects Google Drive in the admin area, the stored token is deleted and Google is told to revoke it. The owner can also remove SendTurzo's access at any time in the Google Account permissions page.</p>
 
   <h2>9. Your choices</h2>
   <p>A sender can choose not to send. An admin can remove their own device records, sign out of every device, or ask to be removed as an admin. Anyone who sent something through a link can ask for the records about them to be corrected or deleted by writing to the owner (see Contact). Files already saved to the owner's Drive are the owner's to manage.</p>

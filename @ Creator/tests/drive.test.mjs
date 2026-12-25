@@ -58,7 +58,7 @@ test('connect: the consent address asks for drive.file offline, with the Worker 
   const p = url.searchParams;
   assert.equal(p.get('response_type'), 'code');
   assert.equal(p.get('access_type'), 'offline');
-  assert.equal(p.get('prompt'), 'consent');
+  assert.equal(p.get('prompt'), 'consent select_account');
   assert.equal(p.get('redirect_uri'), 'https://worker.example/admin/drive/callback');
   assert.equal(p.get('scope'), 'openid email https://www.googleapis.com/auth/drive.file');
   assert.ok(p.get('state').split('.').length === 2);
@@ -118,7 +118,7 @@ test('callback: a refused consent, a bad code and a missing refresh token each e
 
 test('status: connected account, quota and no folder yet; a revoked token asks to reconnect; Google down says unavailable', async () => {
   const world = await driveWorld();
-  assert.deepEqual((await world.admin('/admin/drive')).body, { ok: true, configured: true, connected: false, picker: true, defaultFolder: true });
+  assert.deepEqual((await world.admin('/admin/drive')).body, { ok: true, configured: true, connected: false, picker: true, defaultFolder: true, accounts: [] });
   await connectDrive(world);
   const status = (await world.admin('/admin/drive')).body;
   assert.equal(status.connected, true);
@@ -277,20 +277,22 @@ test('disconnect: Google is told to forget the token and every trace is removed'
   assert.equal((await world.admin('/admin/drive/disconnect')).status, 200, 'disconnecting twice is harmless');
 });
 
-test('reconnect: the same account keeps its folders, another account starts clean', async () => {
+test('reconnect: the same account keeps its folders, another account is added beside it and the default stays', async () => {
   const world = await driveWorld();
   await readyDrive(world);
   await connectDrive(world);
   assert.equal(world.rtdb.getAt('cfg/drive/f'), MAIN_FOLDER);
+  const first = world.rtdb.getAt('cfg/drive/a');
   world.drive.sub = '200000000000000000099';
   await connectDrive(world);
-  const cfg = world.rtdb.getAt('cfg/drive');
-  assert.equal(cfg.f ?? null, null);
-  assert.equal(cfg.d ?? null, null);
+  assert.equal(world.rtdb.getAt('cfg/drive/f'), MAIN_FOLDER);
+  assert.equal(world.rtdb.getAt('cfg/drive/a'), first);
   assert.equal(Object.keys(world.rtdb.getAt('drv')).length, 2);
-  assert.equal((await world.admin('/admin/drive')).body.folder, null);
+  const status = (await world.admin('/admin/drive')).body;
+  assert.equal(status.accounts.length, 2);
+  assert.deepEqual(status.accounts.map((a) => a.isDefault), [true, false]);
+  assert.equal(status.accounts[0].folders[0].id, MAIN_FOLDER);
 });
-
 test('drive routes: refused-too-often addresses are slowed down', async () => {
   const world = await driveWorld();
   let last;

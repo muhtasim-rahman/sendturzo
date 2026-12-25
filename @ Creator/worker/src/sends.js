@@ -87,3 +87,6 @@ export function tally(send) {
   }
   return { files, bytes };
 }
+
+/** v1.3.2: the day (`2026-12-24`) in the owner's time zone, the key of every statistic. */
+export const dayOf = (nowSec, timeZone) => stamp(nowSec, timeZone).slice(0, 10);

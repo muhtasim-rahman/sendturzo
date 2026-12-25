@@ -145,7 +145,7 @@ export function openSheet({ title, body, closeLabel, onClose, dirty }) {
     closed = true;
     document.removeEventListener('keydown', onKey, true);
     backdrop.remove();
-    app?.removeAttribute('inert');
+    if (!document.querySelector('.ui-sheet-backdrop')) app?.removeAttribute('inert'); // another sheet may still be open underneath
     if (opener && typeof opener.focus === 'function') opener.focus();
     onClose?.();
   }
@@ -158,6 +158,8 @@ export function openSheet({ title, body, closeLabel, onClose, dirty }) {
   }
 
   function onKey(event) {
+    // v1.3.2: a sheet can open above a sheet (the date popup); only the top one listens to keys.
+    if ([...document.querySelectorAll('.ui-sheet-backdrop')].pop() !== backdrop) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       close();

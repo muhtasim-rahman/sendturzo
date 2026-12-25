@@ -36,7 +36,7 @@ export function consentUrl(env, redirect, state) {
     response_type: 'code',
     scope: `openid email ${DRIVE_SCOPE}`,
     access_type: 'offline',
-    prompt: 'consent',
+    prompt: 'consent select_account', // v1.3.2: a second account can be picked
     state,
   });
   return `${AUTH_URL}?${params}`;

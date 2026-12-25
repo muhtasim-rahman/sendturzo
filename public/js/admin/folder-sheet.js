@@ -2,8 +2,8 @@
  * Purpose: the "New folder" sheet: the name the owner wants and the place it goes (the top of My Drive, or any folder picked in the
  *   Google Picker). It replaces the v1.2.0 button that made a folder called SendTurzo at the top of Drive every time.
  * Added: v1.2.1 (the place is chosen with the folder chooser, which has a way out when the Picker fails, in v1.3.0)
- * Notes: used by the Drive view (the new folder becomes the main folder) and by the link form (the new folder becomes that link's own
- *   folder, the main folder is left alone). The Worker creates the folder, reuses one of the same name in the same place, and checks
+ * Notes: used by the Drive view (the new folder joins that account's list, and becomes the default when asked) and by the link form (the
+ *   new folder becomes that link's own folder, the default is left alone). The Worker creates the folder, reuses one of the same name in the same place, and checks
  *   the place with Drive; the name rule here (`folderNameProblem`) is the same as the Worker's so the person hears it before sending.
  *   Typed work is "unsaved": closing the sheet with a name typed asks first (the panel's back navigation, core/nav.js).
  */
@@ -27,9 +27,9 @@ export function folderNameProblem(value) {
 /**
  * @param {object} ctx shell context
  * @param {{callAdmin: Function}} api
- * @param {{makeMain: boolean, onCreated: (folder: {id: string, name: string}, info: {reused: boolean}) => void}} options
+ * @param {{account?: string, makeDefault: boolean, onCreated: (folder: {id: string, name: string}, info: {reused: boolean}) => void}} options
  */
-export function openFolderSheet(ctx, api, { makeMain, onCreated }) {
+export function openFolderSheet(ctx, api, { account = '', makeDefault, onCreated }) {
   const { t } = ctx;
   let parent = null; // {id, name} picked in the Picker, or null for the top of My Drive
   let busy = false;
@@ -57,7 +57,7 @@ export function openFolderSheet(ctx, api, { makeMain, onCreated }) {
 
   async function pick() {
     try {
-      const picked = await chooseFolder(ctx, api);
+      const picked = await chooseFolder(ctx, api, account);
       if (picked) {
         parent = picked;
         paintWhere();
@@ -86,7 +86,8 @@ export function openFolderSheet(ctx, api, { makeMain, onCreated }) {
     status.classList.remove('adm-status-bad');
     status.textContent = t('admin.folder.creating');
     try {
-      const body = { name: trimmed, makeMain };
+      const body = { name: trimmed, makeDefault };
+      if (account) body.account = account;
       if (parent) body.parentId = parent.id;
       const res = await api.callAdmin((token) => driveNewFolder(token, body));
       done = true;
@@ -116,7 +117,7 @@ export function openFolderSheet(ctx, api, { makeMain, onCreated }) {
     { class: 'adm-foldersheet' },
     el('div', { class: 'ui-field' }, el('label', { class: 'ui-label', for: 'nf-name', text: t('admin.folder.name') }), name, nameNote),
     el('div', { class: 'ui-field' }, el('p', { class: 'ui-label', text: t('admin.folder.where') }), where),
-    makeMain ? el('p', { class: 'ui-hint', text: t('admin.folder.willBeMain') }) : null,
+    makeDefault ? el('p', { class: 'ui-hint', text: t('admin.folder.willBeMain') }) : null,
     status,
     el('div', { class: 'ui-actions adm-sheet-actions' }, create),
   );

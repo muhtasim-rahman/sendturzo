@@ -1,7 +1,7 @@
 /*
  * Purpose: files that could not be added, shown as one short line per reason with what to do about it, and the list of names on request.
  * Added: v1.3.1
- * Notes: `groupRefused` is pure (tests/sender.test.mjs). `shortName` keeps the start and the extension of a long name, so a list stays one line each.
+ * Notes: `groupRefused` is pure (sender.test.mjs). `shortName` keeps the start and the extension of a long name, so a list stays one line each.
  */
 import { el } from '../core/ui.js';
 import { icon } from '../core/icons.js';

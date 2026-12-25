@@ -2,7 +2,7 @@
  * Purpose: previews made from text: source code with line numbers and light colouring, Markdown, and CSV tables.
  * Added: v1.3.1
  * Notes: everything is built as elements with textContent, never as markup, so a file cannot run anything. `tokenize`, `parseCsv` and
- *   `markdownBlocks` are pure (tests/sender.test.mjs). The colouring is deliberately small: comments, strings, numbers and common keywords.
+ *   `markdownBlocks` are pure (sender.test.mjs). The colouring is deliberately small: comments, strings, numbers and common keywords.
  */
 import { el } from '../core/ui.js';
 

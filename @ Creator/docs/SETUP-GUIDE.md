@@ -228,3 +228,14 @@ Admin এখন শুধু `https://sendturzo.web.app/admin/`-এ। প্র
 - Search Console-এ `https://sendturzo.web.app/` যে account verify করেছে, সেই account-কে Cloud project `sendturzo`-র Owner বা Editor হতে হবে (IAM page-এ দেখুন)।
 - Verify করার 24 ঘণ্টা পর Branding → "I have fixed the issues" → Proceed।
 - App "In production" আছে। Upload এই verification-এর উপর নির্ভর করে না। সাবধানতা হিসেবে Drive tab থেকে একবার reconnect করুন।
+
+## v1.3.2: deploy করার ধাপ
+1. আগের মতোই project root খালি করে (`.git` রেখে) এই zip extract করুন। খালি না করলে হাতে delete করতে হবে: root-এর `tests/`, root-এর `tools/`, আর `public/js/pages/send-ready.js`। থেকে গেলে gate fail করবে।
+2. `@ Creator/worker/worker.js` পুরোটা Cloudflare-এর `sendturzo` Worker-এ paste করে Deploy দিন (push-এর আগে)।
+3. ঐচ্ছিক, Cloudflare → Worker → Settings → Variables and Secrets:
+   - `CONTACT_EMAIL` (Text): sender যে email-এ error report পাঠাবে। না দিলে Copy আর contact page button থাকবে।
+   - `ADMIN_PATH` (**Secret**): গোপন admin address-এর শেষ অংশটুকু (পুরো URL না)। দিলে invite sheet-এ address দেখাবে।
+   - `ADMIN_EMAILS` (Text): এই address গুলো সবসময় admin হতে পারবে (allow-list ভুল হলে ফেরার রাস্তা)।
+4. `git add -A` দিয়ে সব বদল (delete সহ) নিয়ে commit করে `git push` করুন।
+5. Allow-list ব্যবহার করতে চাইলে আগে একবার Account → "Sign out of all devices" দিয়ে Google দিয়ে আবার sign in করুন।
+6. দ্বিতীয় Google account: Drive tab → "Add a Google account"।

@@ -2,7 +2,7 @@
  * Purpose: the sign-in chain of the admin door: POST /admin/login (door ticket + Google ID token), POST /admin/pin
  *   (Google proof + 6-digit PIN, with lockout, first-admin claim and invite redemption), POST /admin/session (keep alive,
  *   the idle clock) and POST /admin/revoke (end every session of this admin).
- * Added: v1.1.0 (resume, invite/check and device memory added in v1.2.0)
+ * Added: v1.1.0 (resume, invite/check and device memory added in v1.2.0; the email allow-list in v1.3.2)
  * Notes: v1.2.0 adds POST /admin/resume (a remembered device gets a Google-stage proof back, the PIN is still asked) and
  *   POST /admin/invite/check (is this invite code good? asked before Google, consumes nothing), and lets the PIN answer carry a
  *   device token when the page asked to remember the device (device-trust.js). Signing out everywhere also forgets every device.
@@ -10,7 +10,8 @@
  *   A Google account that is not whitelisted, not the very first claimant and not holding a valid invite is refused
  *   with the generic `denied` and nothing is written except a per-IP attempt. The PIN is compared in constant time as a
  *   keyed hash, and only after the attempt has been counted (limits.js), so parallel guesses cannot outrun the lockout. The
- *   first claim and an invite are completed only after a correct PIN, decided by first-wins.js, so two people cannot both
+ *   v1.3.2: when the allow-list (allow.js) has entries, only listed Google accounts get through login, PIN and resume. The first claim and
+ *   an invite are completed only after a correct PIN, decided by first-wins.js, so two people cannot both
  *   become the first admin and an invite cannot be used twice. No conditional database writes are used (v1.1.1).
  */
 import { readJson, isText } from './body.js';
@@ -24,6 +25,7 @@ import { inviteKey, normalizeInvite } from './invites.js';
 import { addHit, clearAttempts, counterKey, memoryHit, peekWindow, reserveAttempts } from './limits.js';
 import { firstWins } from './first-wins.js';
 import { issueDevice, resolveDevice } from './device-trust.js';
+import { emailKey, keyAllowed } from './allow.js';
 import { HttpError, bad, denied, tooMany, unauthorized } from './respond.js';
 
 const burst = (ctx, scope) => {
@@ -56,6 +58,9 @@ async function login(ctx) {
     return refuse();
   }
 
+  const eh = who.email ? await emailKey(env, who.email) : '';
+  if (!(await keyAllowed(ctx, eh))) return refuse();
+
   let mode;
   let invite = null;
   if (await db.get(`adm/${who.sub}`)) {
@@ -72,7 +77,7 @@ async function login(ctx) {
   }
 
   const life = mode === 'admin' ? POLICY.preAdminSec : POLICY.preOnceSec;
-  const claims = { k: 'pre', sub: who.sub, m: mode, nm: cleanName(who.name), em: maskEmail(who.email), iat: now, exp: now + life };
+  const claims = { k: 'pre', sub: who.sub, m: mode, nm: cleanName(who.name), em: maskEmail(who.email), eh, iat: now, exp: now + life };
   if (invite) claims.iv = invite;
   return { ok: true, stage: 'pin', pre: await signToken(env.SESSION_KEY, claims), exp: claims.exp };
 }
@@ -116,13 +121,17 @@ async function pin(ctx) {
   let first = false;
   if (pre.m === 'admin') {
     record = await currentRecordFor(db, pre);
-    if (!(now - (record.t || 0) < 600)) await db.patch(`adm/${pre.sub}`, { t: now });
+    if (!(await keyAllowed(ctx, pre.eh || record.eh || ''))) throw denied();
+    const change = {};
+    if (!(now - (record.t || 0) < 600)) change.t = now;
+    if (pre.eh && record.eh !== pre.eh) change.eh = pre.eh;
+    if (Object.keys(change).length) await db.patch(`adm/${pre.sub}`, change);
   } else if (pre.m === 'claim') {
     // The whitelist must still be empty, and exactly one of several parallel claimants wins (first-wins.js).
     if ((await db.shallow('adm')) !== null) throw denied();
     const race = await firstWins(db, 'claim');
     if (!race.won) throw denied();
-    record = { l: pre.em || '', n: pre.nm || '', c: now, t: now };
+    record = { l: pre.em || '', n: pre.nm || '', eh: pre.eh || '', c: now, t: now };
     try {
       await db.put(`adm/${pre.sub}`, record);
     } catch (error) {
@@ -131,11 +140,13 @@ async function pin(ctx) {
     }
     first = true;
   } else if (pre.m === 'invite' && isText(pre.iv, 1, 64, /^[A-Za-z0-9_-]+$/)) {
+    // The list is checked BEFORE the invite is read: nothing may sit between reading the invite and racing for it.
+    if (!(await keyAllowed(ctx, pre.eh || ''))) throw denied();
     const invite = await db.get(`inv/${pre.iv}`);
     if (!invite || !(invite.e > now)) throw denied();
     const race = await firstWins(db, `inv/${pre.iv}/use`);
     if (!race.won) throw denied();
-    record = { l: pre.em || '', n: pre.nm || '', c: now, t: now };
+    record = { l: pre.em || '', n: pre.nm || '', eh: pre.eh || '', c: now, t: now };
     try {
       await db.put(`adm/${pre.sub}`, record);
     } catch (error) {
@@ -155,7 +166,7 @@ async function pin(ctx) {
     // A claim or an invite proof is single-purpose. The person is an admin now, so hand over a normal 12-hour proof: after
     // an idle lock only the PIN is needed again, and the old proof cannot claim or redeem anything a second time.
     result.preExp = now + POLICY.preAdminSec;
-    result.pre = await signToken(env.SESSION_KEY, { k: 'pre', sub: pre.sub, m: 'admin', nm: record.n || '', em: record.l || '', iat: now, exp: result.preExp });
+    result.pre = await signToken(env.SESSION_KEY, { k: 'pre', sub: pre.sub, m: 'admin', nm: record.n || '', em: record.l || '', eh: pre.eh || '', iat: now, exp: result.preExp });
   }
   if (body.remember === true) {
     // Remember this browser (v1.2.0). A failure here must never undo a correct PIN: the person is in, just not remembered.
@@ -195,8 +206,8 @@ async function resume(ctx) {
   const body = await readJson(ctx.request, 2048);
   if (!body || !isText(body.device, 1, 1024)) throw bad();
   const found = await resolveDevice(ctx, body.device, now);
-  if (!found) throw denied();
-  const claims = { k: 'pre', sub: found.sub, m: 'admin', nm: cleanName(found.record.n), em: typeof found.record.l === 'string' ? found.record.l.slice(0, 80) : '', iat: now, exp: now + POLICY.preAdminSec };
+  if (!found || !(await keyAllowed(ctx, found.record.eh || ''))) throw denied();
+  const claims = { k: 'pre', sub: found.sub, m: 'admin', nm: cleanName(found.record.n), em: typeof found.record.l === 'string' ? found.record.l.slice(0, 80) : '', eh: found.record.eh || '', iat: now, exp: now + POLICY.preAdminSec };
   return { ok: true, pre: await signToken(ctx.env.SESSION_KEY, claims), exp: claims.exp, me: { n: claims.nm, l: claims.em } };
 }
 

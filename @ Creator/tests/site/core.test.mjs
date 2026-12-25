@@ -5,19 +5,21 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyPath, DOOR_MIN_LENGTH } from '../public/js/core/route.js';
-import { pickLang, lookup, applyStrings } from '../public/js/core/lang.js';
-import * as C from '../public/js/core/chunks.js';
-import { formatBytes, formatDuration } from '../public/js/core/format.js';
+import { classifyPath, DOOR_MIN_LENGTH } from '../../../public/js/core/route.js';
+import { pickLang, lookup, applyStrings } from '../../../public/js/core/lang.js';
+import * as C from '../../../public/js/core/chunks.js';
+import { formatBytes, formatDuration } from '../../../public/js/core/format.js';
 
 test('route: short codes, /s/ prefix, door candidates and plain misses', () => {
   assert.deepEqual(classifyPath('/abc123xyz0'), { kind: 'code', code: 'abc123xyz0' });
   assert.deepEqual(classifyPath('/s/abc123xyz0/'), { kind: 'code', code: 'abc123xyz0' });
-  assert.equal(classifyPath('/abc12').kind, 'missing');
+  assert.deepEqual(classifyPath('/a'), { kind: 'code', code: 'a' });
+  assert.equal(classifyPath(`/s/${'x'.repeat(100)}`).kind, 'code');
+  assert.equal(classifyPath(`/${'x'.repeat(40)}`).kind, 'door', 'too long for a bare code');
   assert.equal(classifyPath('/ABC123XYZ0').kind, 'missing');
   assert.equal(classifyPath('/robots.txt').kind, 'missing');
   assert.equal(classifyPath('/a/b/c').kind, 'missing');
-  assert.equal(classifyPath('/s/short').kind, 'missing');
+  assert.equal(classifyPath('/s/No').kind, 'missing');
   const long = 'x'.repeat(DOOR_MIN_LENGTH);
   assert.deepEqual(classifyPath(`/${long}`), { kind: 'door', path: long });
   assert.equal(classifyPath('/').kind, 'missing');
@@ -27,7 +29,7 @@ test('route: short codes, /s/ prefix, door candidates and plain misses', () => {
   assert.deepEqual(classifyPath('/ADMIN'), { kind: 'admin' });
   assert.equal(classifyPath('/administrator').kind, 'code');
   assert.equal(classifyPath('/admin/x').kind, 'missing');
-  assert.equal(classifyPath('/hub').kind, 'missing');
+  assert.equal(classifyPath('/hub.html').kind, 'missing');
 });
 
 test('lang: preference order, regions, fallback', () => {

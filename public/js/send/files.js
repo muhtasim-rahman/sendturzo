@@ -3,7 +3,7 @@
  *   after a reload, and checking a new batch against the link's limits before anything is sent.
  * Added: v1.3.0
  * Notes: the same limits are enforced again by the Worker at every file (worker/src/sends.js); this check only lets the page explain it kindly
- *   and early. Empty files are refused here because Drive's resumable upload needs at least one byte. Pure, tested in tests/send-core.test.mjs.
+ *   and early. Empty files are refused here because Drive's resumable upload needs at least one byte. Pure, tested in send-core.test.mjs.
  */
 const IMAGE = /^(jpe?g|png|gif|webp|avif|bmp|svg|heic|heif|tiff?)$/;
 const VIDEO = /^(mp4|m4v|mov|webm|mkv|avi|3gp|mpe?g)$/;

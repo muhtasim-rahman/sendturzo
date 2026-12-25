@@ -2,7 +2,7 @@
 # Added: v1.0.0 (the Worker health job was removed in v1.1.2)
 # Notes: the Worker is NOT deployed or checked here any more. The owner pastes the single-file Worker of each version into the Cloudflare
 #   dashboard by hand (`@ Creator/worker/v<version>/worker.js`), so nothing in this workflow waits for Cloudflare. To check a pasted
-#   Worker, run `node tools/smoke.mjs worker https://sendturzo.web.app` by hand.
+#   Worker, run `node "@ Creator/tools/smoke.mjs" worker https://sendturzo.web.app` by hand.
 #   GitHub secret needed: FIREBASE_SERVICE_ACCOUNT (whole JSON key of a CI service account). Actions are pinned
 #   to commit SHAs, firebase-tools to an exact version (both at least 14 days old, rule R1). The rules job is separate
 #   on purpose: some setups report 401 when deploying Realtime Database rules with a service account, so a failure there
@@ -35,7 +35,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: node tools/check.mjs --tests
+      # v1.3.2: the gate and the tests live in "@ Creator/". Without that folder the site still deploys, unchecked.
+      - name: Run the gate and the tests
+        run: |
+          if [ -f "@ Creator/tools/check.mjs" ]; then
+            node "@ Creator/tools/check.mjs" --tests
+          else
+            echo "::notice::@ Creator is not in this repository, so the gate and the tests were skipped."
+          fi
 
   hosting:
     name: Deploy hosting
@@ -49,11 +56,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: bash tools/ci-auth.sh
+      - run: bash .github/ci-auth.sh
       - name: Deploy hosting
         run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --only hosting --project "$FIREBASE_PROJECT" --non-interactive
       - name: Smoke test the site
-        run: node tools/smoke.mjs hosting "https://${FIREBASE_PROJECT}.web.app"
+        run: |
+          if [ -f "@ Creator/tools/smoke.mjs" ]; then node "@ Creator/tools/smoke.mjs" hosting "https://${FIREBASE_PROJECT}.web.app"; fi
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/firebase-sa.json"
@@ -70,7 +78,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: bash tools/ci-auth.sh
+      - run: bash .github/ci-auth.sh
       - name: Deploy database rules
         run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --only database --project "$FIREBASE_PROJECT" --non-interactive
       - name: Remove the key

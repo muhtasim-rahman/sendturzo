@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { retry, checkHeaders, hostingChecks, workerChecks, runChecks, BASE_HEADERS, HUB_HEADERS } from '../tools/smoke.mjs';
+import { retry, checkHeaders, hostingChecks, workerChecks, runChecks, BASE_HEADERS, HUB_HEADERS } from '../../tools/smoke.mjs';
 
 const noWait = { tries: 3, delayMs: 0, wait: async () => {} };
 

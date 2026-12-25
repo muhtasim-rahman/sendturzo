@@ -5,8 +5,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PRESETS, MIN_SECONDS, MAX_SECONDS, customToSeconds, presetFor, splitCustom } from '../public/js/admin/duration.js';
-import { formatSpan, formatLeft } from '../public/js/core/format.js';
+import { PRESETS, MIN_SECONDS, MAX_SECONDS, customToSeconds, presetFor, splitCustom } from '../../../public/js/admin/duration.js';
+import { formatSpan, formatLeft } from '../../../public/js/core/format.js';
 
 test('duration: the presets are exactly the ones asked for, in order', () => {
   assert.deepEqual(PRESETS.map((p) => p.seconds), [3600, 86400, 7 * 86400, 30 * 86400]);
@@ -44,6 +44,8 @@ test('format: spans and time left read like a person would say them', () => {
   assert.equal(formatSpan(86400), '1 day');
   assert.equal(formatSpan(86400 + 7200), '1 d 2 h');
   assert.equal(formatSpan(7 * 86400), '7 days');
+  assert.equal(formatSpan(86400 - 5), '1 day', 'never "23 h 60 min"');
+  assert.equal(formatSpan(2 * 86400 - 60), '2 days', 'never "1 d 24 h"');
   assert.equal(formatSpan(0), '0 minutes');
   assert.equal(formatLeft(1000 + 1800, 1000), '30 minutes left');
   assert.equal(formatLeft(1000 + 30, 1000), 'Less than a minute left');

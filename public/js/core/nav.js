@@ -7,7 +7,7 @@
  *   state is `{nav: depth, ep: epoch}`, so a popstate says exactly where the browser went. Browser moves made by this module itself
  *   are announced beforehand (`suppress`) and are not mistaken for the person pressing back. Physical history changes run one at a
  *   time in a queue, so a popup opened right after a screen closed cannot land on the wrong entry. The environment (history, window,
- *   clock) is injected so the whole thing is tested with a fake history (tests/nav.test.mjs). Limits: a browser may skip entries that
+ *   clock) is injected so the whole thing is tested with a fake history (nav.test.mjs). Limits: a browser may skip entries that
  *   were pushed without a tap (Chrome Android), and no web page can stop a switch to another browser tab. Layers belong to the admin
  *   panel only; sender pages never start it.
  */

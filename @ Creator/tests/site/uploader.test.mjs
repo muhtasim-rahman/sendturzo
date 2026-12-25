@@ -7,8 +7,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createUploader } from '../public/js/send/uploader.js';
-import { MIB } from '../public/js/core/chunks.js';
+import { createUploader } from '../../../public/js/send/uploader.js';
+import { MIB } from '../../../public/js/core/chunks.js';
 
 const abortError = () => new DOMException('aborted', 'AbortError');
 const blobOf = (size) => new Blob([new Uint8Array(size)]);

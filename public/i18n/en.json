@@ -22,7 +22,6 @@
     "passcodeText": "Enter the passcode you were given to continue.",
     "passcodeOpen": "Continue",
     "choose": "Choose files",
-    "chooseMore": "Add more files",
     "dropHint": "or drop files anywhere on this page",
     "limits": "Up to {files} files and {total} in one send.",
     "limitsEach": "Each file up to {size}.",
@@ -36,9 +35,7 @@
       "preview": "Preview {name}",
       "remove": "Remove {name}",
       "added": "{count} files added",
-      "more": "Show {count} more",
-      "less": "Show fewer",
-      "all": "Show all {count} files"
+      "sent": "{count} sent"
     },
     "states": {
       "invalid": {
@@ -64,6 +61,10 @@
       "scheduled": {
         "title": "This link is not open yet",
         "text": "It opens {date}."
+      },
+      "device_full": {
+        "title": "You have reached the limit",
+        "text": "This device has sent as many times as this link allows."
       }
     },
     "errors": {
@@ -82,6 +83,7 @@
       "blocked": "This browser blocked the upload because of a site setting. Please tell the owner."
     },
     "units": {
+      "d": "d",
       "h": "h",
       "m": "m",
       "s": "s"
@@ -126,7 +128,8 @@
     },
     "done": {
       "title": "Sent",
-      "text": "{count} files ({size}) were saved for the owner."
+      "text": "{count} files ({size}) were saved for the owner.",
+      "list": "Sent files ({count})"
     },
     "nothing": {
       "title": "Nothing was sent",
@@ -182,12 +185,11 @@
       "label": "About the creator",
       "sub": "Developer of SendTurzo",
       "portfolio": "Portfolio",
-      "contact": "Contact"
+      "contact": "Contact",
+      "name": "Muhtasim Rahman"
     },
     "notice": "What you send is saved with your name, your message, your device details and your approximate location, so the owner knows who sent it.",
-    "dropVeil": "Drop files to add them",
     "install": "Install app",
-    "photoNote": "On a phone, choose photos from Files, not the gallery, to keep their original details such as location.",
     "dropTouch": "Photos, videos, documents, anything",
     "group": {
       "show": "List",
@@ -233,7 +235,36 @@
       "text": "Keep this page open. Do not close or minimise the browser or app."
     },
     "failedLater": "They will be waiting when you press \"Send more\".",
-    "resumedToast": "Carrying on where you left off"
+    "resumedToast": "Carrying on where you left off",
+    "addMore": "Add more",
+    "countdown": "Time left: {time}",
+    "deviceLeft": "This device can send {left} of {max} more times.",
+    "drop": {
+      "title": "Drop to add",
+      "text": "Photos, videos, documents, anything"
+    },
+    "passcodeShow": "Show passcode",
+    "source": {
+      "title": "Add files",
+      "gallery": "Gallery",
+      "camera": "Camera",
+      "video": "Record video",
+      "audio": "Audio",
+      "files": "Files"
+    },
+    "report": {
+      "title": "Error report",
+      "hint": "Copy it or email it to the owner.",
+      "copy": "Copy",
+      "email": "Email",
+      "page": "Contact page"
+    },
+    "privacy": {
+      "title": "What is saved with a send",
+      "button": "What is saved with a send",
+      "device": "Your browser also keeps a random ID, used only to count visits and to apply a per-device send limit. A keyed fingerprint of it is stored, never the ID itself.",
+      "link": "Read the privacy policy"
+    }
   },
   "error": {
     "title": "Something went wrong",

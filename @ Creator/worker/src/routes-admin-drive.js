@@ -1,10 +1,12 @@
 /*
  * Purpose: connecting the owner's Google Drive: status with the storage quota, the consent address, the OAuth callback, a short access
  *   token for the Google Picker, saving the main folder, creating one when none can be picked, and disconnecting.
- * Added: v1.2.0 (a folder with a name and a place of the owner's choice in v1.2.1; the folder list for the panel's fallback chooser in v1.3.0)
+ * Added: v1.2.0 (a folder with a name and a place of the owner's choice in v1.2.1; the folder list for the panel's fallback chooser in
+ *   v1.3.0; several accounts and a folder list per account in v1.3.2)
  * Notes: all routes except the callback need a valid admin session. The refresh token is sealed with TOKEN_KEY (token-crypto.js) and kept in
- *   `drv/<account>`; the chosen folders live in `cfg/drive` (`a` account, `f`/`fn` main folder id and name, `d` the default-send folder
- *   inside it). The callback is a plain browser visit from Google, so it has no session: it trusts only the signed `state` made by
+ *   `drv/<account>`; the default folder lives in `cfg/drive`, the folder lists in `fol/` (drive-accounts.js). Connecting another account adds
+ *   it and leaves the default alone. An account cannot be removed while a link keeps its folder there, nor while it is the default and
+ *   another account exists. The callback is a plain browser visit from Google, so it has no session: it trusts only the signed `state` made by
  *   /admin/drive/connect (10 minutes, one admin) and then sends the browser back to /admin with `#drive=ok|denied|fail` (never a detail).
  *   Without GOOGLE_CLIENT_SECRET and TOKEN_KEY the status says which names are missing and every other route says drive_not_configured.
  *   The access token handed to the Picker is short-lived and limited to files this app created or was given.
@@ -19,26 +21,37 @@ import { HttpError, bad, tooMany } from './respond.js';
 import { log } from './log.js';
 import { openToken, sealToken } from './token-crypto.js';
 import { consentUrl, exchangeCode, missingDriveConfig, redirectUri, revokeToken } from './drive-oauth.js';
-import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, forgetAccess, listFolders, readFolder, storageQuota } from './drive-api.js';
+import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, folderPath, forgetAccess, listFolders, readFolder, storageQuota } from './drive-api.js';
+import { accountIds, adoptLinks, allLinks, driveState, linksOf } from './drive-accounts.js';
+import { ACCOUNT_PATTERN } from './links.js';
 
 export const DEFAULT_SEND_FOLDER = 'default-send';
-const ACCOUNT_ID = /^[A-Za-z0-9_-]{6,40}$/;
+const MAX_FOLDERS = 30;
 const burst = (ctx) => {
   const hit = memoryHit('drive', ctx.ip, POLICY.burst.drive, 60, ctx.nowSec());
   if (!hit.allowed) throw tooMany(hit.retryAfter);
 };
 
-/** The connected account (`{id, record}`) and the saved folder choices, or nulls. Used by the link routes too. */
-export async function driveState(db) {
-  const cfg = (await db.get('cfg/drive')) || {};
-  let id = typeof cfg.a === 'string' && ACCOUNT_ID.test(cfg.a) ? cfg.a : null;
-  if (!id) id = Object.keys((await db.shallow('drv')) || {}).find((key) => ACCOUNT_ID.test(key)) || null;
-  const record = id ? await db.get(`drv/${id}`) : null;
-  return { account: record && typeof record === 'object' ? { id, record } : null, cfg };
-}
-
 function needDrive(ctx) {
   if (missingDriveConfig(ctx.env).length) throw new HttpError(409, 'drive_not_configured');
+}
+
+/** One account as the panel shows it: state, storage and its folders. A failing account never hides the others. */
+async function accountView(ctx, id, record, cfg, folders, links) {
+  const out = { id, email: typeof record.em === 'string' ? record.em : '', isDefault: id === cfg.a, inUse: linksOf(links, id, cfg.a), folders: [] };
+  out.folders = Object.entries(folders || {})
+    .filter(([fid, f]) => FOLDER_ID.test(fid) && f && typeof f === 'object')
+    .map(([fid, f]) => ({ id: fid, name: f.n || '', label: f.l || '', path: f.p || '', added: f.c || 0, isDefault: id === cfg.a && fid === cfg.f }))
+    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.added - b.added);
+  try {
+    const token = await driveAccess(ctx, id, record);
+    out.quota = await storageQuota(ctx, id, token);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === 'drive_reconnect') out.reconnect = true;
+    else if (error instanceof HttpError) out.unavailable = true;
+    else throw error;
+  }
+  return out;
 }
 
 async function status(ctx) {
@@ -46,19 +59,29 @@ async function status(ctx) {
   await requireAdmin(ctx);
   const gaps = missingDriveConfig(ctx.env);
   if (gaps.length) return { ok: true, configured: false, missing: gaps };
-  const { account, cfg } = await driveState(ctx.db());
-  const out = { ok: true, configured: true, connected: Boolean(account), picker: typeof ctx.env.PICKER_API_KEY === 'string' && ctx.env.PICKER_API_KEY !== '', defaultFolder: typeof ctx.env.DEFAULT_FOLDER_ID === 'string' && FOLDER_ID.test(ctx.env.DEFAULT_FOLDER_ID) };
+  const db = ctx.db();
+  const { account, cfg } = await driveState(db);
+  const out = { ok: true, configured: true, connected: Boolean(account), picker: typeof ctx.env.PICKER_API_KEY === 'string' && ctx.env.PICKER_API_KEY !== '', defaultFolder: typeof ctx.env.DEFAULT_FOLDER_ID === 'string' && FOLDER_ID.test(ctx.env.DEFAULT_FOLDER_ID), accounts: [] };
   if (!account) return out;
-  out.email = typeof account.record.em === 'string' ? account.record.em : '';
-  out.folder = cfg.f && cfg.d ? { id: cfg.f, name: cfg.fn || '' } : null;
-  try {
-    const token = await driveAccess(ctx, account.id, account.record);
-    out.quota = await storageQuota(ctx, account.id, token);
-  } catch (error) {
-    if (error instanceof HttpError && error.code === 'drive_reconnect') out.reconnect = true;
-    else if (error instanceof HttpError) out.unavailable = true;
-    else throw error;
+  const shown = { ...cfg, a: account.id };
+  const [records, folders, links] = await Promise.all([db.get('drv'), db.get('fol'), allLinks(db)]);
+  const lists = folders || {};
+  // The folder chosen before v1.3.2 joins the list on its first showing.
+  if (cfg.f && !(lists[shown.a] && lists[shown.a][cfg.f])) {
+    const entry = { n: cfg.fn || '', l: '', p: '', c: ctx.nowSec() };
+    await db.put(`fol/${shown.a}/${cfg.f}`, entry);
+    lists[shown.a] = { ...lists[shown.a], [cfg.f]: entry };
   }
+  for (const [id, record] of Object.entries(records || {})) {
+    if (ACCOUNT_PATTERN.test(id) && record && typeof record === 'object') out.accounts.push(await accountView(ctx, id, record, shown, lists[id], links));
+  }
+  out.accounts.sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+  const main = out.accounts.find((a) => a.isDefault) || {};
+  out.email = main.email || '';
+  out.folder = cfg.f && cfg.d ? { id: cfg.f, name: cfg.fn || '' } : null;
+  if (main.quota) out.quota = main.quota;
+  if (main.reconnect) out.reconnect = true;
+  if (main.unavailable) out.unavailable = true;
   return out;
 }
 
@@ -95,10 +118,14 @@ async function callback(ctx) {
   const claims = readIdToken(tokens.id_token);
   const id = (await sha256B64u(`drv:${claims.sub || tokens.refresh_token.slice(0, 12)}`)).slice(0, 12);
   const previous = (await db.get('cfg/drive')) || {};
+  const keepDefault = previous.a && previous.a !== id && (await db.get(`drv/${previous.a}`));
   await db.put(`drv/${id}`, { rt: await sealToken(ctx.env.TOKEN_KEY, tokens.refresh_token, `drv:${id}`), em: maskEmail(claims.email), c: now });
-  const patch = { a: id };
-  if (previous.a && previous.a !== id) Object.assign(patch, { f: null, fn: null, d: null }); // folders belong to the other account
-  await db.patch('cfg/drive', patch);
+  if (keepDefault) await adoptLinks(db, previous.a); // a second account: the default stays, older links are tied to it
+  else {
+    const patch = { a: id };
+    if (previous.a && previous.a !== id) Object.assign(patch, { f: null, fn: null, d: null }); // folders belong to an account that is gone
+    await db.patch('cfg/drive', patch);
+  }
   forgetAccess(id);
   log('info', 'drive_connected', { reason: 'ok' });
   return back(ctx, 'ok');
@@ -115,36 +142,76 @@ function readIdToken(token) {
   }
 }
 
+/** The account a request names (or the default one), with a working access token. */
+async function accountToken(ctx, want) {
+  const { account, cfg } = await driveState(ctx.db(), want);
+  if (!account) throw new HttpError(409, 'drive_not_connected');
+  return { account, cfg, token: await driveAccess(ctx, account.id, account.record) };
+}
+
+/** The `account` field of a body: '' when it is not there. */
+function accountOf(body) {
+  const want = body.account === undefined || body.account === null ? '' : body.account;
+  if (want !== '' && !(typeof want === 'string' && ACCOUNT_PATTERN.test(want))) throw bad();
+  return want;
+}
+
 async function disconnect(ctx) {
   burst(ctx);
+  const body = (await readJson(ctx.request, 256)) || {};
+  const want = accountOf(body);
   await requireAdmin(ctx);
   const db = ctx.db();
-  const { account } = await driveState(db);
-  if (account) {
-    const refresh = await openToken(ctx.env.TOKEN_KEY || '', account.record.rt, `drv:${account.id}`);
-    if (refresh) await revokeToken(ctx, refresh);
-    forgetAccess(account.id);
-    await db.remove(`drv/${account.id}`);
+  const { account, cfg } = await driveState(db, want);
+  if (!account) {
+    await db.remove('cfg/drive');
+    return { ok: true };
   }
-  await db.remove('cfg/drive');
+  const defaultId = cfg.a || account.id;
+  const count = linksOf(await allLinks(db), account.id, defaultId);
+  if (count) throw new HttpError(409, 'account_in_use', { count });
+  if (account.id === defaultId && (await accountIds(db)).length > 1) throw new HttpError(409, 'account_is_default');
+  const refresh = await openToken(ctx.env.TOKEN_KEY || '', account.record.rt, `drv:${account.id}`);
+  if (refresh) await revokeToken(ctx, refresh);
+  forgetAccess(account.id);
+  await db.remove(`drv/${account.id}`);
+  await db.remove(`fol/${account.id}`);
+  if (account.id === defaultId) await db.remove('cfg/drive');
   return { ok: true };
 }
 
 async function picker(ctx) {
   burst(ctx);
   needDrive(ctx);
+  const body = (await readJson(ctx.request, 256)) || {};
+  const want = accountOf(body);
   await requireAdmin(ctx);
   if (typeof ctx.env.PICKER_API_KEY !== 'string' || !ctx.env.PICKER_API_KEY) throw new HttpError(409, 'picker_not_configured');
-  const { account } = await driveState(ctx.db());
-  if (!account) throw new HttpError(409, 'drive_not_connected');
-  const token = await driveAccess(ctx, account.id, account.record);
-  return { ok: true, token, apiKey: ctx.env.PICKER_API_KEY, appId: String(ctx.env.GOOGLE_CLIENT_ID).split('-')[0], startIn: FOLDER_ID.test(String(ctx.env.DEFAULT_FOLDER_ID || '')) ? ctx.env.DEFAULT_FOLDER_ID : '' };
+  const { token } = await accountToken(ctx, want);
+  return { ok: true, token, apiKey: ctx.env.PICKER_API_KEY, appId: String(ctx.env.GOOGLE_CLIENT_ID).split('-')[0], startIn: !want && FOLDER_ID.test(String(ctx.env.DEFAULT_FOLDER_ID || '')) ? ctx.env.DEFAULT_FOLDER_ID : '' };
 }
 
-/** Save the chosen main folder and make sure `default-send` exists inside it. */
-async function saveFolder(ctx, accountId, token, folder) {
+/** Make `folder` the default: `default-send` is made inside it, and older links are tied to the account they used until now. */
+async function makeDefault(ctx, accountId, token, folder) {
+  const db = ctx.db();
+  const { cfg } = await driveState(db);
+  if (cfg.a && cfg.a !== accountId) await adoptLinks(db, cfg.a);
   const inside = await ensureChildFolder(ctx, accountId, token, DEFAULT_SEND_FOLDER, folder.id);
-  await ctx.db().patch('cfg/drive', { a: accountId, f: folder.id, fn: folder.name, d: inside.id });
+  await db.patch('cfg/drive', { a: accountId, f: folder.id, fn: folder.name, d: inside.id });
+}
+
+/**
+ * Put a folder on the account's list (or refresh its name and path), and make it the default when asked to, or when there is no
+ * default yet. @returns {Promise<{id: string, name: string}>}
+ */
+async function keepFolder(ctx, accountId, token, folder, wanted) {
+  const db = ctx.db();
+  const list = (await db.get(`fol/${accountId}`)) || {};
+  if (!list[folder.id] && Object.keys(list).length >= MAX_FOLDERS) throw new HttpError(409, 'too_many_folders');
+  const before = list[folder.id] || {};
+  await db.put(`fol/${accountId}/${folder.id}`, { n: folder.name, l: before.l || '', p: (await folderPath(ctx, accountId, token, folder.id)) || before.p || '', c: before.c || ctx.nowSec() });
+  const { cfg } = await driveState(db);
+  if (wanted === true || (wanted !== false && !(cfg.f && cfg.d))) await makeDefault(ctx, accountId, token, folder);
   return { id: folder.id, name: folder.name };
 }
 
@@ -152,22 +219,22 @@ async function chooseFolder(ctx) {
   burst(ctx);
   needDrive(ctx);
   const body = await readJson(ctx.request, 512);
+  if (!body || (body.makeDefault !== undefined && typeof body.makeDefault !== 'boolean')) throw bad();
   // `useDefault` means the folder named by DEFAULT_FOLDER_ID, which the page never sees; Drive still has to allow the app to use it.
-  const id = body && body.useDefault === true ? String(ctx.env.DEFAULT_FOLDER_ID || '') : body && body.id;
-  if (!body || !isText(id, 10, 100, /^[A-Za-z0-9_-]+$/)) throw bad();
+  const id = body.useDefault === true ? String(ctx.env.DEFAULT_FOLDER_ID || '') : body.id;
+  if (!isText(id, 10, 100, /^[A-Za-z0-9_-]+$/)) throw bad();
+  const want = accountOf(body);
   await requireAdmin(ctx);
-  const { account } = await driveState(ctx.db());
-  if (!account) throw new HttpError(409, 'drive_not_connected');
-  const token = await driveAccess(ctx, account.id, account.record);
+  const { account, token } = await accountToken(ctx, want);
   const folder = await readFolder(ctx, account.id, token, id);
   if (!folder) throw new HttpError(400, 'folder_unavailable');
-  return { ok: true, folder: await saveFolder(ctx, account.id, token, folder) };
+  return { ok: true, folder: await keepFolder(ctx, account.id, token, folder, body.makeDefault) };
 }
 
 /**
  * Make a folder with the owner's own name. `parentId` is a folder the owner picked in the Google Picker (the app may use it), or
  * missing / "root" for the top of My Drive. A folder of that name already inside the parent is reused, so pressing twice never makes
- * a duplicate. `makeMain` (default true) also makes it the main folder; a link's own folder passes false and only gets the id back.
+ * a duplicate. It joins the account's folder list; `makeDefault` also makes it the default.
  */
 async function newFolder(ctx) {
   burst(ctx);
@@ -177,25 +244,48 @@ async function newFolder(ctx) {
   if (!body || !folderNameOk(body.name)) throw bad();
   const parent = body.parentId === undefined || body.parentId === null || body.parentId === '' ? 'root' : body.parentId;
   if (parent !== 'root' && !(typeof parent === 'string' && FOLDER_ID.test(parent))) throw bad();
-  if (body.makeMain !== undefined && typeof body.makeMain !== 'boolean') throw bad();
-  const { account } = await driveState(ctx.db());
-  if (!account) throw new HttpError(409, 'drive_not_connected');
-  const token = await driveAccess(ctx, account.id, account.record);
+  if (body.makeDefault !== undefined && typeof body.makeDefault !== 'boolean') throw bad();
+  const { account, token } = await accountToken(ctx, accountOf(body));
   if (parent !== 'root' && !(await readFolder(ctx, account.id, token, parent))) throw new HttpError(400, 'folder_unavailable');
   const existing = await findChildFolder(ctx, account.id, token, body.name, parent);
   const made = existing || (await createFolder(ctx, account.id, token, body.name, parent));
-  const folder = body.makeMain === false ? { id: made.id, name: made.name } : await saveFolder(ctx, account.id, token, made);
-  return { ok: true, folder, reused: Boolean(existing) };
+  return { ok: true, folder: await keepFolder(ctx, account.id, token, made, body.makeDefault), reused: Boolean(existing) };
+}
+
+/** The owner's own name for a listed folder. */
+async function labelFolder(ctx) {
+  burst(ctx);
+  const body = await readJson(ctx.request, 512);
+  if (!body || !isText(body.account, 6, 40, ACCOUNT_PATTERN) || !isText(body.id, 10, 100, FOLDER_ID) || typeof body.label !== 'string') throw bad();
+  await requireAdmin(ctx);
+  const db = ctx.db();
+  const path = `fol/${body.account}/${body.id}`;
+  if (!(await db.get(path))) throw new HttpError(404, 'not_found');
+  await db.patch(path, { l: [...body.label.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim()].slice(0, 40).join('') });
+  return { ok: true };
+}
+
+/** Take a folder off the list. Nothing changes in Drive, and links that use it keep working. The default folder stays. */
+async function removeFolder(ctx) {
+  burst(ctx);
+  const body = await readJson(ctx.request, 512);
+  if (!body || !isText(body.account, 6, 40, ACCOUNT_PATTERN) || !isText(body.id, 10, 100, FOLDER_ID)) throw bad();
+  await requireAdmin(ctx);
+  const db = ctx.db();
+  const { cfg } = await driveState(db);
+  if (cfg.a === body.account && cfg.f === body.id) throw new HttpError(409, 'folder_is_default');
+  await db.remove(`fol/${body.account}/${body.id}`);
+  return { ok: true };
 }
 
 /** v1.3.0: the folders the app can use, so the panel can offer its own list when Google's Picker will not open. */
 async function folders(ctx) {
   burst(ctx);
   needDrive(ctx);
+  const body = (await readJson(ctx.request, 256)) || {};
+  const want = accountOf(body);
   await requireAdmin(ctx);
-  const { account } = await driveState(ctx.db());
-  if (!account) throw new HttpError(409, 'drive_not_connected');
-  const token = await driveAccess(ctx, account.id, account.record);
+  const { account, token } = await accountToken(ctx, want);
   return { ok: true, folders: await listFolders(ctx, account.id, token) };
 }
 
@@ -206,6 +296,8 @@ export const adminDriveRoutes = {
   '/admin/drive/disconnect': { methods: ['POST'], origin: true, run: adminOnly(disconnect) },
   '/admin/drive/picker': { methods: ['POST'], origin: true, run: adminOnly(picker) },
   '/admin/drive/folder': { methods: ['POST'], origin: true, run: adminOnly(chooseFolder) },
+  '/admin/drive/folder/label': { methods: ['POST'], origin: true, run: adminOnly(labelFolder) },
+  '/admin/drive/folder/remove': { methods: ['POST'], origin: true, run: adminOnly(removeFolder) },
   '/admin/drive/newfolder': { methods: ['POST'], origin: true, run: adminOnly(newFolder) },
   '/admin/drive/folders': { methods: ['POST'], origin: true, run: adminOnly(folders) },
 };

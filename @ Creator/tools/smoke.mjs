@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function retry(fn, { tries = 12, delayMs = 10000, wait = sleep } = {}) {
@@ -197,7 +197,7 @@ export async function runChecks(checks, log = console.log) {
 async function main() {
   const [mode, site] = process.argv.slice(2);
   if (!['hosting', 'worker'].includes(mode) || !/^https:\/\/[^/]+$/.test(site || '')) {
-    console.log('usage: node tools/smoke.mjs hosting|worker https://<site-host>');
+    console.log('usage: node "@ Creator/tools/smoke.mjs" hosting|worker https://<site-host>');
     process.exit(2);
   }
   const cfg = localConfig();

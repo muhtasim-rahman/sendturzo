@@ -25,7 +25,7 @@ export function failureKey(error) {
 }
 
 /** The folders the app can use, as a list to tap. Resolves with the folder tapped, or null when closed. */
-function openFolderList(ctx, api) {
+function openFolderList(ctx, api, account) {
   const { t } = ctx;
   return new Promise((resolve) => {
     let done = false;
@@ -40,7 +40,7 @@ function openFolderList(ctx, api) {
     async function load() {
       render(skeleton(4));
       try {
-        const res = await api.callAdmin((token) => driveFolders(token));
+        const res = await api.callAdmin((token) => driveFolders(token, account));
         if (!res.folders.length) {
           render(el('p', { class: 'adm-person-name', text: t('admin.chooser.listEmptyTitle') }), el('p', { class: 'adm-muted', text: t('admin.chooser.listEmptyText') }));
           return;
@@ -66,18 +66,19 @@ function openFolderList(ctx, api) {
  * Try the Google Picker; on a failure show the way-out sheet and keep going until the admin has a folder or closes it.
  * @param {object} ctx shell context
  * @param {{callAdmin: Function}} api
+ * @param {string} [account] the Drive account to choose in (v1.3.2); the default one when empty
  * @returns {Promise<{id: string, name: string} | null>}
  */
-export async function chooseFolder(ctx, api) {
+export async function chooseFolder(ctx, api, account = '') {
   for (;;) {
     let failure;
     try {
-      return await chooseFromDrive(ctx, api, drivePicker);
+      return await chooseFromDrive(ctx, api, drivePicker, account);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) throw error;
       failure = error;
     }
-    const next = await openFailureSheet(ctx, api, failure);
+    const next = await openFailureSheet(ctx, api, failure, account);
     if (next.kind === 'picked') return next.folder;
     if (next.kind === 'close') return null;
     // kind === 'retry': loop and open the Picker again
@@ -85,7 +86,7 @@ export async function chooseFolder(ctx, api) {
 }
 
 /** The way-out sheet. Resolves `{kind: 'retry'|'picked'|'close', folder?}`. */
-function openFailureSheet(ctx, api, error) {
+function openFailureSheet(ctx, api, error, account) {
   const { t } = ctx;
   return new Promise((resolve) => {
     let answer = null;
@@ -105,7 +106,7 @@ function openFailureSheet(ctx, api, error) {
         { class: 'ui-actions adm-sheet-actions' },
         el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: () => choose({ kind: 'retry' }) } }, icon('rotate', { size: 16 }), t('admin.chooser.retry')),
         el('button', { class: 'ui-btn', type: 'button', on: { click: async () => {
-          const folder = await openFolderList(ctx, api);
+          const folder = await openFolderList(ctx, api, account);
           if (folder) choose({ kind: 'picked', folder });
         } } }, icon('folder-open', { size: 16 }), t('admin.chooser.useList')),
       ),

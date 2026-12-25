@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { thumbGeometry, scrollTopForPointer, stepToward, scrollTopForDrag } from '../public/js/core/scrollbar.js';
+import { thumbGeometry, scrollTopForPointer, stepToward, scrollTopForDrag } from '../../../public/js/core/scrollbar.js';
 
 const page = { scrollHeight: 3000, clientHeight: 1000 };
 

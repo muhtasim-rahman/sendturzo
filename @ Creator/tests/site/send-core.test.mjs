@@ -5,10 +5,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpeedMeter, etaSeconds } from '../public/js/send/speed.js';
-import { MAX_CHUNK, MIB, MIN_CHUNK, adaptiveChunk } from '../public/js/core/chunks.js';
-import { readAnswer, putChunk, askOffset } from '../public/js/send/drive-put.js';
-import { fileKind, sameFile, validateFiles } from '../public/js/send/files.js';
+import { createSpeedMeter, etaSeconds } from '../../../public/js/send/speed.js';
+import { MAX_CHUNK, MIB, MIN_CHUNK, adaptiveChunk } from '../../../public/js/core/chunks.js';
+import { readAnswer, putChunk, askOffset } from '../../../public/js/send/drive-put.js';
+import { fileKind, sameFile, validateFiles } from '../../../public/js/send/files.js';
 
 test('speed meter: a moving average, never below one second of history, forgets old bytes', () => {
   const m = createSpeedMeter(5000);

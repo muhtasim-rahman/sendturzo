@@ -147,3 +147,37 @@ export async function createFolder(ctx, accountId, token, name, parentId) {
 export async function ensureChildFolder(ctx, accountId, token, name, parentId) {
   return (await findChildFolder(ctx, accountId, token, name, parentId)) || createFolder(ctx, accountId, token, name, parentId);
 }
+
+/** v1.3.2: a folder's name and parents, or null when the app may not see it (`drive.file` hides what it did not make or was not given). */
+async function readParents(ctx, accountId, token, id) {
+  if (!FOLDER_ID.test(id)) return null;
+  try {
+    return await driveJson(ctx, accountId, token, `/files/${id}?fields=name,parents`);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === 'drive_reconnect') throw error;
+    return null;
+  }
+}
+
+/**
+ * v1.3.2: where a folder sits, as far as the app is allowed to read: "My Drive / Work / Inbox", or "… / Inbox" when a parent is hidden.
+ * At most six levels up, so one folder costs at most seven calls, and it is only asked for when a folder is added.
+ */
+export async function folderPath(ctx, accountId, token, id) {
+  const first = await readParents(ctx, accountId, token, id);
+  if (!first) return '';
+  const names = [String(first.name || '').slice(0, 60)];
+  let parent = Array.isArray(first.parents) ? String(first.parents[0] || '') : '';
+  for (let level = 0; parent && level < 6; level++) {
+    const data = await readParents(ctx, accountId, token, parent);
+    if (!data) {
+      names.unshift('…');
+      parent = '';
+      break;
+    }
+    names.unshift(String(data.name || '').slice(0, 60));
+    parent = Array.isArray(data.parents) ? String(data.parents[0] || '') : '';
+  }
+  if (parent) names.unshift('…');
+  return names.join(' / ').slice(0, 300);
+}

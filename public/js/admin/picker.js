@@ -1,6 +1,7 @@
 /*
  * Purpose: open the Google Picker so the admin can choose a Drive folder, and hand back the folder's id and name.
- * Added: v1.2.0 (list view, starting place, size and the back button in v1.2.1; load check, blocked-resource report and idle keep-alive in v1.3.0)
+ * Added: v1.2.0 (list view, starting place, size and the back button in v1.2.1; load check, blocked-resource report and idle keep-alive in
+ *   v1.3.0; fitted to the screen's height and width in v1.3.2, with admin.css)
  * Notes: the Picker is Google's own window, so its inside cannot be restyled; this file sets what Google lets a page set (list view, the
  *   folder it opens in, its size, the language) and makes it a layer of the panel's back navigation, so the back button closes it first. With the `drive.file` scope, choosing a folder in it is what lets SendTurzo use that folder
  *   (the Worker then checks it, routes-admin-drive.js). The script `https://apis.google.com/js/api.js` is loaded only here, only after
@@ -147,8 +148,8 @@ export async function pickFolder({ token, apiKey, appId, lang, title, startIn })
         } else if (data.action === picker.Action.PICKED && data.docs && data.docs[0]) finish({ id: String(data.docs[0].id), name: String(data.docs[0].name || '') });
         else if (data.action === picker.Action.CANCEL) finish(null);
       });
-    // Google accepts 566 to 1051 wide and 350 to 650 high; on a phone it fits itself, so only a roomy screen gets a size.
-    if (window.innerWidth >= 640 && window.innerHeight >= 420) builder.setSize(Math.min(1051, window.innerWidth - 32), Math.min(650, window.innerHeight - 48));
+    // Google accepts 566 to 1051 wide and 350 to 650 high; admin.css keeps the window inside the screen when that is smaller.
+    builder.setSize(Math.round(Math.min(900, Math.max(566, window.innerWidth - 48))), Math.round(Math.min(560, Math.max(350, window.innerHeight * 0.78))));
     built = builder.build();
     layer = nav.push({ kind: 'picker', onPop: () => finish(null) });
     // If Google never says it has loaded, do not leave the panel waiting: report it and let the chooser offer another way.
@@ -164,7 +165,7 @@ export async function pickFolder({ token, apiKey, appId, lang, title, startIn })
  * @param {(token: string) => Promise<object>} getPicker the `drivePicker` call (passed in so this file stays free of the API module)
  * @returns {Promise<{id: string, name: string} | null>}
  */
-export async function chooseFromDrive(ctx, api, getPicker) {
-  const info = await api.callAdmin((token) => getPicker(token));
+export async function chooseFromDrive(ctx, api, getPicker, account = '') {
+  const info = await api.callAdmin((token) => getPicker(token, account));
   return pickFolder({ token: info.token, apiKey: info.apiKey, appId: info.appId, lang: ctx.lang, title: ctx.t('admin.drive.pickTitle'), startIn: info.startIn });
 }

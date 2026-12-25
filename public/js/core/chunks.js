@@ -1,7 +1,7 @@
 /*
  * Purpose: chunk arithmetic for Google Drive resumable uploads: sizes, plans, Content-Range and Range parsing.
  * Added: v1.0.0 (adaptiveChunk in v1.3.0)
- * Notes: Pure functions, tested in tests/chunks.test.mjs. Drive wants chunks in multiples of 256 KiB, except the
+ * Notes: Pure functions, tested in chunks.test.mjs. Drive wants chunks in multiples of 256 KiB, except the
  *   last one (docs: Drive API, resumable uploads). The v1.3 upload engine uses this file (the v1.0.0 spike page that first used it is gone).
  */
 export const KIB = 1024;

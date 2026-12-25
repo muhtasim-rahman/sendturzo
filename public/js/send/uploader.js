@@ -3,7 +3,7 @@
  *   stop, retry, resuming after a dropped connection, and following the owner's Pause / Stop.
  * Added: v1.3.0
  * Notes: everything that touches the outside world is passed in (the Worker calls `api`, the Drive calls `put` and `ask`, `sleep`, the clock,
- *   a repeating timer), so the engine is tested alone with fakes (tests/uploader.test.mjs). Nothing here knows about the page.
+ *   a repeating timer), so the engine is tested alone with fakes (uploader.test.mjs). Nothing here knows about the page.
  *   Per file: ask the Worker for a Drive session (`api.fileStart`), send chunks of a size that follows the speed (core/chunks.js adaptiveChunk),
  *   and when Drive says the file is complete ask the Worker to confirm it (`api.fileDone`, the integrity check). A failed chunk is retried with
  *   growing, randomised waits (the page is offline: wait for it to come back); after a failure Drive is asked how much it really holds and the
@@ -398,6 +398,8 @@ export function createUploader({ api, put, ask, sleep, now = () => Date.now(), e
       pump();
     },
     /** For remembering the send across a reload: the Worker's key and the Drive address of each file that is not finished. */
+    /** v1.3.2: ask now whether the link is still open (the countdown reached zero, or a refresh saw it closed). */
+    check: pollStatus,
     persistable: () => list().filter((f) => f.state !== 'done' && f.state !== 'cancelled' && f.key && f.session).map((f) => ({ id: f.id, key: f.key, session: f.session })),
     snapshot,
   };

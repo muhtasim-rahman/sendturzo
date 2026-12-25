@@ -1,12 +1,14 @@
 /*
  * Purpose: the "Links" view of the panel: Active and Archived lists of send links with their state and time left, copy and share (QR)
  *   buttons, a menu per link (edit, extend, duplicate, delete), a button for a new link, and the hand-off to the create / edit form.
- * Added: v1.2.0 (Archived, reopen, extend, duplicate and the form as a back-button layer in v1.2.1; pause, resume, archive and restore, and the whole row as the touch and hover surface, in v1.3.0)
+ * Added: v1.2.0 (Archived, reopen, extend, duplicate and the form as a back-button layer in v1.2.1; pause, resume, archive and restore,
+ *   and the whole row as the touch and hover surface, in v1.3.0; the Bin and the quiet refresh in v1.3.2)
  * Notes: a link whose time has ended moves to Archived by itself (the list is checked again every 30 seconds), and the owner can archive a
  *   live link by hand (status `r`). Archived links can be reopened or restored at the same address, extended or duplicated into a new link.
  *   Pause and resume are one tap in the menu (and a button on a wide screen); a paused link shows "Paused" to the owner and "closed" to senders. The form is a layer of the panel's back navigation
  *   (core/nav.js): the back button leaves it, and asks first when something is unsaved. A new link needs Drive connected with a main
- *   folder; the Worker enforces it too (`drive_not_ready`). Every call goes through `api.callAdmin`.
+ *   folder; the Worker enforces it too (`drive_not_ready`). Every call goes through `api.callAdmin`. While the admin is active the list is
+ *   read again every 30 seconds (core/live.js) and redrawn only when something changed; that reading does not put off the auto lock.
  */
 import { el, fill, skeleton, errorView, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
@@ -15,7 +17,10 @@ import { ApiError, driveStatus, listLinks, setLinkStatus } from '../core/api.js'
 import { formatLeft, formatMoment, formatRelative } from '../core/format.js';
 import { mountLinkForm } from './link-form.js';
 import { copyText, openShare, shareUrl } from './link-share.js';
-import { deleteWithConfirm, openLinkMenu, openTimeSheet } from './link-actions.js';
+import { closeLinkMenu, deleteWithConfirm, openLinkMenu, openTimeSheet } from './link-actions.js';
+import { mountBin } from './bin.js';
+import { createLive } from '../core/live.js';
+import { shortPath } from '../core/route.js';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 /** Ended by time, or archived by hand (status `r`): the link is in the Archived tab whatever else it was. */
@@ -31,6 +36,8 @@ export function mountLinks(ctx, host, api) {
   let layer = null;
   let scrollBack = 0;
   let loaded = false;
+  let binned = 0;
+  let known = '';
 
   async function load() {
     if (!loaded) fill(host, skeleton(4)); // a later reload swaps the list without a flash
@@ -38,6 +45,8 @@ export function mountLinks(ctx, host, api) {
       const [list, drive] = await Promise.all([api.callAdmin((token) => listLinks(token)), api.callAdmin((token) => driveStatus(token))]);
       if (gone) return;
       links = list.links;
+      binned = list.binned || 0;
+      known = JSON.stringify([list.links, list.binned]);
       driveReady = Boolean(drive.connected && drive.folder && !drive.reconnect);
       loaded = true;
       paint();
@@ -45,6 +54,26 @@ export function mountLinks(ctx, host, api) {
       if (error instanceof ApiError && error.status === 401) return;
       fill(host, errorView({ title: t('error.title'), text: t('admin.links.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
     }
+  }
+
+  /** The quiet look every 30 seconds. `api.peek` does not count as activity, so the panel still locks itself. */
+  async function look() {
+    if (gone || layer || !loaded || document.querySelector('.ui-sheet-backdrop, .adm-pop')) return;
+    const list = await api.peek((token) => listLinks(token));
+    const next = JSON.stringify([list.links, list.binned]);
+    if (gone || layer || next === known) return;
+    known = next;
+    links = list.links;
+    binned = list.binned || 0;
+    paint();
+  }
+
+  function openBin() {
+    scrollBack = window.scrollY;
+    api.setTitle(t('admin.bin.title'));
+    mountBin(ctx, host, api, { requestClose, onChange: () => load() });
+    layer = nav.push({ kind: 'screen', onPop: closeUi });
+    window.scrollTo(0, 0);
   }
 
   /* ---------- the form, as a layer of the back navigation ---------- */
@@ -61,6 +90,7 @@ export function mountLinks(ctx, host, api) {
   /* ---------- one link changed: only its row is drawn again ---------- */
   function apply(link) {
     if (!link) return load();
+    if (link.deleted) binned++;
     const i = links.findIndex((l) => l.code === link.code);
     const before = i >= 0 ? links[i] : null;
     if (link.deleted) links = links.filter((l) => l.code !== link.code);
@@ -155,7 +185,7 @@ export function mountLinks(ctx, host, api) {
       'button',
       { class: 'adm-link-main', type: 'button', 'aria-label': t(archived ? 'admin.links.menuLabel' : 'admin.links.editLabel', { name }), on: { click: () => (archived ? menu(link) : openForm(link)) } },
       el('span', { class: 'adm-link-top' }, el('span', { class: `adm-dot-state adm-dot-state-${state}`, 'aria-hidden': 'true' }), el('span', { class: 'adm-link-name', text: name })),
-      el('span', { class: 'adm-link-url', text: `${location.host}/${link.code}` }),
+      el('span', { class: 'adm-link-url', text: `${location.host}${shortPath(link.code)}` }),
       el('span', { class: 'adm-link-meta' }, el('span', { class: `adm-pill adm-pill-${state}`, text: t(`admin.links.state.${state}`) }), el('span', { class: 'adm-muted', title: formatMoment(link.expires), text: timeText(link, archived, now) }), link.passcode ? icon('key', { size: 14, label: t('admin.links.passcode') }) : null),
     );
     const actions = archived
@@ -190,6 +220,7 @@ export function mountLinks(ctx, host, api) {
 
   function paint() {
     if (layer || !loaded) return;
+    closeLinkMenu(); // its button is about to be replaced
     const now = nowSec();
     const active = links.filter((l) => !isArchived(l, now));
     const archived = links.filter((l) => isArchived(l, now)).sort((a, b) => b.expires - a.expires);
@@ -204,16 +235,20 @@ export function mountLinks(ctx, host, api) {
       ),
       driveReady ? null : el('div', { class: 'adm-notice' }, el('p', { class: 'adm-notice-text', text: t('admin.links.needDrive') }), el('button', { class: 'ui-btn', type: 'button', on: { click: () => api.go('drive') } }, icon('cloud', { size: 16 }), t('admin.links.openDrive'))),
       shown.length ? el('ul', { class: 'adm-list adm-links', role: 'tabpanel', 'aria-labelledby': `lk-tab-${tab}` }, shown.map((link) => row(link, tab === 'archived', now))) : emptyView(),
+      el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact adm-binlink', type: 'button', on: { click: openBin } }, icon('trash-can', { size: 14 }), binned ? t('admin.bin.buttonCount', { n: binned }) : t('admin.bin.title')),
     );
   }
 
   load();
+  const live = createLive({ run: look });
   const tick = setInterval(() => {
-    if (!layer && loaded) paint();
+    if (!layer && loaded && !document.querySelector('.adm-pop')) paint(); // the time left moves on
   }, 30000);
   return () => {
     gone = true;
+    live.stop();
     clearInterval(tick);
+    closeLinkMenu();
     if (layer) nav.dismiss(layer, { force: true });
   };
 }

@@ -74,3 +74,16 @@ In `@ Creator/tests/`: `links-v130.test.mjs` (archive, opening time, limits, not
 6. Link-এ max 3 file দিয়ে 5টা যোগ করুন: একটা note আসবে; পাঠিয়ে "আরও পাঠান" চাপলে বাকি 2টা থাকবে।
 7. PC-তে three-dot menu, copy-র সবুজ tick, QR popup-এর Save image, time-এর calendar।
 8. কিছু আটকালে Console আর Network-এর response-এর screenshot দিন; admin-এ 500 হলে Cloudflare → Workers → sendturzo → Logs-এর `db_error` / `unhandled` লাইন।
+
+## v1.3.2 manual checks (আসল phone আর PC)
+1. Send page-এ file যোগ করে পাঠানো শুরু করে reload দিন; "Most sends = 1" link-এও। পুরো list ফিরে আসা ও নিজে থেকে চলা উচিত।
+2. Passcode link: সঠিক passcode দেওয়ার পর browser save করতে বলে কিনা; পরেরবার autofill হয় কিনা।
+3. Phone-এ "Choose files": Gallery, Camera, Video, Audio, Files পাঁচটাই কাজ করে কিনা। Gallery থেকে পাঠানো ছবির location থাকে কিনা।
+4. PC-তে preview: এক click zoom in, পরের click zoom out; বারবার করে দেখুন কোনো দাগ থাকে কিনা।
+5. অল্প সময়ের link বানিয়ে countdown শেষ হওয়া পর্যন্ত রাখুন: page বন্ধ হবে।
+6. Admin থেকে link-এর note বদলান; খোলা send page-এ নাড়াচাড়া করলে ৩০-৪০ সেকেন্ডে বদল আসবে।
+7. Link editor: random address, ১ অক্ষরের address, date popup, "Opens" বদলানো, folder বাছাই, "Pick in Drive" phone-এ screen-এ ধরে কিনা।
+8. দ্বিতীয় Google account যোগ করে সেই account-এর folder-এর link-এ file পাঠান।
+9. Bin: delete, Restore, Delete for good, Restore all, Empty the Bin।
+10. Allow-list চালু করে অন্য account দিয়ে sign in করার চেষ্টা (আটকাবে)।
+11. Analytics-এ visit আর send বাড়ে কিনা।

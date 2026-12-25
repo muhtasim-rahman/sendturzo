@@ -24,3 +24,8 @@ The site never claims more than it does: it cannot guarantee a phone's photo pic
 
 ## 7. Public-repo readiness (D-18)
 The owner may make the repo public one day, after removing `@ Creator/` from the tree and from all history. So nothing outside `@ Creator/` may read, import or link to anything inside it; the site, Worker and CI must build and deploy without it; and no fact the code needs may live only in `@ Creator/`. If code needs a value, it comes from the code itself or from a Cloudflare variable. Before going public, run `node tools/check.mjs` and search the whole history for every value in the private `.env`.
+
+## v1.3.2: counting and the allow-list
+- Counted per link and day: page loads, sends, files, bytes, and keyed fingerprints for "different people". No cookie, no third party. Kept at most 400 days; removed with the link when it is deleted for good.
+- Allow-list: keyed fingerprint plus masked address. Deleted links and their records wait 28 days in the Bin.
+- The error report a sender may copy holds the link address, times, file names, sizes, error codes and browser/system names. No token, passcode or Drive address. It is sent only if the sender sends it.

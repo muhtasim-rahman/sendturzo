@@ -1,7 +1,7 @@
 /*
  * Purpose: decide how a chosen file can be shown: by its name's ending first, then its type.
  * Added: v1.3.1
- * Notes: pure (tests/sender.test.mjs). Views with two faces (the shown result and the source) are listed in TOGGLE.
+ * Notes: pure (sender.test.mjs). Views with two faces (the shown result and the source) are listed in TOGGLE.
  */
 import { fileKind } from './files.js';
 

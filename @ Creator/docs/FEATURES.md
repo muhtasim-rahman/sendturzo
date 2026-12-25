@@ -70,3 +70,7 @@ Status: `planned` until built. Version = the major part that delivers it.
 
 ## v1.3.1 changes (2026-12-23)
 R-07 PDF now renders in the preview. R-10: a reload restores the files without choosing them again where the browser has a handle or a copy. F12 and inspecting are no longer blocked. See CONTEXT-v1.3 for the rest.
+
+## v1.3.2 changes (2026-12-26)
+Admin: rebuilt link editor (no preview), 1-128 character addresses, date popup, per-device send limit, language saved on the link, several Drive accounts with folder lists, email allow-list, secret address in the invite sheet, Bin (28 days), Analytics, menu toggle, quiet 30 s refresh.
+Sender: new screens for every step, scrolling file list, sent list and error summary, gallery/camera/video/audio/files choice on phones, countdown, live refresh, password-manager friendly passcode form, reload-safe sending, creator card and "what is saved" sheet.

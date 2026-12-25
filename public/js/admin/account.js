@@ -1,7 +1,7 @@
 /*
  * Purpose: the "Account" view of the panel: who is signed in (with lock and sign-out-everywhere), the admin list with invites, and the
  *   remembered devices.
- * Added: v1.2.0 (null-safe children in v1.2.1)
+ * Added: v1.2.0 (null-safe children in v1.2.1; allowed emails in v1.3.2)
  * Notes: this is what the whole panel was in v1.1; it moved here when the panel got its navigation. Every call goes through
  *   `api.callAdmin` (admin/app.js), so an ended session locks the panel. Nothing here is shown to anyone who has not passed the PIN.
  */
@@ -9,6 +9,7 @@ import { add, el, fill, confirmSheet } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { mountPeople } from './people.js';
 import { mountDevices } from './devices.js';
+import { mountAllow } from './allow.js';
 
 /** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function, me: object|null, first: boolean, lock: Function, signOut: Function}} api */
 export function mountAccount(ctx, host, api) {
@@ -16,6 +17,7 @@ export function mountAccount(ctx, host, api) {
   const account = el('section', { class: 'adm-section', 'aria-labelledby': 'acct-title' });
   const devicesHost = el('section', { class: 'adm-section', 'aria-labelledby': 'devices-title' });
   const peopleHost = el('section', { class: 'adm-section', 'aria-labelledby': 'people-title' });
+  const allowHost = el('section', { class: 'adm-section', 'aria-labelledby': 'allow-title' });
 
   function paintAccount(mine) {
     const name = (mine && mine.n) || (api.me && api.me.n) || '';
@@ -42,8 +44,9 @@ export function mountAccount(ctx, host, api) {
     if (yes) api.signOut();
   }
 
-  add(host, api.first ? el('p', { class: 'adm-notice', role: 'status', text: t('admin.first') }) : null, account, devicesHost, peopleHost);
+  add(host, api.first ? el('p', { class: 'adm-notice', role: 'status', text: t('admin.first') }) : null, account, devicesHost, peopleHost, allowHost);
   paintAccount(null);
   mountDevices(ctx, devicesHost, api);
   mountPeople(ctx, peopleHost, { callAdmin: api.callAdmin, onMe: paintAccount });
+  mountAllow(ctx, allowHost, { callAdmin: api.callAdmin });
 }

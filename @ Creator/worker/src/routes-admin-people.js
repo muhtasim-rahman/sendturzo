@@ -1,15 +1,19 @@
 /*
  * Purpose: managing who may sign in: POST /admin/invite (make a single-use 24-hour invite code), POST /admin/admins
  *   (list admins, masked) and POST /admin/admins/remove (take an admin out of the whitelist).
- * Added: v1.1.0
+ * Added: v1.1.0 (the secret address in the invite answer in v1.3.2)
  * Notes: every route needs a valid admin session. The page never sees a Google account id: admins are listed under an
  *   opaque handle. Removing yourself or the last admin is refused, so the door cannot be locked by a slip.
+ *   v1.3.2: the invite answer carries the secret admin address when the optional variable ADMIN_PATH holds it, and only when it matches
+ *   ADMIN_PATH_HASH, so a wrong value is reported instead of being handed to a new admin. Only a signed-in admin ever receives it.
  */
 import { readJson, isText } from './body.js';
 import { randomCode } from './crypto-util.js';
 import { POLICY } from './admin-policy.js';
 import { adminHandle, adminOnly, requireAdmin } from './admin-auth.js';
 import { INVITE_ALPHABET, INVITE_LENGTH, formatInvite, inviteKey } from './invites.js';
+import { hashDoorPath, isValidDoorPath } from './admin-secrets.js';
+import { sameSecret } from './secret-compare.js';
 import { memoryHit } from './limits.js';
 import { HttpError, bad, missing, tooMany } from './respond.js';
 
@@ -17,6 +21,13 @@ const burst = (ctx) => {
   const hit = memoryHit('admin', ctx.ip, POLICY.burst.admin, 60, ctx.nowSec());
   if (!hit.allowed) throw tooMany(hit.retryAfter);
 };
+
+async function doorAddress(env) {
+  const path = String(env.ADMIN_PATH || '').trim();
+  if (!path) return { addressState: 'off' };
+  if (!isValidDoorPath(path) || !(await sameSecret(await hashDoorPath(env.PIN_PEPPER, path), env.ADMIN_PATH_HASH))) return { addressState: 'mismatch' };
+  return { addressState: 'ok', address: `${String(env.PUBLIC_SITE).split(',')[0].trim().replace(/\/+$/, '')}/${path}` };
+}
 
 async function invite(ctx) {
   burst(ctx);
@@ -38,7 +49,7 @@ async function invite(ctx) {
   const code = randomCode(INVITE_ALPHABET, INVITE_LENGTH);
   const exp = now + POLICY.inviteSec;
   await db.put(`inv/${await inviteKey(ctx.env.SESSION_KEY, code)}`, { by: admin.sub, e: exp });
-  return { ok: true, code: formatInvite(code), exp };
+  return { ok: true, code: formatInvite(code), exp, ...(await doorAddress(ctx.env)) };
 }
 
 async function listAdmins(ctx) {

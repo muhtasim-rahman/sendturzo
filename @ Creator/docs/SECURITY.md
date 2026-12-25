@@ -92,3 +92,10 @@ Numbers are in `@ Creator/worker/src/admin-policy.js` (`deviceSec`, `deviceMaxSe
 - **CSP for the Picker (RULES A10):** `/admin{,/**}` alone allows inline styles; the reason, the limit (styles only) and the gate rule are in RULES A10. If a style or frame host is still blocked, the way-out sheet prints its name.
 - **What a sender's page can set:** name 60, message 200, file name 200, mime type, device fields (platform 40, screen size, languages 80, time zone 60, connection 16). Control and direction-override characters are removed first. The user agent comes from the request header. Coordinates and postal codes are never read from Cloudflare's data.
 - **Archived looks stopped** to a sender; an unknown code looks invalid. A paused link and a stopped link stay different on purpose (the owner chose them).
+
+## 12. v1.3.2
+- Addresses may be 1 to 128 characters (owner's choice). A short one can be guessed; anyone who has it can send files. The editor warns below 6 and suggests a passcode; per-IP rate limits for wrong codes stay in-memory only until v1.4.
+- Per-device send limits and "different visitors" rest on a random id the browser holds: clearing site data resets them. They are conveniences, not controls.
+- Allow-list: checked at Google sign-in, PIN and device resume; turning it on or removing an entry ends the other admin's sessions and remembered devices. An empty list restricts nothing; `ADMIN_EMAILS` is always allowed.
+- `ADMIN_PATH` (optional secret) is returned only to a signed-in admin, only when it matches `ADMIN_PATH_HASH`.
+- A link's own folder keeps its Drive account (`da`); an account a link depends on (the Bin included) cannot be removed.

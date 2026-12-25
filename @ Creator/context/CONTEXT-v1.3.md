@@ -63,3 +63,11 @@ Built from the owner's `v1_3_0.zip`, his live test (screenshots and console log)
 **Deviations from the plan**: phones keep a copy rather than a file handle (the handle picker on a phone leaves out camera and gallery choices); Markdown, CSV and code use small own renderers, not libraries.
 
 **Next (v1.3.2)**: see PLAN "v1.3.2 handoff".
+
+## Entry 2026-12-26 — v1.3.2 build delivered (owner: "Start v1.3.2", everything in this version)
+**Owner's changes to the plan**: Bin without multi-select (one or all, each confirmed); link editor rebuilt, no preview; tests and tools only in `@ Creator`; phones offer gallery, camera and files; new dev photo.
+**Decisions**: D-75 gate/tests/tools in `@ Creator` (A18). D-76 codes 1-128, over 31 chars shared as `/s/<code>` (changes D-45). D-77 link language stored on the link, default en, not in the address. D-78 `md` = per-device limit by random browser id (advisory). D-79 own analytics (A19). D-80 several Drive accounts, folder lists `fol/`, link `da`. D-81 email allow-list `allow/`, `ADMIN_EMAILS` always allowed. D-82 Bin 28 days. D-83 30 s quiet refresh while active; countdown on the server clock.
+**Fixed**: reload during a send (full link closed it, desktop handles showed no list, sent files were dropped), menu toggle, "Signed in as" alignment, phone photo note, "23 h 60 min", zoom lines (cause inferred).
+**Checked**: 294 tests, gate, headless Chromium with fake Google/Drive (send flow and panel).
+**[verify]** on real devices: upload to Drive, second Google account, password-manager prompt, Picker size on a phone, zoom lines on the owner's PC, phone source choices.
+**Not in it**: v1.4 items (send log, per-IP limits, Turnstile, push, kill switch, audit log), Firebase Auth mirroring (never approved).

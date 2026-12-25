@@ -74,3 +74,6 @@ Accessibility pass, performance budget, PWA offline shell, docs finalised, READM
 5. Bin: deleted links kept 28 days; restore; delete for good one, several or all.
 6. Analytics page: visits, unique visitors, sends, senders, files, size, by day; one link, several or all. Needs a RULES amendment (R4 "no analytics") and a privacy page line; visits count only from that release.
 7. Later: the "what is recorded" line in another form (RULES A16).
+
+## v1.3.2 delivered (2026-12-26)
+All of the handoff above (items 1-7) plus the owner's UI and fix list. Next: v1.4 (A-13 send log with details, A-14 live screen, A-15 push, A-16 kill switch, A-17 audit log, per-IP limits, Turnstile, abuse tests, security review).

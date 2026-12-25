@@ -1,0 +1,13 @@
+feat: v1.3.2 rebuilt send screens and link editor, several Drive accounts, Bin, Analytics, allow-list
+
+- Fix reload during a send: keep the whole list, resume even when the link is full, copy files picked with a handle
+- Fix the three-dot menu not closing, the centred "Signed in as", "23 h 60 min" and leftover lines after zoom
+- Rebuild every sender step: aligned frame, scrolling file list, sent list, error report, new drop zone, transitions
+- Add gallery, camera, video, audio and files choices on phones; one-click zoom with a mouse
+- Add the expiry countdown, a quiet 30 s refresh while active, a password-manager friendly passcode form
+- Rebuild the link editor without preview: random address, 1-128 characters, date popup, per-device limit
+- Save the page language on the link instead of putting ?lang= in the address
+- Add several Drive accounts with folder lists, the Bin, Analytics, the admin email allow-list and the admin address in invites
+- Move the gate, tests and tools into @ Creator; the deploy runs them only when the folder exists
+- Replace the developer photo, make the creator card fit narrow phones, add the Bangla name
+- Update privacy page, rules A18-A22, context, architecture, guide and tests; bump version to 1.3.2 and rebuild worker.js

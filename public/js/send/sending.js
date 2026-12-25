@@ -1,18 +1,16 @@
 /*
- * Purpose: the screens that follow Send (Layout A): progress (big percentage, speed and time left, the keep-open note, counts, the files
- *   being sent now), the "some files did not send" choice, and the end screens (done, closed by the owner, stopped).
- * Added: v1.3.0 (rebuilt as Layout A in v1.3.1)
- * Notes: it only draws from the engine's snapshots (uploader.js `snapshot()`); every action is a callback. A change of screen redraws; an
- *   update within a screen only touches bars and texts, so a button is never replaced under the finger. By default the list shows the files
- *   being sent, the failed ones and the next two; "Show all" opens the rest. Numbers are Latin digits in every language (O-03).
+ * Purpose: the screen while files go: a big percentage, speed and time left, the keep-open note, counts, Pause and Stop, and every file of
+ *   the send in a box that scrolls; the "some files did not send" choice; and the result it hands on when the send ends.
+ * Added: v1.3.0 (Layout A in v1.3.1; the two-column card and the full scrolling list in v1.3.2)
+ * Notes: it only draws from the engine's snapshots (uploader.js `snapshot()`); every action is a callback. An update only touches bars and
+ *   texts, so a button is never replaced under the finger. Files that were through before a reload are listed first. The list follows the
+ *   file being sent unless the sender has scrolled it in the last few seconds. Numbers are Latin digits in every language (O-03).
  */
-import { el, clear, fill } from '../core/ui.js';
+import { el, fill } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { formatBytes } from '../core/format.js';
 import { fileKind } from './files.js';
-import { CONTACT_URL } from './creator.js';
 import { KIND_ICON } from './compose.js';
-import { shortName } from './problems.js';
 
 /** "2h 5m", "4m 10s", "35s" with the language's unit letters. */
 export function etaText(t, seconds) {
@@ -25,13 +23,19 @@ export function etaText(t, seconds) {
 }
 
 const percent = (sent, total) => (total > 0 ? Math.min(100, Math.floor((sent / total) * 100)) : 0);
-const ACTIVE = new Set(['starting', 'uploading', 'verifying', 'failed']);
+const BUSY = new Set(['starting', 'uploading', 'verifying']);
+const HANDS_OFF_MS = 4000;
 
-/** Which rows are on screen while the list is folded: everything in motion or failed, then the next two waiting. */
-export function visibleIds(files) {
-  const ids = new Set(files.filter((f) => ACTIVE.has(f.state)).map((f) => f.id));
-  files.filter((f) => f.state === 'queued').slice(0, 2).forEach((f) => ids.add(f.id));
-  return ids;
+/**
+ * What a finished (or closed, or stopped) send came to. Pure (sender.test.mjs).
+ * @param {object} s the engine's snapshot
+ * @param {{name: string, size: number}[]} before files that were through before a reload
+ */
+export function resultOf(s, before = [], at = Math.floor(Date.now() / 1000)) {
+  const short = (f) => ({ name: f.name, size: f.size });
+  const sent = [...before.map(short), ...s.files.filter((f) => f.state === 'done').map(short)];
+  const failed = s.files.filter((f) => f.state === 'failed' || f.state === 'queued').map((f) => ({ ...short(f), error: f.error || '', sent: f.sent || 0 }));
+  return { state: s.state, reason: s.closedState || '', sent, failed, bytes: sent.reduce((sum, f) => sum + f.size, 0), at };
 }
 
 function bar(value) {
@@ -47,132 +51,121 @@ const setBar = (node, value) => {
 /**
  * @param {HTMLElement} host
  * @param {(key: string, params?: object) => string} t
- * @param {object} actions awake, again, before (files of this send that were through before a reload: {n, bytes}), onPause, onResume, onStop, onRetry, onRetryAll, onFinish, onAgain, onPreview
+ * @param {object} actions before, onPause, onResume, onStop, onRetry, onRetryAll, onFinish, onPreview, onEnded(result)
  * @returns {{update: (snapshot: object) => void}}
  */
 export function createSendingView(host, t, actions) {
-  let mode = '';
+  const before = actions.before || [];
   let refs = null;
-  let showAll = false;
+  let ended = false;
 
-  const fileText = (file) => (file.state === 'uploading' ? `${percent(file.sent, file.size)}%` : file.state === 'failed' ? t(`send.fileErrors.${file.error || 'unknown'}`) : t(`send.fileState.${file.state}`));
-
-  function fileRow(file) {
-    const meter = bar(percent(file.sent, file.size));
-    const text = el('span', { class: 'snd-file-size' });
-    const retry = el('button', { class: 'ui-btn ui-btn-compact', type: 'button', on: { click: () => actions.onRetry(file.id) } }, icon('rotate', { size: 14 }), t('send.retry'));
-    const row = el('li', { class: 'snd-file snd-file-live', 'data-id': file.id }, el('button', { class: 'snd-file-main', type: 'button', 'aria-label': t('send.queue.preview', { name: file.name }), on: { click: () => actions.onPreview?.(file.id) } }, el('span', { class: 'snd-thumb' }, icon(KIND_ICON[fileKind(file)], { size: 20 })), el('span', { class: 'snd-file-text' }, el('span', { class: 'snd-file-name', text: file.name }), text, meter)), retry);
-    return { row, meter, text, retry };
+  function row(file, done) {
+    const meter = done ? null : bar(percent(file.sent, file.size));
+    const status = el('span', { class: 'snd-file-size', text: done ? `${formatBytes(file.size)} · ${t('send.fileState.done')}` : '' });
+    const retry = done ? null : el('button', { class: 'ui-btn ui-btn-compact', type: 'button', hidden: true, on: { click: () => actions.onRetry(file.id) } }, icon('rotate', { size: 14 }), t('send.retry'));
+    const mark = el('span', { class: 'snd-file-mark', hidden: !done }, icon('check', { size: 14 }));
+    const node = el('li', { class: 'snd-file snd-file-live', 'data-id': file.id, 'data-state': done ? 'done' : 'queued' }, el('button', { class: 'snd-file-main', type: 'button', disabled: done ? true : null, 'aria-label': t('send.queue.preview', { name: file.name }), on: { click: () => actions.onPreview?.(file.id) } }, el('span', { class: 'snd-thumb' }, icon(KIND_ICON[fileKind(file)], { size: 18 })), el('span', { class: 'snd-file-text' }, el('span', { class: 'snd-file-name', text: file.name }), status, meter)), retry, mark);
+    return { row: node, meter, status, retry, mark };
   }
 
-  function progressScreen(s) {
+  function draw() {
     const big = el('p', { class: 'snd-percent' });
     const speed = el('p', { class: 'snd-speed' });
     const overall = bar(0);
     const figures = el('p', { class: 'snd-muted' });
     const keepTitle = el('strong', {});
-    const keepBody = el('span', {});
-    const done = el('strong', {});
-    const busy = el('strong', {});
-    const waiting = el('strong', {});
-    const stat = (value, key) => el('div', { class: 'snd-stat' }, value, el('span', { text: t(`send.stats.${key}`) }));
+    const keep = el('div', { class: 'snd-keep' }, icon('mobile-screen', { size: 20 }), el('p', {}, keepTitle, el('span', { text: t('send.keep.text') })));
+    const counts = { done: el('strong', {}), busy: el('strong', {}), waiting: el('strong', {}) };
+    const stat = (key) => el('div', { class: 'snd-stat' }, counts[key], el('span', { text: t(`send.stats.${key}`) }));
     const toggle = el('button', { class: 'ui-btn', type: 'button' });
     const stop = el('button', { class: 'ui-btn', type: 'button', on: { click: () => actions.onStop() } }, icon('stop', { size: 16 }), t('send.stop'));
     const attention = el('div', { class: 'snd-attention', hidden: true }, el('p', { text: t('send.attention.text') }), el('div', { class: 'ui-actions' }, el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: () => actions.onRetryAll() } }, icon('rotate', { size: 16 }), t('send.attention.retryAll')), el('button', { class: 'ui-btn', type: 'button', on: { click: () => actions.onFinish() } }, t('send.attention.finish'))));
+    const title = el('h1', { class: 'snd-title snd-state-line', 'aria-live': 'polite' });
+    const listTitle = el('strong', {});
+    const listNote = el('span', { class: 'snd-muted' });
+    const list = el('ul', { class: 'snd-files snd-list' }, before.map((f) => row(f, true).row));
     const rows = new Map();
-    const list = el('ul', { class: 'snd-files' });
-    const all = el('button', { class: 'ui-btn ui-btn-quiet snd-more', type: 'button', on: { click: () => { showAll = !showAll; paint(refs.last); } } });
+    let touched = 0;
+    const hands = () => {
+      touched = Date.now();
+    };
+    for (const name of ['wheel', 'touchstart', 'pointerdown']) list.addEventListener(name, hands, { passive: true });
     fill(
       host,
       el(
         'section',
-        { class: 'snd-app snd-sending' },
-        el('div', { class: 'snd-sum' }, el('h1', { class: 'snd-title snd-state-line', 'aria-live': 'polite' }), el('div', { class: 'snd-percent-row' }, big, speed), overall, figures, el('div', { class: 'snd-keep' }, icon('mobile-screen', { size: 20 }), el('p', {}, keepTitle, keepBody)), el('div', { class: 'snd-stats' }, stat(done, 'done'), stat(busy, 'busy'), stat(waiting, 'waiting')), attention),
-        el('div', { class: 'snd-filesbox' }, list, all),
+        { class: 'snd-app snd-grid snd-sending' },
+        el('header', { class: 'snd-head' }, title),
+        el('div', { class: 'snd-stage' }, el('div', { class: 'snd-filesbox' }, el('div', { class: 'snd-queue-head' }, el('p', {}, listTitle, listNote)), list)),
+        el('div', { class: 'snd-body' }, el('div', { class: 'snd-percent-row' }, big, speed), overall, figures, el('div', { class: 'snd-stats' }, stat('done'), stat('busy'), stat('waiting')), keep, attention),
         el('div', { class: 'snd-dock' }, toggle, stop),
       ),
     );
-    refs = { title: host.querySelector('.snd-state-line'), big, speed, overall, figures, keepTitle, keepBody, done, busy, waiting, toggle, attention, rows, list, all, last: s };
+    refs = { title, big, speed, overall, figures, keep, keepTitle, counts, toggle, attention, rows, list, listTitle, listNote, followed: '', quiet: () => Date.now() - touched > HANDS_OFF_MS };
   }
 
+  const statusText = (file) => `${formatBytes(file.size)} · ${file.state === 'uploading' ? `${percent(file.sent, file.size)}%` : file.state === 'failed' ? t(`send.fileErrors.${file.error || 'unknown'}`) : t(`send.fileState.${file.state}`)}`;
+
   function paint(s) {
-    refs.last = s;
-    const value = percent(s.sent, s.total);
+    const total = s.total + before.reduce((sum, f) => sum + f.size, 0);
+    const sent = s.sent + before.reduce((sum, f) => sum + f.size, 0);
+    const value = percent(sent, total);
     const paused = s.state === 'paused';
     const attention = s.state === 'attention';
     const title = t(attention ? 'send.attention.title' : paused ? 'send.paused' : 'send.sending');
     if (refs.title.textContent !== title) refs.title.textContent = title;
     refs.big.textContent = `${value}%`;
     setBar(refs.overall, value);
-    refs.figures.textContent = t('send.progress', { sent: formatBytes(s.sent), total: formatBytes(s.total) });
+    refs.figures.textContent = t('send.progress', { sent: formatBytes(sent), total: formatBytes(total) });
     refs.speed.textContent = s.state === 'running' && s.speed > 0 ? `${etaText(t, s.eta)}\n${formatBytes(s.speed)}/s` : '';
+    refs.keep.hidden = attention; // nothing is going up while it waits for a choice
     refs.keepTitle.textContent = t(paused ? 'send.keep.pausedTitle' : 'send.keep.title');
-    refs.keepBody.textContent = t('send.keep.text');
-    refs.done.textContent = String((actions.before?.n || 0) + s.files.filter((f) => f.state === 'done').length);
-    refs.busy.textContent = String(s.files.filter((f) => ['starting', 'uploading', 'verifying'].includes(f.state)).length);
-    refs.waiting.textContent = String(s.files.filter((f) => f.state === 'queued').length);
+    const live = s.files.filter((f) => f.state !== 'cancelled');
+    const done = before.length + live.filter((f) => f.state === 'done').length;
+    refs.counts.done.textContent = String(done);
+    refs.counts.busy.textContent = String(live.filter((f) => BUSY.has(f.state)).length);
+    refs.counts.waiting.textContent = String(live.filter((f) => f.state === 'queued').length);
+    refs.listTitle.textContent = t('send.queue.title', { count: before.length + live.length });
+    refs.listNote.textContent = t('send.queue.sent', { count: done });
     fill(refs.toggle, icon(paused ? 'play' : 'pause', { size: 16 }), t(paused ? 'send.resume' : 'send.pause'));
     refs.toggle.onclick = () => (paused ? actions.onResume() : actions.onPause());
     refs.toggle.hidden = attention;
     refs.attention.hidden = !attention;
-    const visible = showAll ? null : visibleIds(s.files);
+    let first = '';
     for (const f of s.files) {
       let r = refs.rows.get(f.id);
       if (!r) {
-        r = fileRow(f);
+        r = row(f, false);
         refs.rows.set(f.id, r);
         refs.list.append(r.row);
       }
-      r.row.hidden = f.state === 'cancelled' || Boolean(visible && !visible.has(f.id));
+      r.row.hidden = f.state === 'cancelled';
       r.row.dataset.state = f.state;
-      r.text.textContent = fileText(f);
+      r.status.textContent = statusText(f);
       setBar(r.meter, f.state === 'done' ? 100 : percent(f.sent, f.size));
+      r.meter.hidden = f.state === 'done';
+      r.mark.hidden = f.state !== 'done';
       r.retry.hidden = f.state !== 'failed';
+      if (!first && BUSY.has(f.state)) first = f.id;
     }
-    refs.all.hidden = !showAll && visible.size >= s.files.length;
-    refs.all.textContent = showAll ? t('send.queue.less') : t('send.queue.all', { count: s.files.length });
-  }
-
-  function endScreen(s) {
-    clear(host);
-    const sent = s.files.filter((f) => f.state === 'done');
-    const failed = s.files.filter((f) => f.state === 'failed' || f.state === 'queued');
-    const count = (actions.before?.n || 0) + sent.length;
-    const bytes = (actions.before?.bytes || 0) + sent.reduce((sum, f) => sum + f.size, 0);
-    const key = s.state === 'finished' ? (count ? 'done' : 'nothing') : s.state; // closed | stopped
-    const reason = ['paused', 'stopped', 'expired', 'full', 'invalid'].includes(s.closedState) ? s.closedState : 'stopped';
-    const iconName = key === 'done' ? 'check' : key === 'closed' ? 'pause' : key === 'stopped' ? 'stop' : 'triangle-exclamation';
-    const text = key === 'done' ? t('send.done.text', { count, size: formatBytes(bytes) }) : key === 'closed' ? t(`send.closedText.${reason}`) : key === 'stopped' ? t('send.stopped.text') : t('send.nothing.text');
-    const offer = actions.again && (key === 'done' || key === 'stopped' || key === 'nothing');
-    fill(
-      host,
-      el(
-        'section',
-        { class: `snd-app snd-end snd-end-${key}`, 'aria-live': 'polite' },
-        el('span', { class: 'snd-end-icon' }, icon(iconName, { size: 30 })),
-        el('h1', { class: 'snd-title', text: t(`send.${key === 'closed' ? 'closedTitle' : key}.title`) }),
-        el('p', { class: 'snd-text', text }),
-        (key === 'closed' || key === 'stopped') && count ? el('p', { class: 'snd-text', text: t('send.savedSoFar', { count, size: formatBytes(bytes) }) }) : null,
-        failed.length && key !== 'closed'
-          ? el('div', { class: 'snd-refused' }, el('p', { class: 'snd-failed-head' }, el('strong', { text: t('send.someFailed', { count: failed.length }) }), offer ? el('span', { text: t('send.failedLater') }) : null), el('ul', { class: 'snd-refused-list' }, failed.map((f) => el('li', { title: f.name, text: shortName(f.name) }))))
-          : null,
-        offer ? el('div', { class: 'snd-dock' }, el('button', { class: 'ui-btn ui-btn-primary snd-send', type: 'button', on: { click: () => actions.onAgain() } }, icon('plus', { size: 16 }), t('send.again'))) : null,
-        el('p', { class: 'ui-hint snd-contact' }, t('send.contact'), ' ', el('a', { href: CONTACT_URL, target: '_blank', rel: 'noopener noreferrer', text: 'mdturzo.web.app/contact' })),
-      ),
-    );
-    refs = null;
+    // Follow the work: bring the first file being sent near the top of the box, unless the sender is looking around.
+    if (first && first !== refs.followed && refs.quiet()) {
+      refs.followed = first;
+      const target = refs.rows.get(first).row;
+      refs.list.scrollTo({ top: Math.max(0, target.offsetTop - refs.list.offsetTop - target.offsetHeight), behavior: 'smooth' });
+    }
   }
 
   return {
     update(s) {
-      const next = s.state === 'running' || s.state === 'paused' || s.state === 'attention' ? 'progress' : s.state === 'idle' ? 'idle' : `end-${s.state}`;
-      if (next === 'idle') return;
-      if (next !== mode) {
-        mode = next;
-        if (next === 'progress') progressScreen(s);
-        else endScreen(s);
+      if (s.state === 'idle' || ended) return;
+      if (s.state === 'running' || s.state === 'paused' || s.state === 'attention') {
+        if (!refs) draw();
+        paint(s);
+        return;
       }
-      if (next === 'progress') paint(s);
+      ended = true;
+      actions.onEnded(resultOf(s, before));
     },
   };
 }

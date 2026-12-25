@@ -7,8 +7,9 @@
  * Notes: v1.1.0 added the third-party path rule and the API base check; v1.2.1 moved the Worker tests and tools to `@ Creator/tests/` and
  *   `@ Creator/tools/`, put the latest Worker at `worker/worker.js` with a copy in `worker/history/`, and added the null-insert and
  *   admin-string checks; v1.1.2 moved the Worker into `@ Creator/worker/` and made the
- *   gate check that the stored single-file Worker equals a fresh bundle. Node built-ins only (R1). Run `node tools/check.mjs` (add --tests to also run `node --test`, which finds tests/*.test.mjs by itself).
- *   It must pass with `@ Creator/` absent (D-18), so the commit-file and context checks are skipped then.
+ *   gate check that the stored single-file Worker equals a fresh bundle. Node built-ins only (R1). Run `node "@ Creator/tools/check.mjs"` (add --tests to also run `node --test`, which finds the tests under @ Creator/tests/ by itself).
+ *   v1.3.2: the gate and every test moved into `@ Creator/` (the owner's wish: nothing but the product at the root). The deploy workflow runs
+ *   them only when that folder is there, so the site still deploys without it (D-18).
  *   Exit code 1 when any FAIL is printed; WARN never fails the gate.
  */
 import fs from 'node:fs';
@@ -19,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as R from './gate/rules.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'); // v1.3.2: this file lives in @ Creator/tools/
 const SKIP_DIRS = new Set(['.git', 'node_modules', '@ Versions', '@ TEST', '.temp_files', '.wrangler', '.firebase']);
 const TEXT_EXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.webmanifest', '.md', '.txt', '.yml', '.yaml', '.toml', '.sh', '.svg']);
 const TEXT_NAMES = new Set(['.gitignore', '.env.example']);
@@ -90,7 +91,7 @@ function checkFile(abs, privateValues) {
   const inSite = relPath.startsWith('public/');
   const inWorker = relPath.startsWith(`${WORKER_SRC}/`);
   const inBundle = relPath === `${CREATOR}/worker/worker.js` || /^@ Creator\/worker\/history\/worker-v\d+\.\d+\.\d+\.js$/.test(relPath); // generated; only the syntax is checked
-  const inTools = relPath.startsWith('tools/') || relPath.startsWith('tests/') || relPath.startsWith(`${CREATOR}/tests/`) || relPath.startsWith(`${CREATOR}/tools/`);
+  const inTools = relPath.startsWith(`${CREATOR}/tests/`) || relPath.startsWith(`${CREATOR}/tools/`);
   // v1.2.1: Google's site-verification file must stay byte for byte what Google gave, so it cannot carry a header comment or the page meta tags.
   if (R.isVerificationFile(relPath)) {
     const problem = R.checkVerificationFile(text, relPath);
@@ -181,6 +182,8 @@ const LEFTOVERS_V121 = [
   [`${CREATOR}/worker/v1.1.1`, 'old Worker files live in "@ Creator/worker/history/" since v1.2.1'],
   [`${CREATOR}/worker/v1.1.2`, 'old Worker files live in "@ Creator/worker/history/" since v1.2.1'],
   [`${CREATOR}/worker/v1.2.0`, 'old Worker files live in "@ Creator/worker/history/" since v1.2.1'],
+  ['tools', 'the gate and the other tools moved to "@ Creator/tools/" in v1.3.2'],
+  ['tests', 'the site tests moved to "@ Creator/tests/site/" in v1.3.2'],
 ];
 const LEFTOVERS = [
   'worker', 'tests/helpers', 'tools/make-pin-hash.mjs', 'tests/tokens.test.mjs', 'tests/lockout.test.mjs', 'tests/limits.test.mjs',

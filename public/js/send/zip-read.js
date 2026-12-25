@@ -2,7 +2,7 @@
  * Purpose: read a zip file on the device: list what is inside and take one small text entry out. Used for the zip, docx and xlsx previews.
  * Added: v1.3.1
  * Notes: only the parts needed are read (`Blob.slice`), so a large archive is not loaded into memory. Zip64 and encrypted entries are not
- *   read. Unpacking stops at MAX_TEXT, whatever size the archive claims. Pure enough for Node (tests/sender.test.mjs).
+ *   read. Unpacking stops at MAX_TEXT, whatever size the archive claims. Pure enough for Node (sender.test.mjs).
  */
 const MAX_DIR = 8 * 1024 * 1024;
 export const MAX_TEXT = 12 * 1024 * 1024;

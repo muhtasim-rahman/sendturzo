@@ -1,7 +1,7 @@
 /*
  * Purpose: what a sender's page does to send files: check a link passcode, start a send (and its folder), start each file (a Drive
  *   resumable session), confirm each file, end the send, and ask whether the link is still open.
- * Added: v1.3.0
+ * Added: v1.3.0 (most sends per device, the folder's own Drive account and the statistics lines in v1.3.2)
  * Notes: no sign-in: the link code is the secret, plus a passcode token when the link asks for one. Every route needs the site's own browser
  *   Origin (router.js). A send gets a signed `send` token (kind, link code, send id, 3 days) which is the only thing that lets files be
  *   added to it. The bytes never pass through the Worker: it makes the Drive session (forwarding the sender's Origin, spike S-1), hands
@@ -20,8 +20,9 @@ import { signToken, verifyToken } from './tokens.js';
 import { randomB64u } from './crypto-util.js';
 import { sameSecret } from './secret-compare.js';
 import { CODE_PATTERN, hashPasscode, limitsOf, stateOf } from './links.js';
+import { note, personKey } from './stats.js';
 import { createFolder, driveAccess, findChildFolder, readUploaded, startUpload } from './drive-api.js';
-import { driveState } from './routes-admin-drive.js';
+import { driveState } from './drive-accounts.js';
 import { cleanDevice, cleanFileName, cleanGeo, cleanMime, cleanText, fileProblem, sendFolderName, tally } from './sends.js';
 
 const SID = /^[A-Za-z0-9_-]{8,16}$/;
@@ -67,7 +68,7 @@ async function loadSend(ctx, payload) {
 async function pass(ctx) {
   guard(ctx, 'pass');
   const body = await readJson(ctx.request, 512);
-  if (!body || !isText(body.code, 6, 24, CODE_PATTERN) || !isText(body.passcode, 1, 64)) throw bad();
+  if (!body || !isText(body.code, 1, 128, CODE_PATTERN) || !isText(body.passcode, 1, 64)) throw bad();
   const link = await loadLink(ctx, body.code);
   if (!link.pw) return { ok: true, token: '' }; // this link asks for no passcode
   const db = ctx.db();
@@ -96,7 +97,7 @@ async function makeSendFolder(ctx, account, token, parentId, name, now) {
 async function start(ctx) {
   guard(ctx, 'send');
   const body = await readJson(ctx.request, 2048);
-  if (!body || !isText(body.code, 6, 24, CODE_PATTERN)) throw bad();
+  if (!body || !isText(body.code, 1, 128, CODE_PATTERN)) throw bad();
   const link = await loadLink(ctx, body.code);
   const now = ctx.nowSec();
   const state = stateOf(link, now);
@@ -115,17 +116,29 @@ async function start(ctx) {
   if (Number.isInteger(body.bytes) && body.bytes > limits.total) throw new HttpError(400, 'too_big_total');
 
   const db = ctx.db();
-  const { account, cfg } = await driveState(db);
+  // v1.3.2: "most sends per device". The page's random id marks the browser; clearing the browser's data starts a new one (said in the docs).
+  const who = await personKey(ctx, body.did);
+  let used = 0;
+  if (link.md > 0) {
+    used = Number(await db.get(`dvc/${body.code}/${who}`)) || 0;
+    if (used >= link.md) throw closed('device_full');
+  }
+  const base = await driveState(db);
+  const cfg = base.cfg;
+  // A link with its own folder sends into that folder's account; a link on the default folder follows the default.
+  const account = link.f && link.da && link.da !== base.account?.id ? (await driveState(db, link.da)).account : base.account;
   const parent = link.f || cfg.d;
   if (!account || !parent) throw new HttpError(503, 'drive_not_ready');
   const token = await driveAccess(ctx, account.id, account.record);
   const folder = link.sf === 0 ? { id: parent, name: '' } : await makeSendFolder(ctx, account, token, parent, name, now);
   const sid = randomB64u(9);
   const device = { ...cleanDevice(body.device), ua: cleanText(ctx.request.headers.get('User-Agent') || '', 200) };
-  await db.put(`snd/${body.code}/${sid}`, { t: now, st: 0, n: name, ms: message, fi: folder.id, fn: folder.name, ip: ctx.ip, g: cleanGeo(ctx.request.cf), d: device });
+  await db.put(`snd/${body.code}/${sid}`, { t: now, st: 0, n: name, ms: message, fi: folder.id, fn: folder.name, ip: ctx.ip, g: cleanGeo(ctx.request.cf), d: device, da: account.id, dh: who });
   await db.patch(`lnk/${body.code}`, { sc: (Number(link.sc) || 0) + 1 });
+  if (link.md > 0) await db.put(`dvc/${body.code}/${who}`, used + 1);
+  await note(ctx, body.code, 's', who);
   const sendToken = await signToken(ctx.env.SESSION_KEY, { k: 'send', c: body.code, sid, iat: now, exp: now + POLICY.sendSec });
-  return { ok: true, token: sendToken, limits, chunk: CHUNK_SIZE, again: link.ag !== 0 };
+  return { ok: true, token: sendToken, limits, chunk: CHUNK_SIZE, again: link.ag !== 0 && !(link.md > 0 && used + 1 >= link.md) };
 }
 
 /** A file's modified time as the ISO text Drive wants, or '' when it is not believable. */
@@ -148,7 +161,7 @@ async function fileStart(ctx) {
   if (problem) throw new HttpError(400, problem);
 
   const db = ctx.db();
-  const { account } = await driveState(db);
+  const { account } = await driveState(db, send.da);
   if (!account) throw new HttpError(503, 'drive_not_ready');
   const token = await driveAccess(ctx, account.id, account.record);
   const name = cleanFileName(body.name);
@@ -171,7 +184,7 @@ async function fileDone(ctx) {
   if (!file || typeof file !== 'object') throw missing();
   if (file.st === 1) return { ok: true }; // asked twice: same answer
   const db = ctx.db();
-  const { account } = await driveState(db);
+  const { account } = await driveState(db, send.da);
   if (!account) throw new HttpError(503, 'drive_not_ready');
   const token = await driveAccess(ctx, account.id, account.record);
   const info = await readUploaded(ctx, account.id, token, body.id);
@@ -181,6 +194,7 @@ async function fileDone(ctx) {
     throw new HttpError(409, 'integrity');
   }
   await db.patch(path, { st: 1, id: info.id, ...(info.md5 ? { h: info.md5 } : {}) });
+  await note(ctx, payload.c, 'f', send.dh || (await personKey(ctx, '')), file.s);
   return { ok: true };
 }
 
