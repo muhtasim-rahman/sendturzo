@@ -1,0 +1,60 @@
+/*
+ * Purpose: the panel's date and time popup (the calendar's colours), and Google's folder window kept in the middle of the screen.
+ * Added: v1.3.3 (Vanilla Calendar Pro replaced flatpickr; the folder window rules were in admin.css)
+ * Notes: only the calendar library's layout styles are loaded; colours come from the site's tokens, so dark mode follows by itself. The
+ *   folder window is Google's own: its size and place are in its inline style, so these rules need !important.
+ */
+.adm-datesheet { display: grid; justify-items: center; gap: 10px; }
+.adm-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 340px; }
+.adm-quick .adm-chip { min-height: 36px; padding: 4px; border-radius: 10px; font-size: 13px; white-space: nowrap; }
+.adm-quick .adm-chip:disabled { opacity: 0.4; cursor: default; }
+.adm-cal { display: flex; justify-content: center; width: 100%; min-height: 300px; }
+.adm-cal-when { margin: 0; font-weight: 650; text-align: center; }
+.adm-datesheet-actions { display: flex; justify-self: stretch; flex-wrap: nowrap; gap: 8px; margin: 0; }
+.adm-datesheet-actions .ui-btn { flex: 1 1 0; min-height: 44px; }
+
+.adm-cal [data-vc="calendar"] { width: 100%; max-width: 340px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-family: var(--font); }
+.adm-cal [data-vc="header"] { margin-bottom: 6px; }
+.adm-cal [data-vc="month"], .adm-cal [data-vc="year"] { min-height: 36px; padding: 4px 8px; border-radius: 8px; color: var(--ink); font-family: var(--font); }
+.adm-cal [data-vc-arrow] { flex: none; width: 36px; height: 36px; border-radius: 10px; color: var(--ink); }
+.adm-cal [data-vc-arrow]::before { content: ""; position: absolute; inset: 0; width: 8px; height: 8px; margin: auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; background: none; }
+.adm-cal [data-vc-arrow="prev"]::before { transform: translateX(2px) rotate(135deg); }
+.adm-cal [data-vc-arrow="next"]::before { transform: translateX(-2px) rotate(-45deg); }
+.adm-cal [data-vc-week-day] { color: var(--muted); font-weight: 600; }
+.adm-cal [data-vc-date] { display: flex; justify-content: center; padding: 1px 0; }
+.adm-cal [data-vc-date-btn] { width: 100%; max-width: 40px; min-height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 500 14px/1 var(--font); cursor: pointer; }
+@media (hover: hover) {
+  .adm-cal [data-vc-date-btn]:hover, .adm-cal [data-vc="month"]:hover, .adm-cal [data-vc="year"]:hover, .adm-cal [data-vc-arrow]:hover { background: var(--sunken); }
+}
+.adm-cal [data-vc-date-month="prev"] [data-vc-date-btn], .adm-cal [data-vc-date-month="next"] [data-vc-date-btn] { color: var(--muted); opacity: 0.55; }
+.adm-cal [data-vc-date-today] [data-vc-date-btn] { box-shadow: inset 0 0 0 1px var(--accent); }
+.adm-cal [data-vc-date-selected] [data-vc-date-btn], .adm-cal [data-vc-date-selected] [data-vc-date-btn]:hover { background: var(--accent); color: var(--on-accent); opacity: 1; }
+.adm-cal [data-vc-date-disabled] [data-vc-date-btn] { color: var(--muted); opacity: 0.3; cursor: default; }
+.adm-cal [data-vc-months-month], .adm-cal [data-vc-years-year] { background: transparent; color: var(--ink); font-family: var(--font); }
+.adm-cal [data-vc-months-month][aria-selected="true"], .adm-cal [data-vc-years-year][aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+
+.adm-cal [data-vc="time"] { gap: 12px; margin-top: 8px; padding-top: 8px; border-color: var(--line); }
+.adm-cal [data-vc-time-input="hour"], .adm-cal [data-vc-time-input="minute"] { width: 2.5rem; }
+.adm-cal [data-vc-time-input="hour"] { margin-right: 0.6rem; }
+.adm-cal [data-vc-time-input="hour"]::after { right: -0.45rem; }
+.adm-cal [data-vc-time-input] input { min-height: 40px; border-radius: 10px; background: var(--sunken); color: var(--ink); font: 650 18px/1 var(--font); }
+.adm-cal [data-vc-time="keeping"] { width: auto; min-width: 42px; min-height: 32px; margin: 0 0 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font: 700 12px/1 var(--font); }
+.adm-cal [data-vc-time-range]::before, .adm-cal [data-vc-time-range]::after { display: none; }
+.adm-cal [data-vc-time-range] input { height: 28px; background: transparent; }
+.adm-cal [data-vc-time-range] input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+.adm-cal [data-vc-time-range] input::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; border: 3px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.adm-cal [data-vc-time-range] input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+.adm-cal [data-vc-time-range] input::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+@media (max-height: 700px) {
+  .adm-cal { min-height: 260px; }
+  .adm-cal [data-vc-date-btn] { min-height: 31px; }
+}
+
+/* ---------- Google's folder window: always centred ---------- */
+.picker-dialog-bg { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important; }
+.picker-dialog { position: fixed !important; top: 50% !important; right: auto !important; bottom: auto !important; left: 50% !important; box-sizing: border-box; max-width: calc(100vw - 16px) !important; max-height: calc(100vh - 16px) !important; max-height: calc(100dvh - 16px) !important; margin: 0 !important; overflow: hidden; border-radius: 12px; transform: translate(-50%, -50%) !important; }
+.picker-dialog-content, .picker-dialog iframe { max-width: 100% !important; max-height: calc(100dvh - 40px) !important; }
+@media (max-width: 599px) {
+  .picker-dialog { width: calc(100vw - 16px) !important; height: calc(100dvh - 32px) !important; padding: 6px !important; }
+  .picker-dialog-content, .picker-dialog iframe { width: 100% !important; height: 100% !important; }
+}

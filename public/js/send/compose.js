@@ -1,7 +1,7 @@
 /*
  * Purpose: the sender's main screen before sending: name and message, the file area with its scrolling list, what could not be added, and
  *   the Send button. On a wide screen the words are on the left and the files on the right, in two columns of the same height.
- * Added: v1.3.0 (Layout A in v1.3.1; the two-column card and the scrolling list in v1.3.2)
+ * Added: v1.3.0 (Layout A in v1.3.1; the two-column card and the scrolling list in v1.3.2; the contact line in v1.3.3)
  * Notes: it draws from the link's PUBLIC view and a `session` object the page owns (`name`, `message`, `items`, `lost`, `refused`, `open`).
  *   It never talks to the Worker: every action is a callback. The list is redrawn by `refresh()`, which keeps its scroll position, so typing
  *   is never interrupted and removing a file does not jump. The list scrolls inside its own box; there is no "show more".
@@ -13,6 +13,7 @@ import { fileKind } from './files.js';
 import { thumbFor } from './thumbs.js';
 import { refusedCards } from './problems.js';
 import { whenText } from './view-state.js';
+import { CONTACT_URL } from './creator.js';
 
 export const KIND_ICON = { image: 'image', video: 'film', audio: 'music', pdf: 'file-lines', text: 'file-lines', other: 'file' };
 
@@ -139,7 +140,10 @@ export function renderCompose(host, t, view, { lang, session, onPick, onRemove, 
   });
 
   const until = view.expires ? formatDay(view.expires, lang) : '';
-  const left = view.device ? Math.max(0, view.device.max - view.device.used) : 0;
+  // v1.3.3: what this device may still send, by the total limit and by the hourly one; the hourly one is only mentioned when it is close.
+  const remaining = (limit) => (limit ? Math.max(0, limit.max - limit.used) : Infinity);
+  const left = Math.min(remaining(view.device), remaining(view.hour));
+  const sayLeft = Boolean(view.device) || left <= 3;
   const section = el(
     'section',
     { class: 'snd-app snd-grid snd-compose', 'aria-labelledby': 'snd-title' },
@@ -153,8 +157,9 @@ export function renderCompose(host, t, view, { lang, session, onPick, onRemove, 
         'div',
         { class: 'snd-hints' },
         el('p', { text: limitsLine(t, limits) }),
-        view.device ? el('p', { text: t('send.deviceLeft', { left, max: view.device.max }) }) : null,
+        sayLeft && left < Infinity ? el('p', { text: t(left === 1 ? 'send.deviceLeftOne' : 'send.deviceLeft', { left }) }) : null,
         until ? el('p', { text: t('send.until', { date: until }) }) : null,
+        el('p', { class: 'snd-help' }, `${t('send.help')} `, el('a', { href: CONTACT_URL, target: '_blank', rel: 'noopener noreferrer', text: CONTACT_URL.replace('https://', '') })),
         view.opensAt ? el('p', { text: t('send.opens', { date: whenText(view.opensAt, lang) }) }) : null,
         kept,
       ),

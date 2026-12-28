@@ -1,6 +1,8 @@
 /*
  * Purpose: the admin panel: the shell (header, section navigation), cards, lists, the link rows with their tabs, the link editor, the
- *   open-time chips, the date popup, the menu and folder sheets, the share sheet, Drive accounts, the Bin and Analytics.
+ *   open-time chips, the menu and folder sheets, the share sheet, the Bin and the account page. The editor's top bar and dropdown are
+ *   in admin-editor.css, the date popup and Google's folder window in admin-picker.css, Drive in admin-drive.css, Analytics in
+ *   admin-stats.css (split in v1.3.3).
  * Added: v1.2.0 (redesigned in v1.2.1: side column on wide screens, tab bar on phones, Active and Archived tabs, tinted states; the
  *   compact editor without preview, accounts, Bin and Analytics in v1.3.2)
  * Notes: class prefix adm- (hub.css keeps the sign-in and PIN screens). Mobile first. The navigation is a bar fixed to the bottom with
@@ -72,13 +74,20 @@
 .adm-card-flat { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .adm-person { display: grid; gap: 2px; min-width: 0; }
 .adm-person-row { display: flex; align-items: center; gap: 14px; }
-.adm-avatar { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 18px; font-weight: 650; }
+.adm-avatar { display: inline-flex; flex: 0 0 auto; position: relative; align-items: center; justify-content: center; overflow: hidden; width: var(--avatar, 46px); height: var(--avatar, 46px); border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: calc(var(--avatar, 46px) * 0.4); font-weight: 650; line-height: 1; }
+.adm-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .adm-list { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .adm-row { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 12px 8px 12px 16px; }
 .adm-row + .adm-row { border-top: 1px solid var(--line); }
 .adm-row-main { min-width: 0; }
 .adm-row-icon { display: inline-flex; flex: 0 0 auto; color: var(--muted); }
 .adm-row .ui-iconbtn { margin-left: auto; }
+.adm-row .adm-grow { flex: 1 1 auto; }
+/* v1.3.3: saved addresses while the allow-list is switched off */
+.adm-list.is-muted .adm-row-main { opacity: 0.5; }
+[aria-labelledby="allow-title"] > * + * { margin-top: 10px; }
+[aria-labelledby="allow-title"] .adm-list { margin-bottom: 0; }
+[aria-labelledby="allow-title"].is-busy { opacity: 0.6; pointer-events: none; }
 .adm-pill { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--sunken); font-size: 12px; font-weight: 650; vertical-align: middle; }
 .adm-link-meta .adm-pill { margin-left: 0; }
 .adm-pill-ok, .adm-pill-ready { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
@@ -100,6 +109,8 @@
 
 /* ---------- the Links view ---------- */
 .adm-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
+.adm-tabrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.adm-binbtn { flex: none; color: var(--muted); }
 .adm-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--sunken); }
 .adm-tab {
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
@@ -108,6 +119,8 @@
 .adm-tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 .adm-tab-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .adm-new { min-height: 44px; }
+/* v1.3.3: a narrow phone keeps tabs, bin and "new" on one line */
+@media (max-width: 419px) { .adm-new-text { display: none; } .ui-btn.adm-new { width: 44px; padding: 0; justify-content: center; } }
 .adm-links { margin-top: 0; display: grid; gap: 2px; }
 /* v1.3.0: the whole row is one surface (hover, keyboard focus and press tint all of it, with the buttons on the right inside it) and the
    padding is the same on every side, so the list no longer looks lopsided. */
@@ -194,7 +207,9 @@
 .adm-editor .adm-switch-text .ui-hint { margin: 0; }
 .adm-editor .adm-seg { margin: 0; gap: 6px; }
 .adm-editor .adm-seg-item span { min-height: 36px; padding: 0 13px; font-size: 14px; }
-.adm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.adm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; align-items: start; }
+.adm-two > * { min-width: 0; }
+.adm-two select, .adm-two input { width: 100%; }
 .adm-textarea { min-height: 62px; padding: 9px 12px; resize: vertical; }
 .adm-plain { text-transform: none; letter-spacing: 0; }
 .adm-address { display: flex; align-items: center; gap: 6px; }
@@ -212,14 +227,7 @@
 .adm-ends strong { font-size: 17px; }
 .adm-ends-label { color: var(--muted); font-size: 12.5px; }
 .adm-inline { justify-self: start; }
-.adm-savebar {
-  position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  margin: 12px 0 0; padding: 10px 0; background: var(--bg); border-top: 1px solid var(--line);
-}
-.adm-savebar .adm-status { flex: 1 1 160px; margin: 0; }
-.adm-savebar .ui-actions { margin: 0 0 0 auto; }
 @media (min-width: 900px) {
-  .adm-savebar { bottom: 0; }
   .adm-editor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -256,30 +264,8 @@
 .adm-units { display: inline-flex; flex: none; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; }
 .adm-units button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
 .adm-units button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 650; }
-.adm-datesheet { display: grid; justify-items: center; gap: 8px; }
-.adm-datesheet .adm-sheet-actions { justify-self: stretch; margin-top: 4px; }
-.adm-datesheet .adm-sheet-actions .ui-btn { flex: 1 1 0; min-height: 44px; }
-.adm-cal { display: flex; justify-content: center; max-width: 100%; min-height: 300px; }
-.adm-cal-when { margin: 0; font-weight: 600; }
 .adm-chip-date { display: inline-flex; grid-column: 1 / -1; align-items: center; justify-content: center; gap: 7px; }
 .adm-tiles .adm-chip.adm-chip-date { min-height: 40px; }
-@media (max-height: 640px) { .flatpickr-day { height: 32px; line-height: 32px; } .adm-cal { min-height: 260px; } }
-.flatpickr-calendar.inline { top: 0; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: none; }
-.flatpickr-months .flatpickr-month, .flatpickr-current-month .flatpickr-monthDropdown-months, .flatpickr-current-month input.cur-year, span.flatpickr-weekday, .flatpickr-weekdays { background: transparent; color: var(--ink); fill: var(--ink); }
-.flatpickr-current-month .flatpickr-monthDropdown-months option { background: var(--surface); }
-.flatpickr-months .flatpickr-prev-month, .flatpickr-months .flatpickr-next-month { color: var(--ink); fill: var(--ink); }
-.flatpickr-day { color: var(--ink); }
-.flatpickr-day:hover, .flatpickr-day:focus { border-color: var(--sunken); background: var(--sunken); }
-.flatpickr-day.today { border-color: var(--accent); }
-.flatpickr-day.selected, .flatpickr-day.selected:hover, .flatpickr-day.selected:focus { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.flatpickr-day.flatpickr-disabled, .flatpickr-day.flatpickr-disabled:hover, .flatpickr-day.prevMonthDay, .flatpickr-day.nextMonthDay { color: var(--muted); opacity: 0.45; }
-.flatpickr-calendar.hasTime .flatpickr-time { border-top: 1px solid var(--line); }
-.flatpickr-time input, .flatpickr-time .flatpickr-time-separator, .flatpickr-time .flatpickr-am-pm { color: var(--ink); }
-.flatpickr-time input:hover, .flatpickr-time input:focus, .flatpickr-time .flatpickr-am-pm:hover, .flatpickr-time .flatpickr-am-pm:focus { background: var(--sunken); }
-.numInputWrapper span { border-color: var(--line); }
-.numInputWrapper span.arrowUp::after { border-bottom-color: var(--muted); }
-.numInputWrapper span.arrowDown::after { border-top-color: var(--muted); }
-
 /* ---------- v1.3.1: menu beside its button, copy tick, share sheet ---------- */
 .adm-pop { position: fixed; z-index: 60; width: 236px; max-height: calc(100vh - 16px); overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.16); }
 .adm-pop .adm-menu-item { min-height: 40px; gap: 10px; padding: 4px 8px; }
@@ -291,41 +277,11 @@
 .adm-share .adm-qr { padding: 14px; border-radius: 18px; }
 .adm-share-address { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 48px; padding: 2px 4px 2px 14px; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
 .adm-share-url { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.adm-secret { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 .adm-share-actions { display: flex; gap: 10px; width: 100%; }
 .adm-share-actions .ui-btn { flex: 1 1 0; min-height: 48px; }
 
-/* ---------- v1.3.2: Google's folder window kept inside the screen. Its size is set in its own inline style, so these need !important. ---------- */
-.picker-dialog { max-width: calc(100vw - 16px) !important; max-height: calc(100vh - 16px) !important; max-height: calc(100dvh - 16px) !important; }
-.picker-dialog-content, .picker-dialog iframe { max-width: 100% !important; max-height: calc(100dvh - 40px) !important; }
-@media (max-width: 599px) {
-  .picker-dialog { position: fixed !important; top: 8px !important; right: 8px !important; bottom: auto !important; left: 8px !important; width: auto !important; box-sizing: border-box; padding: 6px !important; }
-  .picker-dialog-content, .picker-dialog iframe { width: 100% !important; height: calc(100dvh - 40px) !important; }
-}
-
-/* ---------- v1.3.2: Drive accounts and folders ---------- */
-.adm-intro { margin-bottom: 12px; }
-.adm-account { margin-bottom: 14px; }
-.adm-account-head { display: flex; align-items: center; gap: 12px; }
-.adm-account-head p { margin: 0; }
-.adm-account-head .adm-pill { margin: 2px 0 0; }
-.adm-account-head .adm-avatar { width: 40px; height: 40px; }
-.adm-quota { display: grid; gap: 6px; }
-.adm-folders { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; list-style: none; }
-.adm-folderrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px 8px 10px 12px; }
-.adm-folderrow + .adm-folderrow { border-top: 1px solid var(--line); }
-.adm-folderrow.is-default { background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.adm-folderrow > .adm-row-icon { padding-top: 2px; }
-.adm-folderrow > .adm-row-main { display: grid; flex: 1 1 180px; justify-items: start; gap: 1px; }
-.adm-folderrow .adm-person-name { font-size: 15px; }
-.adm-path { font-size: 13px; }
-.adm-folderid { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 0; border: 0; background: transparent; color: var(--muted); font: 12px/1.4 var(--mono); cursor: pointer; }
-.adm-folderid span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adm-folderactions { display: flex; align-items: center; margin-left: auto; }
-.adm-account-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
-.adm-account-foot .ui-hint { flex: 1 1 200px; margin: 0; }
-
 /* ---------- v1.3.2: the Bin ---------- */
-.adm-binlink { margin-top: 4px; }
 .adm-bin-all { margin: 10px 0; }
 .adm-binrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; }
 .adm-binrow + .adm-binrow { border-top: 1px solid var(--line); }
@@ -333,28 +289,6 @@
 .adm-binrow .adm-link-url { margin: 0; padding: 0; }
 .adm-binrow .ui-actions { margin: 0; }
 
-/* ---------- v1.3.2: Analytics ---------- */
-.adm-tiles6 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-@media (min-width: 1000px) { .adm-tiles6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-.adm-tile { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.adm-tile span { color: var(--muted); font-size: 12px; }
-.adm-tile strong { overflow: hidden; font-size: 19px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.adm-tile[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-.adm-view .adm-block + .adm-block { margin-top: 12px; }
-.adm-editor .adm-block + .adm-block { margin-top: 0; }
-.adm-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; }
-.adm-chart svg { display: block; width: 100%; height: 180px; }
-.adm-chart-scale { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
-.adm-chart-days { display: flex; grid-column: 2; justify-content: space-between; color: var(--muted); font-size: 11px; }
-.adm-chart-bar { fill: var(--accent); }
-.adm-chart-hit { fill: transparent; }
-.adm-chart g:hover .adm-chart-hit { fill: var(--sunken); }
-.adm-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.adm-statlist { margin: 0; padding: 0; list-style: none; }
-.adm-statlist li { display: grid; gap: 1px; padding: 8px 0; }
-.adm-statlist li + li { border-top: 1px solid var(--line); }
-.adm-statname { font-weight: 600; overflow-wrap: anywhere; }
-.adm-checks { display: grid; gap: 2px; }
-.adm-check { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
-.adm-check input { width: 18px; height: 18px; accent-color: var(--accent); }
-.adm-secret { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+
+/* v1.3.3: on a phone, messages appear above the section bar, not on it */
+@media (max-width: 899px) { body:has(.adm-nav) .ui-toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }

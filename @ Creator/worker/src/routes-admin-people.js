@@ -10,7 +10,7 @@
 import { readJson, isText } from './body.js';
 import { randomCode } from './crypto-util.js';
 import { POLICY } from './admin-policy.js';
-import { adminHandle, adminOnly, requireAdmin } from './admin-auth.js';
+import { adminHandle, adminOnly, cleanPhoto, requireAdmin } from './admin-auth.js';
 import { INVITE_ALPHABET, INVITE_LENGTH, formatInvite, inviteKey } from './invites.js';
 import { hashDoorPath, isValidDoorPath } from './admin-secrets.js';
 import { sameSecret } from './secret-compare.js';
@@ -59,7 +59,7 @@ async function listAdmins(ctx) {
   const admins = [];
   for (const [sub, record] of Object.entries(all)) {
     if (!record || typeof record !== 'object') continue;
-    admins.push({ hid: await adminHandle(ctx.env.SESSION_KEY, sub), n: record.n || '', l: record.l || '', c: record.c || 0, t: record.t || 0, me: sub === admin.sub });
+    admins.push({ hid: await adminHandle(ctx.env.SESSION_KEY, sub), n: record.n || '', l: record.l || '', p: cleanPhoto(record.p), c: record.c || 0, t: record.t || 0, me: sub === admin.sub });
   }
   admins.sort((a, b) => a.c - b.c);
   return { ok: true, admins };

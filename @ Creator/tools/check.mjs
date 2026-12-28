@@ -184,6 +184,7 @@ const LEFTOVERS_V121 = [
   [`${CREATOR}/worker/v1.2.0`, 'old Worker files live in "@ Creator/worker/history/" since v1.2.1'],
   ['tools', 'the gate and the other tools moved to "@ Creator/tools/" in v1.3.2'],
   ['tests', 'the site tests moved to "@ Creator/tests/site/" in v1.3.2'],
+  ['public/vendor/flatpickr', 'the date popup uses public/vendor/vanilla-calendar since v1.3.3'],
 ];
 const LEFTOVERS = [
   'worker', 'tests/helpers', 'tools/make-pin-hash.mjs', 'tests/tokens.test.mjs', 'tests/lockout.test.mjs', 'tests/limits.test.mjs',

@@ -88,5 +88,14 @@ export function tally(send) {
   return { files, bytes };
 }
 
+/**
+ * v1.3.3: how many sends a device started in the last hour (`times` = the stored start times), and when the next one is free when it is
+ * at `max`. @returns {{used: number, again: number}} `again` is 0 while the device may still send
+ */
+export function hourUse(times, now, max) {
+  const recent = Object.values(times || {}).filter((t) => Number.isInteger(t) && t > now - 3600).sort((a, b) => a - b);
+  return { used: recent.length, again: max > 0 && recent.length >= max ? recent[recent.length - max] + 3600 : 0 };
+}
+
 /** v1.3.2: the day (`2026-12-24`) in the owner's time zone, the key of every statistic. */
 export const dayOf = (nowSec, timeZone) => stamp(nowSec, timeZone).slice(0, 10);

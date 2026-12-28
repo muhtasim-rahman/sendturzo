@@ -59,12 +59,16 @@ async function driveJson(ctx, accountId, token, path, init = {}) {
   }
 }
 
-/** @returns {Promise<{limit: number|null, usage: number}>} limit is null for an account with unlimited storage */
-export async function storageQuota(ctx, accountId, token) {
-  const data = await driveJson(ctx, accountId, token, '/about?fields=storageQuota');
+/**
+ * Storage and (v1.3.3) the account's own name and photo, in one call. The `drive.file` scope may read its own `about`.
+ * @returns {Promise<{quota: {limit: number|null, usage: number}, name: string, photo: string}>} limit is null for unlimited storage
+ */
+export async function driveAbout(ctx, accountId, token) {
+  const data = await driveJson(ctx, accountId, token, '/about?fields=storageQuota,user(displayName,photoLink)');
   const quota = (data && data.storageQuota) || {};
+  const user = (data && data.user) || {};
   const number = (value) => (typeof value === 'string' && /^\d{1,18}$/.test(value) ? Number(value) : null);
-  return { limit: number(quota.limit), usage: number(quota.usage) ?? 0 };
+  return { quota: { limit: number(quota.limit), usage: number(quota.usage) ?? 0 }, name: typeof user.displayName === 'string' ? user.displayName : '', photo: typeof user.photoLink === 'string' ? user.photoLink : '' };
 }
 
 /** The folder with this id if the app may use it, else null. */

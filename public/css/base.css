@@ -92,3 +92,9 @@ a { color: var(--accent); text-underline-offset: 3px; }
   body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   input, textarea, .adm-code, .snd-pv-code { -webkit-user-select: text; user-select: text; }
 }
+
+/* v1.3.3: while a popup is open (core/scroll-lock.js) the page behind does not scroll, and a popup's own scroll stops at its end. */
+html.is-locked, html.is-locked body { overflow: hidden; }
+html.is-locked { overscroll-behavior: none; }
+html.is-locked .ui-sb { display: none; }
+.ui-sheet, .adm-pop, .adm-pop-list { overscroll-behavior: contain; }

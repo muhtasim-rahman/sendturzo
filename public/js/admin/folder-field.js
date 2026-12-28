@@ -1,18 +1,19 @@
 /*
- * Purpose: "where files go" in the link form: one list to choose from (the default folder, or a saved folder of any connected account),
- *   and two buttons to add a folder.
- * Added: v1.3.2
- * Notes: the folder lists come from the Drive status (routes-admin-drive.js). A folder picked in Google's window is put on that account's
- *   list, so it can be chosen again next time. A link on "Default folder" follows the default; a link with its own folder keeps its account.
+ * Purpose: "where files go" in the link form: one dropdown of the default folder and every saved folder, grouped by the Drive account
+ *   it lives in.
+ * Added: v1.3.2 (its own dropdown in v1.3.3; adding folders moved to the Drive page)
+ * Notes: the folder lists come from the Drive status (routes-admin-drive.js). On a wide screen the list opens under the button, on a
+ *   phone as a sheet. A search box appears when there are more than six folders. A link on "Default folder" follows the default; a link
+ *   with its own folder keeps its account. `folderTitle` is the one way a folder's name is written in the panel.
  */
-import { el, fill, toast } from '../core/ui.js';
+import { el, fill, openSheet } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, driveFolder, driveStatus } from '../core/api.js';
-import { chooseFolder } from './folder-chooser.js';
-import { openFolderSheet } from './folder-sheet.js';
+import { ApiError, driveStatus } from '../core/api.js';
+import { avatar } from './avatar.js';
+import { closePopover, isWide, popover, popoverAnchor } from './popover.js';
 
 export const folderTitle = (folder, fallback) => (folder.label ? `${folder.label} (${folder.name || fallback})` : folder.name || fallback);
-const keyOf = (value) => (value ? `${value.account || ''}|${value.id}` : '');
+export const accountName = (account, fallback) => account.name || account.email || fallback;
 
 /**
  * @param {{value: {id: string, name: string, account?: string}|null, onChange: (value: object|null) => void}} options
@@ -22,36 +23,84 @@ export function folderField(ctx, api, { value, onChange }) {
   const { t } = ctx;
   let current = value;
   let accounts = [];
-  const select = el('select', { id: 'lf-folder', class: 'ui-input adm-plain', 'aria-label': t('admin.links.groupFolder') });
+  let loaded = false;
+  const trigger = el('button', { id: 'lf-folder', class: 'adm-select', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' });
 
-  function paint() {
-    const main = accounts.find((a) => a.isDefault);
-    const mainFolder = main?.folders.find((f) => f.isDefault);
-    const options = [el('option', { value: '', text: mainFolder ? t('admin.links.folderDefaultNamed', { name: folderTitle(mainFolder, t('admin.drive.unnamed')) }) : t('admin.links.folderDefault') })];
-    let found = !current;
-    const groups = accounts
-      .filter((a) => a.folders.length)
-      .map((a) =>
-        el(
-          'optgroup',
-          { label: a.email || t('admin.drive.account') },
-          a.folders.map((f) => {
-            const key = keyOf({ account: a.id, id: f.id });
-            const same = current && current.id === f.id && (current.account || main?.id) === a.id;
-            found ||= Boolean(same);
-            return el('option', { value: key, selected: same ? true : null, text: folderTitle(f, t('admin.drive.unnamed')) });
-          }),
-        ),
-      );
-    if (!found) options.push(el('option', { value: keyOf(current), selected: true, text: current.name || t('admin.drive.unnamed') }));
-    fill(select, options, groups);
+  const main = () => accounts.find((a) => a.isDefault);
+  const mainFolder = () => main()?.folders.find((f) => f.isDefault);
+  const defaultLabel = () => {
+    const folder = mainFolder();
+    return folder ? t('admin.links.folderDefaultNamed', { name: folderTitle(folder, t('admin.drive.unnamed')) }) : t('admin.links.folderDefault');
+  };
+  /** The account and folder a value names, when the lists are loaded. */
+  function find(wanted) {
+    if (!wanted) return null;
+    for (const a of accounts) {
+      const folder = a.folders.find((f) => f.id === wanted.id && (wanted.account || main()?.id) === a.id);
+      if (folder) return { a, folder };
+    }
+    return null;
   }
 
-  select.addEventListener('change', () => {
-    const [account, id] = select.value.split('|');
-    if (!select.value) current = null;
-    else current = { id, account, name: select.selectedOptions[0].textContent };
+  function paint() {
+    const hit = find(current);
+    const title = !current ? defaultLabel() : hit ? folderTitle(hit.folder, t('admin.drive.unnamed')) : current.name || t('admin.drive.unnamed');
+    const account = current ? hit?.a : main();
+    fill(
+      trigger,
+      account ? avatar(account, 32) : el('span', { class: 'adm-select-icon' }, icon('folder', { size: 16 })),
+      el('span', { class: 'adm-select-text' }, el('span', { class: 'adm-select-title', text: title }), el('span', { class: 'adm-muted', text: account ? accountName(account, t('admin.drive.account')) : loaded ? '' : t('admin.links.folderLoading') })),
+      icon('chevron-down', { size: 13 }),
+    );
+  }
+
+  function choose(next) {
+    current = next;
     onChange(current);
+    paint();
+  }
+
+  function list(close) {
+    const items = el('div', { class: 'adm-options', role: 'listbox', 'aria-label': t('admin.links.groupFolder') });
+    const option = (selected, iconName, title, sub, pick) =>
+      el('button', { class: 'adm-option', type: 'button', role: 'option', 'aria-selected': String(selected), on: { click: () => { close(); pick(); trigger.focus({ preventScroll: true }); } } }, el('span', { class: 'adm-option-icon' }, icon(iconName, { size: 16 })), el('span', { class: 'adm-option-text' }, el('span', { class: 'adm-option-title', text: title }), sub ? el('span', { class: 'adm-muted', text: sub }) : null), selected ? icon('check', { size: 14 }) : null);
+    function paintItems(query = '') {
+      const q = query.trim().toLowerCase();
+      const groups = accounts.map((a) => {
+        const owner = accountName(a, t('admin.drive.account'));
+        const rows = a.folders.filter((f) => !q || `${f.label} ${f.name} ${f.path} ${owner} ${a.email}`.toLowerCase().includes(q));
+        if (!rows.length) return null;
+        return el(
+          'div',
+          { role: 'group', 'aria-label': owner },
+          el('p', { class: 'adm-options-head' }, avatar(a, 20), el('span', { text: a.name ? `${a.name} · ${a.email}` : owner })),
+          rows.map((f) => {
+            const selected = Boolean(current && current.id === f.id && (current.account || main()?.id) === a.id);
+            return option(selected, 'folder', folderTitle(f, t('admin.drive.unnamed')), f.path, () => choose({ id: f.id, account: a.id, name: f.name }));
+          }),
+        );
+      });
+      const found = groups.filter(Boolean);
+      fill(items, q ? null : option(!current, 'circle-check', defaultLabel(), t('admin.links.folderDefaultHint'), () => choose(null)), found, q && !found.length ? el('p', { class: 'adm-muted adm-options-none', text: t('admin.drive.noMatch') }) : null);
+    }
+    paintItems();
+    const total = accounts.reduce((sum, a) => sum + a.folders.length, 0);
+    const search = total > 6 ? el('input', { class: 'ui-input adm-plain', type: 'search', placeholder: t('admin.drive.search'), 'aria-label': t('admin.drive.search'), autocomplete: 'off' }) : null;
+    search?.addEventListener('input', () => paintItems(search.value));
+    const manage = el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact adm-options-manage', type: 'button', on: { click: () => { close(); api.go('drive'); } } }, icon('cloud', { size: 14 }), t('admin.links.folderManage'));
+    return el('div', { class: 'adm-pop-list' }, search, items, manage);
+  }
+
+  trigger.addEventListener('click', () => {
+    if (popoverAnchor() === trigger) return closePopover();
+    if (isWide()) {
+      let open = null;
+      open = popover(trigger, list(() => open.close()), { match: true });
+      return undefined;
+    }
+    let sheet = null;
+    sheet = openSheet({ title: t('admin.links.groupFolder'), body: list(() => sheet.close()), closeLabel: t('common.close') });
+    return undefined;
   });
 
   async function load() {
@@ -60,41 +109,13 @@ export function folderField(ctx, api, { value, onChange }) {
       accounts = status.accounts || [];
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
-      accounts = []; // the current choice stays selectable
+      accounts = []; // the current choice stays
     }
+    loaded = true;
     paint();
   }
 
-  /** The account of the chosen folder, else the default one. */
-  const account = () => current?.account || accounts.find((a) => a.isDefault)?.id || '';
-  async function use(folder, owner) {
-    current = { id: folder.id, name: folder.name, account: owner };
-    onChange(current);
-    await load();
-  }
-
-  async function pick() {
-    try {
-      const owner = account();
-      const picked = await chooseFolder(ctx, api, owner);
-      if (!picked) return;
-      await api.callAdmin((token) => driveFolder(token, { id: picked.id, ...(owner ? { account: owner } : {}), makeDefault: false }));
-      await use(picked, owner);
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) toast(t('admin.drive.folderUnavailable'), { ms: 5000 });
-    }
-  }
-  const create = () => {
-    const owner = account();
-    openFolderSheet(ctx, api, { account: owner, makeDefault: false, onCreated: (folder) => use(folder, owner) });
-  };
-
   paint();
   load();
-  return el(
-    'div',
-    { class: 'adm-folderfield' },
-    select,
-    el('div', { class: 'ui-actions' }, el('button', { class: 'ui-btn ui-btn-compact', type: 'button', on: { click: pick } }, icon('folder-open', { size: 14 }), t('admin.links.folderPick')), el('button', { class: 'ui-btn ui-btn-compact', type: 'button', on: { click: create } }, icon('folder-plus', { size: 14 }), t('admin.drive.newFolder'))),
-  );
+  return el('div', { class: 'adm-folderfield' }, trigger);
 }

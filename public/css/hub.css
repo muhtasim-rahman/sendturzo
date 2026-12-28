@@ -64,3 +64,7 @@
 .adm-step-links { display: flex; gap: 16px; min-height: 0; }
 .adm-gate { width: 100%; }
 .adm-steps .adm-gsi { margin: 4px 0 0; }
+
+/* v1.3.3: the hint under a refused Google sign-in */
+.adm-signin-hint { margin: 6px 0 0; text-align: center; }
+.adm-signin-hint[hidden] { display: none; }

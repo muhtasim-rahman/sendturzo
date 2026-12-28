@@ -1,7 +1,7 @@
 /*
  * Purpose: the "Admins" section of the admin panel: the list (name, masked email, last active), removing an admin, and
  *   creating a single-use invite code shown once in a sheet with a copy button.
- * Added: v1.1.0 (the secret admin address in the invite sheet in v1.3.2)
+ * Added: v1.1.0 (the secret admin address in the invite sheet in v1.3.2; profile photos in v1.3.3)
  * Notes: every call goes through `callAdmin` from app.js, so an ended session locks the panel. The page only ever sees masked
  *   emails and opaque admin handles. Removing someone asks for confirmation; you cannot remove yourself or the last admin
  *   (the Worker refuses it too). The secret address is shown with its middle hidden; the copy button gives all of it.
@@ -10,6 +10,7 @@ import { el, skeleton, errorView, openSheet, confirmSheet, announce, toast } fro
 import { icon } from '../core/icons.js';
 import { ApiError, createInvite, listAdmins, removeAdmin } from '../core/api.js';
 import { formatRelative } from '../core/format.js';
+import { avatar } from './avatar.js';
 
 /** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function, onMe: (me: object) => void}} options */
 export function mountPeople(ctx, host, { callAdmin, onMe }) {
@@ -36,9 +37,10 @@ export function mountPeople(ctx, host, { callAdmin, onMe }) {
     return el(
       'li',
       { class: 'adm-row' },
+      avatar({ name: admin.n, email: admin.l, photo: admin.p }, 36),
       el(
         'div',
-        { class: 'adm-row-main' },
+        { class: 'adm-row-main adm-grow' },
         el('p', { class: 'adm-person-name' }, admin.n || t('admin.account.signedIn'), admin.me ? el('span', { class: 'adm-you', text: ` (${t('admin.admins.you')})` }) : null),
         el('p', { class: 'adm-muted', text: [admin.l, when].filter(Boolean).join('  ·  ') }),
       ),

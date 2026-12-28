@@ -65,6 +65,10 @@
       "device_full": {
         "title": "You have reached the limit",
         "text": "This device has sent as many times as this link allows."
+      },
+      "device_wait": {
+        "title": "You have reached the limit",
+        "text": "This device has sent as many times as this link allows in one hour. You can send again after {time}."
       }
     },
     "errors": {
@@ -238,7 +242,7 @@
     "resumedToast": "Carrying on where you left off",
     "addMore": "Add more",
     "countdown": "Time left: {time}",
-    "deviceLeft": "This device can send {left} of {max} more times.",
+    "deviceLeft": "You can send {left} more times.",
     "drop": {
       "title": "Drop to add",
       "text": "Photos, videos, documents, anything"
@@ -264,7 +268,9 @@
       "button": "What is saved with a send",
       "device": "Your browser also keeps a random ID, used only to count visits and to apply a per-device send limit. A keyed fingerprint of it is stored, never the ID itself.",
       "link": "Read the privacy policy"
-    }
+    },
+    "deviceLeftOne": "You can send 1 more time.",
+    "help": "Need help?"
   },
   "error": {
     "title": "Something went wrong",

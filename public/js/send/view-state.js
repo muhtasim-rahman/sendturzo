@@ -1,7 +1,7 @@
 /*
  * Purpose: the small screens of the sender's page that are not about files: a link that cannot be used (invalid, expired, paused, stopped, full,
  *   not open yet, this device's limit reached) and the passcode question.
- * Added: v1.3.0 (rebuilt in v1.3.2: the passcode question is a real form a password manager can save)
+ * Added: v1.3.0 (rebuilt in v1.3.2: the passcode question is a real form a password manager can save; the hourly limit in v1.3.3)
  * Notes: the words never say more than the link's public state allows: an archived link looks "stopped", an unknown or removed code looks
  *   "invalid". Dates are written in the page language with Latin digits (open decision O-03). The passcode form carries the link's address as
  *   a hidden user name, so a browser's password manager can keep one passcode per link; where the browser has PasswordCredential it is asked
@@ -10,7 +10,7 @@
 import { el, clear } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 
-const STATE_ICONS = { invalid: 'link-slash', expired: 'clock', paused: 'pause', stopped: 'stop', full: 'user-group', scheduled: 'calendar-days', device_full: 'mobile-screen' };
+const STATE_ICONS = { invalid: 'link-slash', expired: 'clock', paused: 'pause', stopped: 'stop', full: 'user-group', scheduled: 'calendar-days', device_full: 'mobile-screen', device_wait: 'clock' };
 
 /** A date and time in the page language, Latin digits, the device's own time zone. */
 export function whenText(sec, lang) {
@@ -31,7 +31,7 @@ export function renderClosed(host, t, view, { lang }) {
       { class: 'snd-card snd-state', 'aria-live': 'polite' },
       el('span', { class: 'snd-badge' }, icon(STATE_ICONS[name], { size: 26 })),
       el('h1', { class: 'snd-title', text: t(`send.states.${name}.title`) }),
-      el('p', { class: 'snd-text', text: t(`send.states.${name}.text`, { date: view.opensAt ? whenText(view.opensAt, lang) : '' }) }),
+      el('p', { class: 'snd-text', text: t(`send.states.${name}.text`, { date: view.opensAt ? whenText(view.opensAt, lang) : '', time: view.again ? whenText(view.again, lang) : '' }) }),
     ),
   );
 }

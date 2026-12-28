@@ -1,0 +1,79 @@
+/*
+ * Purpose: the Analytics page: range and link filter, the number cards, the chart with its moving box, the ranked links, the filter sheet.
+ * Added: v1.3.3 (the Analytics rules were in admin.css)
+ * Notes: class prefix adm-. Mobile first: cards in three columns, six from 900px. The chart drags sideways and still lets the page scroll.
+ */
+.adm-statbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.adm-ranges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; border-radius: 12px; background: var(--sunken); }
+.adm-ranges button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: 600 13.5px/1 var(--font); white-space: nowrap; cursor: pointer; transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out); }
+.adm-ranges button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+@media (max-width: 599px) { .adm-ranges { width: 100%; } }
+.adm-statpick { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
+.adm-filterbtn { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: 600 14px/1 var(--font); cursor: pointer; }
+.adm-filterbtn > span { overflow: hidden; max-width: 220px; text-overflow: ellipsis; white-space: nowrap; }
+.adm-filterbtn > svg { flex: none; color: var(--muted); }
+.adm-filterbtn.is-set { border-color: var(--accent); color: var(--accent); }
+
+.adm-stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; transition: opacity 160ms var(--ease-out); }
+.adm-stats > * { min-width: 0; margin: 0; }
+.adm-stats.is-loading { opacity: 0.55; pointer-events: none; }
+.adm-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 420px) { .adm-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .adm-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.adm-kpi { display: grid; gap: 4px; justify-items: start; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform 100ms var(--ease-out); }
+.adm-kpi:active { transform: scale(0.98); }
+.adm-kpi[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.adm-kpi-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; font-weight: 550; }
+.adm-kpi[aria-pressed="true"] .adm-kpi-label { color: var(--accent); }
+.adm-kpi strong { overflow: hidden; max-width: 100%; font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.adm-delta { min-height: 16px; color: var(--muted); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.adm-delta.is-up, .adm-delta.is-new { color: var(--ok); }
+.adm-delta.is-down { color: var(--bad); }
+.ui-hint.adm-compare { margin: -4px 0 0; }
+
+.adm-chartbox { position: relative; min-height: 210px; border-radius: 8px; }
+.adm-chartbox:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.adm-chart-stage { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.adm-chart-stage svg { display: block; overflow: visible; }
+.adm-chart-grid { stroke: var(--line); stroke-width: 1; }
+.adm-chart-text { fill: var(--muted); font: 500 11px var(--font); font-variant-numeric: tabular-nums; }
+.adm-chart-bar { fill: var(--accent); transition: opacity 120ms var(--ease-out); }
+.adm-chart-stage.is-reading .adm-chart-bar { opacity: 0.4; }
+.adm-chart-stage.is-reading .adm-chart-bar.is-on { opacity: 1; }
+.adm-chart-area { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.adm-chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.adm-chart-guide { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.adm-chart-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.adm-tip { position: absolute; z-index: 5; min-width: 150px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); pointer-events: none; }
+.adm-tip[hidden] { display: none; }
+.adm-tip p { margin: 0; }
+.adm-tip-day { margin-bottom: 4px; font-size: 12px; font-weight: 700; }
+.adm-tip-row { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.adm-tip-row.is-main, .adm-tip-row.is-main strong { color: var(--accent); }
+.adm-tip-row strong { color: var(--ink); }
+
+.adm-ranks { display: grid; margin: 0; padding: 0; list-style: none; }
+.adm-rank { display: grid; gap: 5px; padding: 10px 0; }
+.adm-rank + .adm-rank { border-top: 1px solid var(--line); }
+.adm-rank-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.adm-rank-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.adm-rank-top strong { flex: none; font-variant-numeric: tabular-nums; }
+.adm-rank-track { display: block; height: 6px; overflow: hidden; border-radius: 999px; background: var(--sunken); }
+.adm-rank-bar { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 240ms var(--ease-out); }
+.adm-rank-line { font-size: 12.5px; }
+
+.adm-filter { display: grid; gap: 8px; }
+.adm-picks { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.adm-pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 6px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-family: var(--font); text-align: left; cursor: pointer; }
+@media (hover: hover) { .adm-pick:hover { background: var(--sunken); } }
+.adm-pick[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.adm-tick { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; border: 2px solid var(--line); border-radius: 7px; color: transparent; }
+.adm-pick[aria-pressed="true"] .adm-tick { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.adm-pick-text { display: grid; flex: 1 1 auto; min-width: 0; }
+.adm-pick-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.adm-pick-text .adm-muted { overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.adm-pick-num { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.adm-picks-none { padding: 14px; text-align: center; }
+.adm-filter-foot { position: sticky; bottom: 0; padding: 8px 0 2px; background: var(--surface); }
+.adm-filter-foot .ui-btn { width: 100%; min-height: 46px; }
+@media (prefers-reduced-motion: reduce) { .adm-rank-bar, .adm-stats { transition: none; } }

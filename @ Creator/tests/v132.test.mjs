@@ -132,7 +132,7 @@ test('public view: the report address only when the variable is a plain email', 
   assert.equal((await info(world, link.code)).body.contact, undefined);
 });
 
-test('allow list: the first entry adds the person making it, others are signed out and refused, the way back works', async () => {
+test('allow list: turning it on adds the person doing it, others are signed out and refused, the way back works', async () => {
   const world = await ready();
   assert.equal(normalizeEmail(' Someone@Example.COM '), 'someone@example.com');
   assert.equal(normalizeEmail('nope'), '');
@@ -145,7 +145,12 @@ test('allow list: the first entry adds the person making it, others are signed o
 
   world.now += 2;
   await world.relogin();
-  const added = (await world.admin('/admin/allow/add', { email: 'third@example.com' })).body;
+  // v1.3.3: adding only saves the address; the switch enforces the list.
+  const saved = (await world.admin('/admin/allow/add', { email: 'third@example.com' })).body;
+  assert.deepEqual([saved.on, saved.items.length], [false, 1]);
+  assert.equal((await world.call('/admin/admins', { bearer: session })).status, 200, 'nobody is signed out while it is off');
+  const added = (await world.admin('/admin/allow/toggle', { on: true })).body;
+  assert.equal(added.on, true);
   assert.equal(added.items.length, 2);
   assert.ok(added.items[0].me);
   assert.ok(!JSON.stringify(world.rtdb.getAt('allow')).includes('third@'), 'no address is stored');

@@ -1,17 +1,19 @@
 /*
  * Purpose: what a sender's page may ask about a link: GET /link?c=<code> answers whether it is ready, expired, paused or stopped, and
  *   the few options the sender's screen needs (passcode asked, prefilled and locked fields, required fields).
- * Added: v1.2.0 (the Turnstile site key plumbing in v1.3.0; visit counting, the per-device limit, the report address in v1.3.2)
+ * Added: v1.2.0 (the Turnstile site key plumbing in v1.3.0; visit counting, the per-device limit, the report address in v1.3.2;
+ *   the hourly limit in v1.3.3)
  * Notes: needs no sign-in, so it is deliberately small: it never returns the folder, the label, the creator or the passcode hash, and an
  *   unknown or malformed code is the same plain not_found. The code itself is the secret (about 50 bits), so asking is rate limited per
- *   address. The answer is never cached. `d` is the browser's random id (only used for a link with a per-device limit and to count
+ *   address. The answer is never cached. `d` is the browser's random id (only used for the per-device limits and to count
  *   different visitors), `v=1` marks the first look of a page load, so the page's later refreshes are not counted again.
  */
 import { POLICY } from './admin-policy.js';
 import { memoryHit } from './limits.js';
 import { missing, tooMany } from './respond.js';
-import { CODE_PATTERN, publicView } from './links.js';
-import { note, personKey } from './stats.js';
+import { CODE_PATTERN, perHourOf, publicView } from './links.js';
+import { DEVICE_ID, note, personKey } from './stats.js';
+import { hourUse } from './sends.js';
 
 async function info(ctx) {
   const hit = memoryHit('linkinfo', ctx.ip, POLICY.burst.link, 60, ctx.nowSec());
@@ -23,11 +25,23 @@ async function info(ctx) {
   const view = publicView(link, ctx.nowSec());
   const device = ctx.url.searchParams.get('d') || '';
   const first = ctx.url.searchParams.get('v') === '1';
-  const who = link.md > 0 || first ? await personKey(ctx, device) : '';
-  if (link.md > 0) {
+  const perHour = perHourOf(link);
+  const known = DEVICE_ID.test(device);
+  const who = (known && (link.md > 0 || perHour > 0)) || first ? await personKey(ctx, device) : '';
+  // Without the browser's id there is nothing to count by; the start route still enforces the limits.
+  if (link.md > 0 && known) {
     const used = Number(await ctx.db().get(`dvc/${code}/${who}`)) || 0;
     view.device = { max: link.md, used };
     if (used >= link.md && view.state === 'ready') view.state = 'device_full';
+  }
+  if (perHour > 0 && known) {
+    const now = ctx.nowSec();
+    const hour = hourUse(await ctx.db().get(`dvh/${code}/${who}`), now, perHour);
+    view.hour = { max: perHour, used: hour.used };
+    if (hour.again && view.state === 'ready') {
+      view.state = 'device_wait';
+      view.again = hour.again;
+    }
   }
   if (first) await note(ctx, code, 'v', who);
   // v1.3.2: where a sender may mail an error summary. An optional Cloudflare variable, never in the code (D-17).

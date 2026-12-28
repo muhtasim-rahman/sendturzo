@@ -2,7 +2,7 @@
  * Purpose: the sender's page /send/<code>: asks the Worker about the link, and then runs the whole send: passcode, choosing files, the queue,
  *   starting the send, uploading and the result. It keeps everything on the device so a reload or a closed tab loses nothing.
  * Added: v1.0.0 (a placeholder until v1.2.0; sending in v1.3.0; persistence in v1.3.1; new screens, the countdown, live refresh, the sent
- *   list and error summary in v1.3.2)
+ *   list and error summary in v1.3.2; a used-up device sees the limit screen, and the device-language choice, in v1.3.3)
  * Notes: this file only joins the parts in send/: compose, sending, done, view-state, resume, keeper (what is saved), run (the upload itself),
  *   preview, countdown, report, source-sheet, drop-veil, notice. The Worker answers with the link's public view only. While somebody is
  *   active the link is asked again every 30 s (core/live.js) and only a change redraws. A send that was already admitted carries on after a
@@ -30,13 +30,18 @@ import { countdownChip } from '../send/countdown.js';
 import { openSources } from '../send/source-sheet.js';
 import { dropVeil } from '../send/drop-veil.js';
 import { deviceId, deviceInfo, recallPass, rememberPass } from '../send/env.js';
+import { pickLang } from '../core/lang.js';
 
 const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 const toItem = (entry) => ({ id: entry.id || newId(), file: entry.file, handle: entry.handle || null, name: entry.file.name, size: entry.file.size, type: entry.file.type, modified: entry.file.lastModified, copy: Boolean(entry.copy) });
 const overLimit = (reason) => reason === 'too_many_files' || reason === 'too_big_total';
 const LIVE = ['running', 'paused', 'attention'];
 /** A send that was admitted before may carry on in these states. */
-const CARRY_ON = ['ready', 'full', 'device_full'];
+const CARRY_ON = ['ready', 'full', 'device_full', 'device_wait'];
+/** This device has no send left: it sees that, not the result of its last send (v1.3.3). */
+const USED_UP = ['device_full', 'device_wait'];
+/** The language a link asks for; `auto` = the sender's own device. */
+const languageOf = (view) => (view.language === 'auto' ? pickLang(navigator.languages) : view.language);
 /** Errors the sender can put right; anything else also gets the summary to pass on. */
 const OWN_FAULT = ['name_required', 'message_required', 'too_many_files', 'too_big_total', 'rate_limited'];
 const signature = (view) => JSON.stringify({ ...view, now: 0 });
@@ -237,7 +242,7 @@ export async function mount(ctx) {
       S.sig = signature(S.view);
       beginUpload(res.token, session.items.map((i) => ({ ...i })));
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'closed') return closed({ state: error.state || 'stopped' });
+      if (error instanceof ApiError && error.code === 'closed') return closed({ state: error.state || 'stopped', again: error.retryAfter ? Math.floor(Date.now() / 1000) + error.retryAfter : 0 });
       if (error instanceof ApiError && error.code === 'passcode_required') {
         S.passToken = ''; // the owner changed the passcode: ask again
         rememberPass(code, '', 0);
@@ -355,7 +360,7 @@ export async function mount(ctx) {
     const saved = await store.load(code);
     const { state } = S.view;
     if (saved?.token && CARRY_ON.includes(state)) return open(saved); // admitted before: no passcode and no limit stands in the way
-    if (saved?.result && !saved.token) return open(saved);
+    if (saved?.result && !saved.token && !USED_UP.includes(state)) return open(saved);
     if (state !== 'ready') {
       if (['expired', 'invalid'].includes(state)) store.remove(code); // paused or closed links can open again: the files are kept
       return closed(S.view);
@@ -377,7 +382,8 @@ export async function mount(ctx) {
       return screenOf('error', 'narrow', () => fill(host, el('div', { class: 'snd-card' }, errorView({ title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: load }))));
     }
     S.sig = signature(S.view);
-    if (!ctx.chosen() && S.view.language && S.view.language !== ctx.lang) await ctx.setLang(S.view.language, { keep: false });
+    const wanted = languageOf(S.view);
+    if (!ctx.chosen() && wanted && wanted !== ctx.lang) await ctx.setLang(wanted, { keep: false });
     countdown.set(S.view);
     drawChrome();
     await arrive();
@@ -403,7 +409,7 @@ export async function mount(ctx) {
       if (!CARRY_ON.includes(view.state)) S.engine.check(); // the engine closes the send itself
       return drawChrome();
     }
-    if (!ctx.chosen() && view.language && view.language !== ctx.lang) await ctx.setLang(view.language, { keep: false });
+    if (!ctx.chosen() && languageOf(view) && languageOf(view) !== ctx.lang) await ctx.setLang(languageOf(view), { keep: false });
     drawChrome();
     if (S.screen === 'done') return S.redraw();
     if (view.state !== 'ready') return closed(view);

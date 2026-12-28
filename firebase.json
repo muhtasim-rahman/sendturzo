@@ -11,6 +11,10 @@
       {
         "source": "/send/**",
         "destination": "/send/index.html"
+      },
+      {
+        "source": "/admin/**",
+        "destination": "/admin/index.html"
       }
     ],
     "headers": [
@@ -70,7 +74,7 @@
         "headers": [
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com; connect-src 'self' https://sendturzo.programs-turzo.workers.dev https://accounts.google.com/gsi/ https://apis.google.com; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://www.gstatic.com; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://accounts.google.com/gsi/ https://docs.google.com https://content.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            "value": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com; connect-src 'self' https://sendturzo.programs-turzo.workers.dev https://accounts.google.com/gsi/ https://apis.google.com; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://www.gstatic.com; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://accounts.google.com/gsi/ https://docs.google.com https://content.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
           },
           {
             "key": "Referrer-Policy",

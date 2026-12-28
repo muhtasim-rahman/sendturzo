@@ -5,8 +5,8 @@
  * Notes: v1.2.0: a browser that holds a remembered-device token needs neither the secret path nor Google to come back: this
  *   page asks the Worker to resume it and goes straight to the PIN. The token is saved
  *   after a PIN when the "remember this device" box is on, and forgotten by "Use another account" and "Sign out of all devices".
- *   Without a valid door ticket, sign-in proof, device token or session, this page is indistinguishable from the 404 page, so
- *   /admin/ shows nothing about an admin area to a stranger. The admin panel is English only (no language button). The admin code (admin/app.js) is imported only after the PIN succeeds
+ *   Without a valid door ticket, sign-in proof, device token or session, v1.3.3 sends the browser to /send/admin, the same page any
+ *   missing link shows, so /admin and everything under it shows nothing about an admin area to a stranger. The admin panel is English only (no language button). The admin code (admin/app.js) is imported only after the PIN succeeds
  *   and is dropped again on every lock. Locking keeps the 12-hour Google proof, so only the PIN is asked again.
  */
 import { add, el, clear, closeOverlays } from '../core/ui.js';
@@ -34,7 +34,9 @@ export async function mount(ctx) {
     stop = render() || (() => {});
   };
 
+  /** v1.3.3: a stranger sees exactly what any link that does not exist shows: the sender's page saying so. */
   function showNotFound(retry = false) {
+    if (!retry) return location.replace('/send/admin'); // `admin` is a reserved word, so no link can ever have this address
     show(() => {
       clear(root);
       root.classList.add('ui-entry');
@@ -44,7 +46,7 @@ export async function mount(ctx) {
         el('h1', { class: 'ui-entry-name', text: 'SendTurzo' }),
         el('p', { class: 'ui-entry-line', text: t('notFound.line') }),
         el('a', { class: 'ui-entry-link', href: '/', text: t('notFound.home') }),
-        retry ? el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => location.reload() } }, t('notFound.retry')) : null,
+        el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => location.reload() } }, t('notFound.retry')),
       );
     });
   }

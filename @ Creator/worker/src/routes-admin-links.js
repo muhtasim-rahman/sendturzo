@@ -1,11 +1,12 @@
 /*
  * Purpose: the admin side of send links: list, save (create, edit, custom or new code), change status, delete.
  * Added: v1.2.0 (open time as ttl and extend in v1.2.1; archive, opens-at, limits and the note in v1.3.0; the bin, the per-device limit,
- *   addresses of 1 to 128 characters and a Drive account per link in v1.3.2)
+ *   addresses of 1 to 128 characters and a Drive account per link in v1.3.2; looking a passcode up again in v1.3.3)
  * Notes: every route needs an admin session. Creating a link needs Drive to be connected with a main folder (`cfg/drive.d`), because
  *   a link that cannot receive files would only confuse a sender. A different folder for one link is verified with Drive first and
  *   its name is saved with it, so listing links never calls Drive. A new address removes the old one (it stops working at once) and takes
- *   the link's records with it. Delete moves the link to the bin (bin.js). At most 200 links exist. Passcodes are hashed, never returned.
+ *   the link's records with it. Delete moves the link to the bin (bin.js). At most 200 links exist. Passcodes are checked against a hash. v1.3.3: a copy sealed with
+ *   TOKEN_KEY is kept too, and only the separate passcode route (admin session) opens it, when the admin asks to see it.
  */
 import { readJson, isText } from './body.js';
 import { POLICY } from './admin-policy.js';
@@ -16,6 +17,7 @@ import { CODE_PATTERN, MAX_LINKS, MAX_TTL, STATUSES, adminView, codeProblem, fre
 import { tidy, toBin } from './bin.js';
 import { driveAccess, readFolder } from './drive-api.js';
 import { driveState } from './drive-accounts.js';
+import { openToken, sealToken } from './token-crypto.js';
 
 const burst = (ctx) => {
   const hit = memoryHit('link', ctx.ip, POLICY.burst.link, 60, ctx.nowSec());
@@ -83,7 +85,7 @@ async function save(ctx) {
 
   const link = existing ? { ...existing } : freshLink(fields, now);
   if (existing) {
-    for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg', 'fs', 'fc', 'ts', 'ms', 'md', 'nt', 'nc', 'oa']) if (key in fields) link[key] = fields[key];
+    for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg', 'fs', 'fc', 'ts', 'ms', 'md', 'mh', 'nt', 'nc', 'oa']) if (key in fields) link[key] = fields[key];
     if ('ttl' in fields) link.e = Math.max(now, link.oa || 0) + fields.ttl;
     if ('extend' in fields) {
       const end = Math.max(Number(link.e) || 0, now) + fields.extend;
@@ -97,9 +99,12 @@ async function save(ctx) {
     if (fields.passcode === null) {
       link.pw = '';
       link.ps = '';
+      link.pe = '';
     } else {
       link.ps = link.ps || newSalt();
       link.pw = await hashPasscode(ctx.env.PIN_PEPPER, link.ps, fields.passcode);
+      // The salt stays with the link through a change of address, so the sealed copy still opens after it.
+      link.pe = String(ctx.env.TOKEN_KEY || '').length >= 32 ? await sealToken(ctx.env.TOKEN_KEY, fields.passcode, `pw:${link.ps}`) : '';
     }
   }
   if ('folder' in fields && (fields.folder !== (link.f || '') || (fields.account || '') !== (link.da || ''))) {
@@ -122,7 +127,7 @@ async function save(ctx) {
   await db.put(`lnk/${code}`, link);
   if (orig && code !== orig) {
     await db.remove(`lnk/${orig}`);
-    for (const node of ['an', 'dvc', 'snd']) await moveNode(db, `${node}/${orig}`, `${node}/${code}`);
+    for (const node of ['an', 'dvc', 'dvh', 'snd']) await moveNode(db, `${node}/${orig}`, `${node}/${code}`);
   }
   return { ok: true, link: adminView(code, link, now), created: !orig };
 }
@@ -154,7 +159,20 @@ async function remove(ctx) {
   return { ok: true };
 }
 
+/** v1.3.3: the passcode of one link, for the admin who asks. Links saved before v1.3.3 kept only a hash, so they answer `null`. */
+async function passcode(ctx) {
+  burst(ctx);
+  const body = await readJson(ctx.request, 256);
+  if (!body || !isText(body.code, 1, 128, CODE_PATTERN)) throw bad();
+  await requireAdmin(ctx);
+  const link = await ctx.db().get(`lnk/${body.code}`);
+  if (!link) throw missing();
+  const plain = link.pe && link.pw ? await openToken(ctx.env.TOKEN_KEY || '', link.pe, `pw:${link.ps}`) : null;
+  return { ok: true, passcode: plain };
+}
+
 export const adminLinkRoutes = {
+  '/admin/links/passcode': { methods: ['POST'], origin: true, run: adminOnly(passcode) },
   '/admin/links': { methods: ['POST'], origin: true, run: adminOnly(list) },
   '/admin/links/save': { methods: ['POST'], origin: true, run: adminOnly(save) },
   '/admin/links/status': { methods: ['POST'], origin: true, run: adminOnly(setStatus) },

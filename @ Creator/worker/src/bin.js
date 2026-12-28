@@ -2,7 +2,7 @@
  * Purpose: the bin of deleted links: a deleted link waits 28 days before it is gone for good, and can be put back until then.
  * Added: v1.3.2
  * Notes: `bin/<id>` = {c: code, l: the link record, x: deleted at}. The address is free again the moment the link is deleted. Removing a
- *   link for good also removes what was recorded under its address (`snd`, `an`, `dvc`), unless the address is in use by another link or
+ *   link for good also removes what was recorded under its address (`snd`, `an`, `dvc`, `dvh`), unless the address is in use by another link or
  *   another bin entry. Files in Drive are never touched. Nothing runs on a timer: old entries are removed when the bin is next used.
  */
 import { randomB64u } from './crypto-util.js';
@@ -20,7 +20,7 @@ export async function binEntries(db) {
 async function erase(db, code, others) {
   if (others.some(([, v]) => v.c === code)) return;
   if (await db.get(`lnk/${code}`)) return;
-  for (const node of ['snd', 'an', 'dvc']) await db.remove(`${node}/${code}`);
+  for (const node of ['snd', 'an', 'dvc', 'dvh']) await db.remove(`${node}/${code}`);
 }
 
 /** Remove some entries for good. `ids` = null means all of them. @returns {Promise<number>} how many went */

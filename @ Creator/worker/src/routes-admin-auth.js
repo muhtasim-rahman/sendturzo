@@ -10,7 +10,8 @@
  *   A Google account that is not whitelisted, not the very first claimant and not holding a valid invite is refused
  *   with the generic `denied` and nothing is written except a per-IP attempt. The PIN is compared in constant time as a
  *   keyed hash, and only after the attempt has been counted (limits.js), so parallel guesses cannot outrun the lockout. The
- *   v1.3.2: when the allow-list (allow.js) has entries, only listed Google accounts get through login, PIN and resume. The first claim and
+ *   v1.3.2: when the allow-list (allow.js) is on, only listed Google accounts get through login, PIN and resume. v1.3.3: the Google
+ *   name and photo are refreshed at every Google sign-in. The first claim and
  *   an invite are completed only after a correct PIN, decided by first-wins.js, so two people cannot both
  *   become the first admin and an invite cannot be used twice. No conditional database writes are used (v1.1.1).
  */
@@ -20,18 +21,23 @@ import { hashPin, isValidPin } from './admin-secrets.js';
 import { signToken, verifyToken } from './tokens.js';
 import { verifyGoogleIdToken } from './google-id-token.js';
 import { POLICY } from './admin-policy.js';
-import { SUB_PATTERN, adminOnly, cleanName, maskEmail, requireAdmin } from './admin-auth.js';
+import { SUB_PATTERN, adminOnly, cleanName, cleanPhoto, maskEmail, requireAdmin } from './admin-auth.js';
 import { inviteKey, normalizeInvite } from './invites.js';
 import { addHit, clearAttempts, counterKey, memoryHit, peekWindow, reserveAttempts } from './limits.js';
 import { firstWins } from './first-wins.js';
 import { issueDevice, resolveDevice } from './device-trust.js';
-import { emailKey, keyAllowed } from './allow.js';
+import { emailKeys, keyAllowed, keysOf } from './allow.js';
 import { HttpError, bad, denied, tooMany, unauthorized } from './respond.js';
 
 const burst = (ctx, scope) => {
   const hit = memoryHit(scope, ctx.ip, POLICY.burst[scope], 60, ctx.nowSec());
   if (!hit.allowed) throw tooMany(hit.retryAfter);
 };
+
+const emailClaims = ([eh = '', ex = '']) => ({ eh, ...(ex ? { ex } : {}) });
+const photoClaim = (url) => (cleanPhoto(url) ? { ph: cleanPhoto(url) } : {});
+/** A new admin record from a sign-in proof. */
+const newRecord = (pre, now) => ({ l: pre.em || '', n: pre.nm || '', eh: pre.eh || '', ...(pre.ex ? { ex: pre.ex } : {}), ...(pre.ph ? { p: pre.ph } : {}), c: now, t: now });
 
 async function login(ctx) {
   const { env } = ctx;
@@ -58,8 +64,8 @@ async function login(ctx) {
     return refuse();
   }
 
-  const eh = who.email ? await emailKey(env, who.email) : '';
-  if (!(await keyAllowed(ctx, eh))) return refuse();
+  const keys = await emailKeys(env, who.email);
+  if (!(await keyAllowed(ctx, keys))) return refuse();
 
   let mode;
   let invite = null;
@@ -77,7 +83,7 @@ async function login(ctx) {
   }
 
   const life = mode === 'admin' ? POLICY.preAdminSec : POLICY.preOnceSec;
-  const claims = { k: 'pre', sub: who.sub, m: mode, nm: cleanName(who.name), em: maskEmail(who.email), eh, iat: now, exp: now + life };
+  const claims = { k: 'pre', sub: who.sub, m: mode, nm: cleanName(who.name), em: maskEmail(who.email), ...emailClaims(keys), ...photoClaim(who.picture), iat: now, exp: now + life };
   if (invite) claims.iv = invite;
   return { ok: true, stage: 'pin', pre: await signToken(env.SESSION_KEY, claims), exp: claims.exp };
 }
@@ -121,17 +127,21 @@ async function pin(ctx) {
   let first = false;
   if (pre.m === 'admin') {
     record = await currentRecordFor(db, pre);
-    if (!(await keyAllowed(ctx, pre.eh || record.eh || ''))) throw denied();
+    if (!(await keyAllowed(ctx, keysOf(pre).length ? keysOf(pre) : keysOf(record)))) throw denied();
     const change = {};
     if (!(now - (record.t || 0) < 600)) change.t = now;
     if (pre.eh && record.eh !== pre.eh) change.eh = pre.eh;
+    if (pre.eh && (record.ex || '') !== (pre.ex || '')) change.ex = pre.ex || null;
+    if (pre.nm && record.n !== pre.nm) change.n = pre.nm;
+    if (pre.ph && record.p !== pre.ph) change.p = pre.ph;
+    record = { ...record, ...change };
     if (Object.keys(change).length) await db.patch(`adm/${pre.sub}`, change);
   } else if (pre.m === 'claim') {
     // The whitelist must still be empty, and exactly one of several parallel claimants wins (first-wins.js).
     if ((await db.shallow('adm')) !== null) throw denied();
     const race = await firstWins(db, 'claim');
     if (!race.won) throw denied();
-    record = { l: pre.em || '', n: pre.nm || '', eh: pre.eh || '', c: now, t: now };
+    record = newRecord(pre, now);
     try {
       await db.put(`adm/${pre.sub}`, record);
     } catch (error) {
@@ -141,12 +151,12 @@ async function pin(ctx) {
     first = true;
   } else if (pre.m === 'invite' && isText(pre.iv, 1, 64, /^[A-Za-z0-9_-]+$/)) {
     // The list is checked BEFORE the invite is read: nothing may sit between reading the invite and racing for it.
-    if (!(await keyAllowed(ctx, pre.eh || ''))) throw denied();
+    if (!(await keyAllowed(ctx, keysOf(pre)))) throw denied();
     const invite = await db.get(`inv/${pre.iv}`);
     if (!invite || !(invite.e > now)) throw denied();
     const race = await firstWins(db, `inv/${pre.iv}/use`);
     if (!race.won) throw denied();
-    record = { l: pre.em || '', n: pre.nm || '', eh: pre.eh || '', c: now, t: now };
+    record = newRecord(pre, now);
     try {
       await db.put(`adm/${pre.sub}`, record);
     } catch (error) {
@@ -161,12 +171,12 @@ async function pin(ctx) {
   const hard = now + POLICY.sessionHardSec;
   const exp = Math.min(now + POLICY.sessionIdleSec, hard);
   const session = await signToken(env.SESSION_KEY, { k: 'ses', sub: pre.sub, iat: now, exp, hard });
-  const result = { ok: true, session, exp, first, me: { n: record.n || '', l: record.l || '' } };
+  const result = { ok: true, session, exp, first, me: { n: record.n || '', l: record.l || '', ...(cleanPhoto(record.p) ? { p: cleanPhoto(record.p) } : {}) } };
   if (pre.m !== 'admin') {
     // A claim or an invite proof is single-purpose. The person is an admin now, so hand over a normal 12-hour proof: after
     // an idle lock only the PIN is needed again, and the old proof cannot claim or redeem anything a second time.
     result.preExp = now + POLICY.preAdminSec;
-    result.pre = await signToken(env.SESSION_KEY, { k: 'pre', sub: pre.sub, m: 'admin', nm: record.n || '', em: record.l || '', eh: pre.eh || '', iat: now, exp: result.preExp });
+    result.pre = await signToken(env.SESSION_KEY, { k: 'pre', sub: pre.sub, m: 'admin', nm: record.n || '', em: record.l || '', ...emailClaims([pre.eh, pre.ex]), ...photoClaim(record.p), iat: now, exp: result.preExp });
   }
   if (body.remember === true) {
     // Remember this browser (v1.2.0). A failure here must never undo a correct PIN: the person is in, just not remembered.
@@ -206,9 +216,9 @@ async function resume(ctx) {
   const body = await readJson(ctx.request, 2048);
   if (!body || !isText(body.device, 1, 1024)) throw bad();
   const found = await resolveDevice(ctx, body.device, now);
-  if (!found || !(await keyAllowed(ctx, found.record.eh || ''))) throw denied();
-  const claims = { k: 'pre', sub: found.sub, m: 'admin', nm: cleanName(found.record.n), em: typeof found.record.l === 'string' ? found.record.l.slice(0, 80) : '', eh: found.record.eh || '', iat: now, exp: now + POLICY.preAdminSec };
-  return { ok: true, pre: await signToken(ctx.env.SESSION_KEY, claims), exp: claims.exp, me: { n: claims.nm, l: claims.em } };
+  if (!found || !(await keyAllowed(ctx, keysOf(found.record)))) throw denied();
+  const claims = { k: 'pre', sub: found.sub, m: 'admin', nm: cleanName(found.record.n), em: typeof found.record.l === 'string' ? found.record.l.slice(0, 80) : '', ...emailClaims([found.record.eh, found.record.ex]), ...photoClaim(found.record.p), iat: now, exp: now + POLICY.preAdminSec };
+  return { ok: true, pre: await signToken(ctx.env.SESSION_KEY, claims), exp: claims.exp, me: { n: claims.nm, l: claims.em, ...(claims.ph ? { p: claims.ph } : {}) } };
 }
 
 /**

@@ -409,6 +409,8 @@ export const CONNECT_ONLY_HOSTS = { '/send{,/**}': ['https://www.googleapis.com'
 export const INLINE_STYLE_PATHS = ['/admin{,/**}'];
 /** v1.2.0: frames the Google Picker opens (not scripts), allowed on the admin path only. */
 export const PICKER_FRAME_ORIGINS = ['https://docs.google.com', 'https://content.googleapis.com'];
+/** v1.3.3 (RULES A23): Google profile photos of admins and Drive accounts, images only, on the admin path only. */
+export const ADMIN_IMAGE_ORIGINS = ['https://lh3.googleusercontent.com'];
 
 /**
  * The catch-all CSP must name no third-party host, and only the listed path rules may add one, from the allow-list of
@@ -429,7 +431,7 @@ export function checkThirdPartyPaths(headerRules, apiOrigin) {
           if (!catchAll && directive === 'connect-src' && CONNECT_ONLY_HOSTS[rule.source]?.includes(origin)) continue;
           if (catchAll) issues.push(`${rule.source}: global CSP ${directive} names the third-party host ${origin} (D-22)`);
           else if (!THIRD_PARTY_PATHS.includes(rule.source)) issues.push(`${rule.source}: only ${THIRD_PARTY_PATHS.join(', ')} may add third-party hosts, found ${origin} (D-22)`);
-          else if (!ALLOWED_SCRIPT_ORIGINS.includes(origin) && !PICKER_FRAME_ORIGINS.includes(origin)) issues.push(`${rule.source}: ${origin} is not on the host allow-list (R1)`);
+          else if (!ALLOWED_SCRIPT_ORIGINS.includes(origin) && !PICKER_FRAME_ORIGINS.includes(origin) && !(directive === 'img-src' && ADMIN_IMAGE_ORIGINS.includes(origin))) issues.push(`${rule.source}: ${origin} is not on the host allow-list (R1)`);
         }
       }
     }

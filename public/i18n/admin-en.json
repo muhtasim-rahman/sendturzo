@@ -3,10 +3,11 @@
     "signin": {
       "title": "Admin sign-in",
       "text": "Continue with the Google account that was added as an admin.",
-      "invite": "I have an invite code",
+      "invite": "New Admin signup",
       "checking": "Checking",
       "buttonFailed": "The Google button could not load. Check your connection.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "deniedHint": "New here? Use “New Admin signup” with an invite code from an admin."
     },
     "pin": {
       "title": "Enter your PIN",
@@ -40,7 +41,8 @@
       "bad": "This code is not valid or has expired.",
       "change": "Use a different code",
       "again": "Check again",
-      "google": "Continue with Google"
+      "google": "Continue with Google",
+      "deniedHint": "Check that this Google account is on the allowed list (if the list is on) and that this page is fresh: open the admin address again and retry."
     }
   },
   "admin": {
@@ -105,7 +107,7 @@
     "drive": {
       "title": "Google Drive",
       "intro": "Connect the Google account whose Drive will receive the files people send you.",
-      "scopeNote": "SendTurzo asks for the narrowest permission: it can only see files it creates and folders you choose here. It cannot read the rest of your Drive.",
+      "scopeNote": "SendTurzo asks for the narrowest permission: it can only see files it creates and folders you choose here. It cannot read the rest of your Drive, and it never deletes anything there.",
       "connect": "Connect Google Drive",
       "reconnect": "Connect again",
       "disconnected": "Account removed",
@@ -117,7 +119,7 @@
       "quota": "{used} of {total} used",
       "quotaUnlimited": "{used} used",
       "almostFull": "Your Drive is almost full. New sends may fail.",
-      "folderNeeded": "No default folder yet. Pick one in Drive or make a new one: links cannot take files without it.",
+      "folderNeeded": "No default folder yet: links cannot take files without one.",
       "useDefault": "Use the default folder",
       "newFolder": "Create a new folder",
       "folderUnavailable": "SendTurzo cannot use that folder yet. Choose it once with the folder picker.",
@@ -132,7 +134,8 @@
       "result": {
         "ok": "Google Drive connected",
         "denied": "Google Drive was not connected: permission was not given.",
-        "fail": "Google Drive could not be connected. Try again."
+        "fail": "Google Drive could not be connected. Try again.",
+        "notadmin": "Not connected: only an admin’s own Google account can be added."
       },
       "folderSaved": "Saved",
       "folderAdded": "Folder added",
@@ -147,19 +150,42 @@
       "labelTitle": "Folder label",
       "labelHint": "Only you see it. Leave empty to show the Drive name.",
       "labelSave": "Save",
-      "removeFolder": "Remove from the list",
-      "removeFolderTitle": "Remove this folder from the list?",
-      "removeFolderText": "Nothing changes in Drive, and links that use it keep working.",
+      "removeFolder": "Remove from this list",
+      "removeFolderTitle": "Remove from this list?",
+      "removeFolderText": "Only SendTurzo’s list changes. The folder and its files stay in Google Drive, and links that use it keep working.",
       "noFolders": "No folders listed for this account.",
       "addAccount": "Add a Google account",
       "removeAccount": "Remove account",
       "removeAccountTitle": "Remove this account?",
-      "removeAccountText": "SendTurzo forgets {email}. Files already in its Drive stay there.",
+      "removeAccountText": "SendTurzo forgets {email}, and its {count} folder(s) leave the folder list. Nothing in that Google Drive is deleted.",
       "inUse": "{count} link(s) keep their folder here (the bin counts too). Change or delete them first.",
       "inUseError": "Links keep their folder in this account. Change or delete them first.",
       "isDefaultError": "This account holds the default folder. Make a folder of another account the default first.",
       "folderIsDefault": "The default folder stays on the list.",
-      "tooManyFolders": "The list is full (30 folders)."
+      "tooManyFolders": "The list is full (30 folders).",
+      "foldersTitle": "Folders",
+      "accountsTitle": "Drive accounts",
+      "newFolderShort": "New folder",
+      "addFromDrive": "Add from Drive",
+      "whichAccount": "Which account?",
+      "search": "Search folders",
+      "filterLabel": "Filter by account",
+      "filterAll": "All",
+      "noMatch": "No folder matches.",
+      "noFoldersAll": "No folders yet. Make one, or add one from Drive.",
+      "more": "More for {name}",
+      "makingDefault": "Making it the default…",
+      "saving": "Saving…",
+      "adding": "Adding…",
+      "removing": "Removing from the list…",
+      "removingAccount": "Removing the account…",
+      "opening": "Opening Google…",
+      "busy": "Another Drive action is still running. Try again in a moment.",
+      "failed": "It did not work ({code}). Try again, and send this code if it keeps failing.",
+      "network": "Could not reach the server. Check your connection.",
+      "tooFast": "Too many requests in a short time. Wait a minute.",
+      "folderCount": "{count} folder(s) on the list",
+      "defaultKeep": "To remove this folder from the list, first make another folder the default."
     },
     "links": {
       "new": "New link",
@@ -214,7 +240,7 @@
       "passcode": "Ask for a passcode",
       "passcodeHint": "Only people who know it can send.",
       "passcodeNew": "New passcode (4 to 32 characters)",
-      "passcodeKeep": "Leave empty to keep the current passcode",
+      "passcodeKeep": "Empty = keep the current one",
       "language": "Language of the sender's page",
       "groupStatus": "Status",
       "status": {
@@ -240,7 +266,8 @@
         "tooMany": "You have reached the limit of 200 links. Delete one first.",
         "gone": "That link no longer exists.",
         "badLimit": "A limit is not a valid number.",
-        "badOpens": "The opening time must be before the link ends, and within a year."
+        "badOpens": "The opening time must be before the link ends, and within a year.",
+        "customSize": "Write a size for the Custom limit, for example 750 MB or 1.5 GB."
       },
       "tabActive": "Active",
       "tabArchived": "Archived",
@@ -324,8 +351,24 @@
         "sends": "{n} sends",
         "device": "{n} per device",
         "passcode": "Passcode",
-        "note": "Note"
-      }
+        "note": "Note",
+        "hour": "{n} per hour"
+      },
+      "langAuto": "Auto",
+      "langHint": "Auto follows the language of the sender’s phone or computer.",
+      "folderDefaultHint": "Follows the default folder on the Drive page",
+      "folderManage": "Manage folders",
+      "folderLoading": "Loading folders",
+      "limitCustom": "Custom…",
+      "limitCustomLabel": "{name}: own size",
+      "limitCustomPlaceholder": "e.g. 750",
+      "limitUnit": "Unit",
+      "limitHour": "Sends per device, per hour",
+      "passcodeNow": "Current passcode",
+      "passcodeShow": "Show the passcode",
+      "passcodeHide": "Hide the passcode",
+      "passcodeCopy": "Copy the passcode",
+      "passcodeOld": "This passcode was set before v1.3.3, so it cannot be shown. Type a new one to see it from now on."
     },
     "leave": {
       "title": "Discard your changes?",
@@ -347,7 +390,14 @@
       "pickDate": "Pick a date",
       "pickFailed": "The calendar could not be loaded. Use an own amount instead.",
       "until": "Open until {when}",
-      "ok": "OK"
+      "ok": "OK",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "week": "+7 days",
+      "month": "+30 days",
+      "quickDays": "Quick days",
+      "quickTimes": "Quick times",
+      "tooEarly": "Pick a later time."
     },
     "folder": {
       "title": "New folder",
@@ -422,7 +472,6 @@
       "all": "All links",
       "some": "{n} links",
       "choose": "Links to show",
-      "apply": "Show",
       "gone": "deleted",
       "visits": "Visits",
       "visitors": "Visitors",
@@ -431,25 +480,31 @@
       "files": "Files",
       "bytes": "Size",
       "byDay": "{metric} by day",
-      "tap": "Tap a bar to see its day.",
       "perLink": "By link",
       "line": "{visits} visits, {sends} sends, {files} files, {size}",
       "none": "Nothing in this time yet.",
       "since": "Counted since {day}. Visitors and senders are different browsers.",
-      "notYet": "Counting starts with this version: numbers appear after the next visit."
+      "notYet": "Counting starts with this version: numbers appear after the next visit.",
+      "search": "Search links",
+      "noLink": "No link matches.",
+      "pickNumbers": "{visits} visits · {sends} sends",
+      "applyAll": "Show all links",
+      "applyCount": "Show {n} selected",
+      "clear": "Show all links",
+      "deltaNew": "new",
+      "compare": "Change compared with the {n} days before.",
+      "less": "Show fewer",
+      "showAll": "Show all {n}"
     },
     "allow": {
       "title": "Allowed emails",
       "loadFailed": "Could not load the list.",
-      "offText": "After this anyone with an invite code can join again.",
+      "offText": "The addresses stay saved. Anyone with an invite code can join again.",
       "email": "Email address",
       "placeholder": "name@gmail.com",
       "add": "Add",
       "removeLabel": "Remove {email}",
       "env": "Also allowed by the ADMIN_EMAILS variable: {n}",
-      "firstTitle": "Turn the list on?",
-      "firstText": "Your own address is added with {email}. Admins who are not on the list are signed out.",
-      "firstYes": "Turn on",
       "removeTitle": "Remove this address?",
       "removeText": "{email} is signed out and cannot sign in again.",
       "removeYes": "Remove",
@@ -459,10 +514,22 @@
       "removed": "Address removed",
       "bad": "Write a full email address.",
       "signinAgain": "First use \"Sign out of all devices\", sign in with Google again, then add the address.",
-      "self": "Your own address can only be removed when it is the last one.",
+      "self": "While the list is on, your own address can only be removed when it is the last one.",
       "full": "The list is full (20 addresses).",
-      "listOn": "Only these Google accounts can sign in as admin.",
-      "listOff": "The list is off: anyone with an invite code can join. Add an address to allow only listed accounts."
+      "listOn": "Only these Google accounts can be admins.",
+      "listOff": "Off: anyone with an invite code can join. The addresses stay saved.",
+      "switchLabel": "Only allow listed emails",
+      "note": "Being on the list does not make an account an admin. A new person still needs an invite code.",
+      "empty": "No addresses saved yet.",
+      "onTitle": "Turn the list on?",
+      "onText": "Admins who are not on the list are signed out. Your own address is added if it is missing.",
+      "onYes": "Turn on",
+      "removeSavedText": "{email} is taken off the saved list.",
+      "lastTitle": "Remove the last address?",
+      "lastText": "The list turns off: anyone with an invite code can join.",
+      "lastYes": "Remove",
+      "switchedOn": "The list is on",
+      "switchedOff": "The list is off"
     }
   }
 }

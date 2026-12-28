@@ -1,6 +1,6 @@
 /*
  * Purpose: the Analytics screen: visits, different visitors, sends, different senders, files and bytes by day, for all links or a chosen few.
- * Added: v1.3.2 (the owner asked for analytics; RULES amendment and the privacy page say what is counted)
+ * Added: v1.3.2 (the owner asked for analytics; RULES amendment and the privacy page say what is counted; the period before in v1.3.3)
  * Notes: reads the short lines of `an/` (stats.js). Counting starts with v1.3.2. Lines older than 400 days are removed here, a few at a
  *   time. "Different" people are counted over the whole chosen range, so a total is not the sum of its days.
  */
@@ -50,11 +50,14 @@ async function stats(ctx) {
   const only = body.codes && body.codes.length ? new Set(body.codes) : null;
   const today = dayOf(ctx.nowSec(), ctx.env.TIMEZONE);
   const range = dayRange(today, body.days);
+  // v1.3.3: the same number of days just before, for "up or down". Only when the kept history reaches that far.
+  const earlier = body.days * 2 <= KEEP_DAYS ? new Set(dayRange(today, body.days * 2).slice(0, body.days)) : null;
   const cut = dayRange(today, KEEP_DAYS)[0];
   const [events, live, binned] = await Promise.all([db.get('an'), db.get('lnk'), binEntries(db)]);
 
   const perDay = new Map(range.map((d) => [d, bucket()]));
   const total = bucket();
+  const before = bucket();
   const perLink = new Map(Object.keys(live || {}).map((code) => [code, bucket()]));
   let since = '';
   let pruned = 0;
@@ -72,6 +75,7 @@ async function stats(ctx) {
         continue;
       }
       if (!since || day < since) since = day;
+      if (earlier?.has(day) && (!only || only.has(code))) add(before, kind, who, bytes);
       const slot = perDay.get(day);
       if (!slot) continue;
       if (!perLink.has(code)) perLink.set(code, bucket());
@@ -89,6 +93,7 @@ async function stats(ctx) {
     since,
     days: range.map((d) => ({ d, ...shown(perDay.get(d)) })),
     totals: shown(total),
+    previous: earlier ? shown(before) : null,
     links: [...perLink].map(([code, b]) => ({ code, label: label(code), gone: !(live && live[code]), ...shown(b) })).sort((a, b) => b.sends - a.sends || b.visits - a.visits || a.code.localeCompare(b.code)),
   };
 }

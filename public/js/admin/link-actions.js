@@ -11,6 +11,7 @@ import { icon } from '../core/icons.js';
 import { ApiError, deleteLink, saveLink } from '../core/api.js';
 import { formatLeft, formatMoment } from '../core/format.js';
 import { mountDuration } from './duration.js';
+import { closePopover, isWide, popover, popoverAnchor } from './popover.js';
 
 const ERRORS = { bad_ttl: 'admin.duration.tooLong', not_found: 'admin.links.errors.gone' };
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -102,50 +103,7 @@ export async function deleteWithConfirm(ctx, api, link) {
   }
 }
 
-/** The width from which the list shows more buttons and the menu opens beside its button (the same as admin.css). */
-const WIDE = '(min-width: 640px)';
-
-/** The list that is open now, if any, and the button it belongs to. */
-let shown = null;
-export const closeLinkMenu = () => shown?.close();
-
-/** A small list beside `anchor`; a press anywhere else, the button again, Escape, scrolling or resizing closes it. */
-function popover(anchor, rows) {
-  const box = el('ul', { class: 'adm-menu adm-pop' }, rows);
-  const off = () => {
-    if (shown?.anchor === anchor) shown = null;
-    box.remove();
-    anchor.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', outside, true);
-    document.removeEventListener('keydown', key, true);
-    window.removeEventListener('scroll', off, true);
-    window.removeEventListener('resize', off);
-    window.removeEventListener('popstate', off);
-  };
-  const outside = (event) => {
-    if (!box.contains(event.target) && !anchor.contains(event.target)) off();
-  };
-  const key = (event) => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    off();
-    anchor.focus();
-  };
-  document.body.append(box);
-  const at = anchor.getBoundingClientRect();
-  const height = box.offsetHeight;
-  box.style.right = `${Math.max(8, document.documentElement.clientWidth - at.right)}px`;
-  box.style.top = `${at.bottom + height + 8 > window.innerHeight ? Math.max(8, at.top - height - 4) : at.bottom + 4}px`;
-  anchor.setAttribute('aria-expanded', 'true');
-  document.addEventListener('pointerdown', outside, true);
-  document.addEventListener('keydown', key, true);
-  window.addEventListener('scroll', off, true);
-  window.addEventListener('resize', off);
-  window.addEventListener('popstate', off);
-  box.querySelector('button')?.focus({ preventScroll: true });
-  shown = { close: off, anchor };
-  return shown;
-}
+export const closeLinkMenu = closePopover;
 
 /**
  * The "more" menu of a link: only what has no button of its own in the row. A sheet on a phone, a small list beside the button when the
@@ -157,8 +115,8 @@ function popover(anchor, rows) {
 export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplicate, remove, pause, resume, archive }) {
   const { t } = ctx;
   // v1.3.2: the three dots pressed again close their own menu (before, a second one opened on top of it).
-  if (anchor && shown?.anchor === anchor) return shown.close();
-  const wide = Boolean(anchor) && window.matchMedia(WIDE).matches;
+  if (anchor && popoverAnchor() === anchor) return closePopover();
+  const wide = Boolean(anchor) && isWide();
   let open = null;
   const item = (iconName, label, hint, run, danger = false) =>
     el('li', {}, el('button', { class: `adm-menu-item${danger ? ' is-danger' : ''}`, type: 'button', on: { click: () => { open.close(); run(); } } }, el('span', { class: 'adm-menu-icon' }, icon(iconName, { size: 18 })), el('span', { class: 'adm-menu-text' }, el('span', { class: 'adm-menu-label', text: label }), hint && !wide ? el('span', { class: 'adm-muted', text: hint }) : null)));
@@ -169,12 +127,12 @@ export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplic
     : [
         item('pen', t('admin.links.editTitle'), '', edit),
         // Pause has its own button on a wide screen.
-        window.matchMedia(WIDE).matches ? null : paused ? item('play', t('admin.links.resume'), t('admin.links.resumeHint'), resume) : item('pause', t('admin.links.pause'), t('admin.links.pauseHint'), pause),
+        isWide() ? null : paused ? item('play', t('admin.links.resume'), t('admin.links.resumeHint'), resume) : item('pause', t('admin.links.pause'), t('admin.links.pauseHint'), pause),
         item('clock', t('admin.links.extend'), t('admin.links.extendHint'), extend),
         ...common,
         item('box-archive', t('admin.links.archive'), t('admin.links.archiveHint'), archive),
         item('trash-can', t('admin.links.delete'), '', remove, true),
       ].filter(Boolean);
-  open = wide ? popover(anchor, rows) : openSheet({ title: link.label || link.code, body: el('ul', { class: 'adm-menu' }, rows), closeLabel: t('common.close') });
+  open = wide ? popover(anchor, el('ul', { class: 'adm-menu' }, rows)) : openSheet({ title: link.label || link.code, body: el('ul', { class: 'adm-menu' }, rows), closeLabel: t('common.close') });
   return open;
 }

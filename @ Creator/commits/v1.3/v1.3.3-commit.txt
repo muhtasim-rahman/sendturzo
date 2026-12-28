@@ -1,0 +1,15 @@
+feat: v1.3.3 admin addresses, new Drive and Analytics pages, hourly device limit, allow-list switch
+
+- Send strangers on /admin and everything under it to the same screen as a missing link
+- Give every admin page its own address and keep it through a reload and the PIN
+- Rename "I have an invite code" to "New Admin signup" and add a hint after a refused sign-in
+- Add an on/off switch to the email allow-list and treat Gmail dots and +tag as one account
+- Show Google names and photos for admins and Drive accounts; allow only admin accounts as new Drives
+- Rebuild the Drive page: searchable folder list with account filter, then account cards, with progress and reasons
+- Rebuild Analytics: cards with change, interactive chart, searchable link filter, ranked links
+- Rebuild the link editor top bar, columns and folder dropdown; add own MB/GB size and passcode lookup
+- Replace flatpickr with Vanilla Calendar Pro and add quick days and times
+- Add an hourly per-device send limit (default 10) with a limit screen; count devices, not addresses
+- Add sender language "Auto", the contact line, "You can send n more times" and full-row hover
+- Lock page scroll behind popups, centre Google's folder window, keep the scrollbar slim everywhere
+- Update tests, docs, context and version; rebuild worker.js

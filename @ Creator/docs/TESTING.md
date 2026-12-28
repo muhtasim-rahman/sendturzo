@@ -87,3 +87,13 @@ In `@ Creator/tests/`: `links-v130.test.mjs` (archive, opening time, limits, not
 9. Bin: delete, Restore, Delete for good, Restore all, Empty the Bin।
 10. Allow-list চালু করে অন্য account দিয়ে sign in করার চেষ্টা (আটকাবে)।
 11. Analytics-এ visit আর send বাড়ে কিনা।
+
+## v1.3.3 manual checks (আসল phone আর PC)
+1. অন্য browser-এ `/admin` আর `/admin/drive`: "This link does not work" দেখাবে।
+2. `/admin/drive`, `/admin/analytics` address-এ reload: PIN-এর পর একই page।
+3. যেকোনো popup খোলা রেখে পেছনে scroll: নড়বে না। Google folder window মাঝখানে আসবে।
+4. Allow-list: email add → switch on → সেই account দিয়ে "New Admin signup"। Gmail-এ dot সহ/ছাড়া দুটোই চলবে।
+5. Drive: default বদলান, folder list থেকে সরান; fail করলে card-এ কারণ দেখাবে (না মিললে code-টা পাঠান)।
+6. অন্য কোনো (admin না এমন) Google account যোগ করতে গেলে refuse হবে।
+7. Link-এ ঘণ্টায় 1 দিয়ে দুইবার send: দ্বিতীয়বার "limit reached", reload-এও।
+8. Custom 750 MB limit, passcode "show", date picker, Analytics chart-এ আঙুল টেনে দেখা।

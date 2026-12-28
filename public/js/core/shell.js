@@ -10,6 +10,7 @@
  */
 import { deterrentWanted, installDeterrent } from './deterrent.js';
 import { installScrollbar } from './scrollbar.js';
+import { installScrollLock } from './scroll-lock.js';
 import { initTheme, toggleTheme, effectiveTheme, savedMode } from './theme.js';
 import { applyStrings, loadAdminStrings, loadStrings, mergeStrings, resolveLang, translate } from './lang.js';
 import { prefs, session } from './store.js';
@@ -120,6 +121,7 @@ export async function startShell() {
   const control = installDeterrent(document, true);
   initTheme();
   installScrollbar();
+  installScrollLock(); // v1.3.3: no scrolling behind a popup
   const ctx = await createContext(root, admin, route);
   /** `signedIn` is set by the admin page while a session is open. A remembered-device token also switches the deterrent off. */
   let signedIn = false;

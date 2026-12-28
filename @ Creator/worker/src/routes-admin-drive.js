@@ -2,11 +2,13 @@
  * Purpose: connecting the owner's Google Drive: status with the storage quota, the consent address, the OAuth callback, a short access
  *   token for the Google Picker, saving the main folder, creating one when none can be picked, and disconnecting.
  * Added: v1.2.0 (a folder with a name and a place of the owner's choice in v1.2.1; the folder list for the panel's fallback chooser in
- *   v1.3.0; several accounts and a folder list per account in v1.3.2)
+ *   v1.3.0; several accounts and a folder list per account in v1.3.2; admin accounts only, names and photos in v1.3.3)
  * Notes: all routes except the callback need a valid admin session. The refresh token is sealed with TOKEN_KEY (token-crypto.js) and kept in
  *   `drv/<account>`; the default folder lives in `cfg/drive`, the folder lists in `fol/` (drive-accounts.js). Connecting another account adds
  *   it and leaves the default alone. An account cannot be removed while a link keeps its folder there, nor while it is the default and
- *   another account exists. The callback is a plain browser visit from Google, so it has no session: it trusts only the signed `state` made by
+ *   another account exists. v1.3.3: only the Google account of an admin can be added (the Cloudflare variable DRIVE_ANY_ACCOUNT=true lifts
+ *   that); an account that is already connected can always be connected again. Nothing here ever deletes or trashes anything in Drive.
+ *   The callback is a plain browser visit from Google, so it has no session: it trusts only the signed `state` made by
  *   /admin/drive/connect (10 minutes, one admin) and then sends the browser back to /admin with `#drive=ok|denied|fail` (never a detail).
  *   Without GOOGLE_CLIENT_SECRET and TOKEN_KEY the status says which names are missing and every other route says drive_not_configured.
  *   The access token handed to the Picker is short-lived and limited to files this app created or was given.
@@ -15,13 +17,13 @@ import { readJson, isText } from './body.js';
 import { b64uDecode, randomB64u, sha256B64u } from './crypto-util.js';
 import { signToken, verifyToken } from './tokens.js';
 import { POLICY } from './admin-policy.js';
-import { SUB_PATTERN, adminOnly, maskEmail, requireAdmin } from './admin-auth.js';
+import { SUB_PATTERN, adminOnly, cleanName, cleanPhoto, maskEmail, requireAdmin } from './admin-auth.js';
 import { memoryHit } from './limits.js';
 import { HttpError, bad, tooMany } from './respond.js';
 import { log } from './log.js';
 import { openToken, sealToken } from './token-crypto.js';
 import { consentUrl, exchangeCode, missingDriveConfig, redirectUri, revokeToken } from './drive-oauth.js';
-import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, folderPath, forgetAccess, listFolders, readFolder, storageQuota } from './drive-api.js';
+import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, folderPath, forgetAccess, listFolders, readFolder, driveAbout } from './drive-api.js';
 import { accountIds, adoptLinks, allLinks, driveState, linksOf } from './drive-accounts.js';
 import { ACCOUNT_PATTERN } from './links.js';
 
@@ -38,14 +40,23 @@ function needDrive(ctx) {
 
 /** One account as the panel shows it: state, storage and its folders. A failing account never hides the others. */
 async function accountView(ctx, id, record, cfg, folders, links) {
-  const out = { id, email: typeof record.em === 'string' ? record.em : '', isDefault: id === cfg.a, inUse: linksOf(links, id, cfg.a), folders: [] };
+  const out = { id, email: typeof record.em === 'string' ? record.em : '', name: typeof record.nm === 'string' ? record.nm : '', photo: cleanPhoto(record.ph), isDefault: id === cfg.a, inUse: linksOf(links, id, cfg.a), folders: [] };
   out.folders = Object.entries(folders || {})
     .filter(([fid, f]) => FOLDER_ID.test(fid) && f && typeof f === 'object')
     .map(([fid, f]) => ({ id: fid, name: f.n || '', label: f.l || '', path: f.p || '', added: f.c || 0, isDefault: id === cfg.a && fid === cfg.f }))
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.added - b.added);
   try {
     const token = await driveAccess(ctx, id, record);
-    out.quota = await storageQuota(ctx, id, token);
+    const about = await driveAbout(ctx, id, token);
+    out.quota = about.quota;
+    // The name and photo are saved only when they changed, so an ordinary view writes nothing.
+    const name = cleanName(about.name);
+    const photo = cleanPhoto(about.photo);
+    if ((name && name !== record.nm) || (photo && photo !== record.ph)) {
+      await ctx.db().patch(`drv/${id}`, { nm: name || record.nm || null, ph: photo || record.ph || null });
+      out.name = name || out.name;
+      out.photo = photo || out.photo;
+    }
   } catch (error) {
     if (error instanceof HttpError && error.code === 'drive_reconnect') out.reconnect = true;
     else if (error instanceof HttpError) out.unavailable = true;
@@ -117,9 +128,16 @@ async function callback(ctx) {
   if (typeof tokens.refresh_token !== 'string' || !tokens.refresh_token) return back(ctx, 'fail');
   const claims = readIdToken(tokens.id_token);
   const id = (await sha256B64u(`drv:${claims.sub || tokens.refresh_token.slice(0, 12)}`)).slice(0, 12);
+  const known = await db.get(`drv/${id}`);
+  // v1.3.3: only admins' own Google accounts may be added, unless DRIVE_ANY_ACCOUNT says otherwise. The refused grant is given back.
+  if (!known && !anyDriveAccount(ctx.env) && !(claims.sub && (await db.get(`adm/${claims.sub}`)))) {
+    await revokeToken(ctx, tokens.refresh_token);
+    log('warn', 'drive_refused', { reason: 'not an admin account' });
+    return back(ctx, 'notadmin');
+  }
   const previous = (await db.get('cfg/drive')) || {};
   const keepDefault = previous.a && previous.a !== id && (await db.get(`drv/${previous.a}`));
-  await db.put(`drv/${id}`, { rt: await sealToken(ctx.env.TOKEN_KEY, tokens.refresh_token, `drv:${id}`), em: maskEmail(claims.email), c: now });
+  await db.put(`drv/${id}`, { rt: await sealToken(ctx.env.TOKEN_KEY, tokens.refresh_token, `drv:${id}`), em: maskEmail(claims.email), ...(known?.nm ? { nm: known.nm } : {}), ...(known?.ph ? { ph: known.ph } : {}), c: now });
   if (keepDefault) await adoptLinks(db, previous.a); // a second account: the default stays, older links are tied to it
   else {
     const patch = { a: id };
@@ -130,6 +148,8 @@ async function callback(ctx) {
   log('info', 'drive_connected', { reason: 'ok' });
   return back(ctx, 'ok');
 }
+
+const anyDriveAccount = (env) => /^(1|true|yes|on)$/i.test(String(env.DRIVE_ANY_ACCOUNT || '').trim());
 
 /** Read the display fields of the ID token Google just returned over TLS. Used only to show which account is connected. */
 function readIdToken(token) {

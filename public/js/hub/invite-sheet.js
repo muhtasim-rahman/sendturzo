@@ -1,7 +1,7 @@
 /*
  * Purpose: the "I have an invite code" sheet of the sign-in screen: step 1 is the code (formatted as it is typed, checked with the
  *   Worker as soon as it is complete), step 2 is "Continue with Google", which stays locked until the code has been accepted.
- * Added: v1.2.0
+ * Added: v1.2.0 (the hint after a refused Google sign-in in v1.3.3)
  * Notes: Google's button is an iframe, so it cannot be disabled: until the code is accepted a plain grey button of our own stands in
  *   its place, and the real Google button is drawn only after the check says yes. The check (POST /admin/invite/check) needs the
  *   door ticket, consumes nothing, and answers yes or the generic "denied"; the real check and the single use still happen at
@@ -35,6 +35,7 @@ export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
   const again = el('button', { class: 'ui-linkbtn', type: 'button', hidden: true, on: { click: () => run() } }, t('hub.invite.again'));
   const lockedButton = el('button', { class: 'ui-btn adm-gate', type: 'button', disabled: true, 'aria-describedby': 'invite-state' }, icon('lock', { size: 16 }), t('hub.invite.google'));
   const host = el('div', { class: 'adm-gsi', hidden: true });
+  const hint = el('p', { class: 'ui-hint adm-signin-hint', hidden: true, text: t('hub.invite.deniedHint') });
   const step = (n, title, ...body) => el('section', { class: 'adm-step' }, el('h3', { class: 'adm-step-title' }, el('span', { class: 'adm-step-n', 'aria-hidden': 'true', text: String(n) }), title), ...body);
 
   const say = (text, kind = '') => {
@@ -62,6 +63,7 @@ export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
 
   function reset() {
     ticket++;
+    hint.hidden = true;
     phase = 'typing';
     clear(host);
     paint();
@@ -72,6 +74,7 @@ export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
     if (busy || gone) return;
     busy = true;
     say(t('hub.signin.checking'));
+    hint.hidden = true;
     try {
       const res = await login(door.ticket, credential, clean);
       if (gone) return;
@@ -80,6 +83,7 @@ export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
     } catch (error) {
       const msg = messageFor(error);
       say(t(msg.key, msg.params), 'bad');
+      hint.hidden = !(error?.code === 'denied');
     } finally {
       busy = false;
     }
@@ -143,7 +147,7 @@ export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
       'div',
       { class: 'adm-steps' },
       step(1, t('hub.invite.step1'), el('div', { class: 'ui-field' }, el('label', { for: 'invite-code', class: 'ui-label ui-sr', text: t('hub.invite.step1') }), input), state, el('div', { class: 'adm-step-links' }, change, again)),
-      step(2, t('hub.invite.step2'), lockedButton, host),
+      step(2, t('hub.invite.step2'), lockedButton, host, hint),
     ),
   });
   paint();

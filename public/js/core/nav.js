@@ -2,7 +2,7 @@
  * Purpose: app-like "back" for the admin panel. Every screen on top of the home screen and every popup is a layer with its own browser
  *   history entry, so the back button closes the top popup first, then the screen under it, and never closes the site by accident.
  *   Back on the home screen shows a hint and only a second press within a short time leaves. A layer with unsaved work asks first.
- * Added: v1.2.1
+ * Added: v1.2.1 (pages with their own address in v1.3.3)
  * Notes: the history holds a base entry (depth 0), the home entry (depth 1) and one entry per layer (depth 2 and up). Each entry's
  *   state is `{nav: depth, ep: epoch}`, so a popstate says exactly where the browser went. Browser moves made by this module itself
  *   are announced beforehand (`suppress`) and are not mistaken for the person pressing back. Physical history changes run one at a
@@ -28,8 +28,9 @@ export function createNav(env) {
   let epoch = '';
   let current = 0;
   let armedAt = 0;
+  let homeUrl; // v1.3.3: the address of the home screen
   let hooks = { onExitHint: () => {}, confirmLeave: async () => true };
-  /** @type {Array<{depth: number, onPop: () => void, dirty?: () => boolean, kind?: string}>} */
+  /** @type {Array<{depth: number, onPop: () => void, dirty?: () => boolean, kind?: string, url?: string}>} */
   let layers = [];
 
   /* ---------- the physical history, one change at a time ---------- */
@@ -42,8 +43,8 @@ export function createNav(env) {
     running = true;
     while (ops.length) {
       const op = ops.shift();
-      if (op.type === 'push') history.pushState(op.state, '');
-      else if (op.type === 'replace') history.replaceState(op.state, '');
+      if (op.type === 'push') history.pushState(op.state, '', op.url);
+      else if (op.type === 'replace') history.replaceState(op.state, '', op.url);
       else await traverse(op.delta);
     }
     running = false;
@@ -71,6 +72,8 @@ export function createNav(env) {
   }
 
   /* ---------- helpers ---------- */
+  /** The address the screen on top belongs to: the highest layer that has one, else home. */
+  const topUrl = () => [...layers].reverse().find((l) => l.url)?.url ?? homeUrl;
   const closeLayers = (list) => {
     for (let i = list.length - 1; i >= 0; i--) {
       layers = layers.filter((l) => l !== list[i]);
@@ -112,7 +115,7 @@ export function createNav(env) {
     const removing = layers.filter((l) => l.depth > target);
     if (dirtyAmong(removing)) {
       // Put the entry back first (nothing has changed on screen), then ask.
-      enqueue({ type: 'push', state: { nav: current, ep: epoch } });
+      enqueue({ type: 'push', state: { nav: current, ep: epoch }, url: topUrl() });
       const ok = await hooks.confirmLeave();
       if (!ok) return;
       const still = layers.filter((l) => l.depth > target);
@@ -160,8 +163,9 @@ export function createNav(env) {
       armedAt = 0;
       waiting = 0;
       active = true;
-      history.replaceState({ nav: 0, ep: epoch }, '');
-      history.pushState({ nav: 1, ep: epoch }, '');
+      homeUrl = options.homeUrl;
+      history.replaceState({ nav: 0, ep: epoch }, '', homeUrl);
+      history.pushState({ nav: 1, ep: epoch }, '', homeUrl);
       win.addEventListener('popstate', onPopState);
       win.addEventListener('beforeunload', onBeforeUnload);
     },
@@ -183,10 +187,16 @@ export function createNav(env) {
       current += 1;
       const entry = { ...layer, depth: current };
       layers.push(entry);
-      enqueue({ type: 'push', state: { nav: current, ep: epoch } });
+      enqueue({ type: 'push', state: { nav: current, ep: epoch }, url: entry.url });
       return entry;
     },
     isOpen: (layer) => Boolean(layer) && layers.includes(layer),
+    /** v1.3.3: give an open layer another address (switching between two sections that share one layer). */
+    setUrl(layer, url) {
+      if (!active || !layers.includes(layer)) return;
+      layer.url = url;
+      if (layer.depth === current) enqueue({ type: 'replace', state: { nav: current, ep: epoch }, url });
+    },
     /** Close this layer and everything above it. Asks first when one of them holds unsaved work. Resolves true when closed. */
     async dismiss(layer, { force = false } = {}) {
       if (!active || !layers.includes(layer)) return true;

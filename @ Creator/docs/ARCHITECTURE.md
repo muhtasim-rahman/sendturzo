@@ -191,3 +191,11 @@ Refusals that a page acts on: 409 `closed` with `state`; 400 `too_large`, `too_m
 
 ### Browser
 `core/live.js` (30 s refresh while active), `send/` `run.js`, `keeper.js`, `done.js`, `countdown.js`, `report.js`, `source-sheet.js`, `drop-veil.js`; `admin/` `form-parts.js`, `folder-field.js`, `bin.js`, `stats.js`, `allow.js`. The admin refresh uses `api.peek`, which does not count as activity, so auto lock is unchanged. An active page costs at most 2 Worker requests a minute.
+
+## v1.3.3 additions (2026-12-28)
+- **Admin addresses**: `/admin`, `/admin/new`, `/admin/edit/<code>`, `/admin/bin`, `/admin/drive`, `/admin/analytics`, `/admin/account` (`js/admin/routes.js`). `firebase.json` rewrites `/admin/**` to the admin page. `core/nav.js` layers may carry a `url`. A visitor without a door ticket, proof, session or device is sent to `/send/admin` (`admin` is a reserved word), the same screen as any missing link.
+- **New modules**: `core/scroll-lock.js`, `admin/{routes,popover,avatar,drive-folders,chart,link-filter}.js`, `css/admin-{editor,picker,drive,stats}.css`.
+- **Worker routes**: `/admin/allow/toggle {on}`, `/admin/links/passcode {code}`. `/admin/stats` also answers `previous` (the same number of days before, or null).
+- **Data**: `cfg/allow {on}` (missing = on when the list is not empty); `allow/<key>` new keys use the Gmail-neutral spelling; `adm/<sub>` adds `ex` (exact-spelling key when it differs) and `p` (photo); `drv/<id>` adds `nm`, `ph`; `lnk/<code>` adds `mh` (per device per hour, missing = 10, 0 = none), `pe` (sealed passcode), `lg` may be `auto`; `dvh/<code>/<device>/<send>` = start time, entries older than an hour are dropped at the next send, the node goes with the link.
+- **Public link view**: `hour {max, used}`, state `device_wait` with `again`. `send/start` refuses with `closed`, `state: device_wait`, `retryAfter`. Limits count browsers only; a request without an id shares one bucket. Flood and guessing guards by address are unchanged.
+- **Variable**: `DRIVE_ANY_ACCOUNT` (optional). Unset: only an admin's own Google account can be added as a Drive account (matched by Google `sub`); an account already connected can always reconnect.

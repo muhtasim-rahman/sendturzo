@@ -91,3 +91,6 @@ export const readStats = (token, body, opts) => call('/admin/stats', { bearer: t
 export const listAllowed = (token, opts) => call('/admin/allow', { bearer: token, ...opts });
 export const addAllowed = (token, email, opts) => call('/admin/allow/add', { bearer: token, body: { email }, ...opts });
 export const removeAllowed = (token, id, opts) => call('/admin/allow/remove', { bearer: token, body: { id }, ...opts });
+/* v1.3.3 */
+export const switchAllowed = (token, on, opts) => call('/admin/allow/toggle', { bearer: token, body: { on }, ...opts });
+export const linkPasscode = (token, code, opts) => call('/admin/links/passcode', { bearer: token, body: { code }, ...opts });

@@ -49,6 +49,11 @@ export function cleanName(name) {
   return [...name.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, 60).join('');
 }
 
+/** v1.3.3: a Google profile photo address, or '' for anything else: the panel's CSP allows only Google's picture host. */
+export function cleanPhoto(url) {
+  return typeof url === 'string' && url.length <= 300 && /^https:\/\/lh3\.googleusercontent\.com\/[A-Za-z0-9_\-=/.]+$/.test(url) ? url : '';
+}
+
 /** Opaque handle for an admin, safe to show the page: the real Google account id never leaves the Worker. */
 export async function adminHandle(secret, sub) {
   return (await hmacB64u(secret, `hid:${sub}`)).slice(0, 16);

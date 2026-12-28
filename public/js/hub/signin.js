@@ -1,7 +1,7 @@
 /*
  * Purpose: the sign-in screen of the hub: Google button, a link to the invite sheet, clear error messages. Hands the Google
  *   credential and the door ticket to the Worker and reports the sign-in proof back to hub.js.
- * Added: v1.1.0 (the invite code moved into its own sheet, hub/invite-sheet.js, in v1.2.0)
+ * Added: v1.1.0 (the invite code moved into its own sheet, hub/invite-sheet.js, in v1.2.0; the hint for new people in v1.3.3)
  * Notes: nothing here reveals why a sign-in was refused (the Worker answers `denied` for every reason). The invite code is
  *   entered and checked in the sheet BEFORE its own Google step; this card's button is for people who are already admins (or the
  *   very first one). The screen draws no admin data.
@@ -28,6 +28,7 @@ export function renderSignin(ctx, { door, notice, onSignedIn }) {
   const inviteButton = el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => {
     openInviteSheet(ctx, { door, onSignedIn, onClose: () => useCredentialHandler(onCredential) }); // the sheet borrowed Google's callback: give it back
   } } }, t('hub.signin.invite'));
+  const hint = el('p', { class: 'ui-hint adm-signin-hint', hidden: true, text: t('hub.signin.deniedHint') });
   let busy = false;
   let gone = false;
 
@@ -41,12 +42,14 @@ export function renderSignin(ctx, { door, notice, onSignedIn }) {
     if (busy || gone) return;
     busy = true;
     say(t('hub.signin.checking'));
+    hint.hidden = true;
     try {
       const res = await login(door.ticket, credential);
       if (!gone) onSignedIn({ pre: res.pre, exp: res.exp });
     } catch (error) {
       const msg = messageFor(error);
       say(t(msg.key, msg.params), true);
+      hint.hidden = !(error?.code === 'denied'); // the same words for every refusal: it says nothing about why
     } finally {
       busy = false;
     }
@@ -79,6 +82,7 @@ export function renderSignin(ctx, { door, notice, onSignedIn }) {
         host,
         inviteButton,
         status,
+        hint,
       ),
     ),
   );

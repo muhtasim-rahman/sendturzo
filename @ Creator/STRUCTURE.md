@@ -59,3 +59,6 @@ New: `public/js/send/` `draft-store.js` (replaces `resume-store.js`), `resume.js
 
 ## v1.3.2 note (2026-12-26)
 Moved: `tools/check.mjs`, `tools/gate/`, `tools/smoke.mjs`, `tools/pack.sh` → `@ Creator/tools/`; `tests/` → `@ Creator/tests/site/`; `tools/ci-auth.sh` → `.github/ci-auth.sh`. Removed: `public/js/pages/send-ready.js` (the preview). New modules are listed in ARCHITECTURE "v1.3.2 additions".
+
+## v1.3.3 note (2026-12-28)
+Removed: `public/vendor/flatpickr/`. Added: `public/vendor/vanilla-calendar/`. New modules are listed in ARCHITECTURE "v1.3.3 additions".

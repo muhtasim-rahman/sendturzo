@@ -2,7 +2,8 @@
  * Purpose: the "Links" view of the panel: Active and Archived lists of send links with their state and time left, copy and share (QR)
  *   buttons, a menu per link (edit, extend, duplicate, delete), a button for a new link, and the hand-off to the create / edit form.
  * Added: v1.2.0 (Archived, reopen, extend, duplicate and the form as a back-button layer in v1.2.1; pause, resume, archive and restore,
- *   and the whole row as the touch and hover surface, in v1.3.0; the Bin and the quiet refresh in v1.3.2)
+ *   and the whole row as the touch and hover surface, in v1.3.0; the Bin and the quiet refresh in v1.3.2; the Bin as an icon beside the
+ *   tabs and an address for each screen in v1.3.3)
  * Notes: a link whose time has ended moves to Archived by itself (the list is checked again every 30 seconds), and the owner can archive a
  *   live link by hand (status `r`). Archived links can be reopened or restored at the same address, extended or duplicated into a new link.
  *   Pause and resume are one tap in the menu (and a button on a wide screen); a paused link shows "Paused" to the owner and "closed" to senders. The form is a layer of the panel's back navigation
@@ -21,12 +22,13 @@ import { closeLinkMenu, deleteWithConfirm, openLinkMenu, openTimeSheet } from '.
 import { mountBin } from './bin.js';
 import { createLive } from '../core/live.js';
 import { shortPath } from '../core/route.js';
+import { adminPath } from './routes.js';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 /** Ended by time, or archived by hand (status `r`): the link is in the Archived tab whatever else it was. */
 export const isArchived = (link, now = nowSec()) => link.expires <= now || link.status === 'r';
 
-/** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function, go: Function, setTitle: Function}} api */
+/** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function, go: Function, setTitle: Function, takeInitial: Function}} api */
 export function mountLinks(ctx, host, api) {
   const { t } = ctx;
   let links = [];
@@ -38,6 +40,7 @@ export function mountLinks(ctx, host, api) {
   let loaded = false;
   let binned = 0;
   let known = '';
+  let pending = api.takeInitial?.() || null; // a screen named by the address (v1.3.3)
 
   async function load() {
     if (!loaded) fill(host, skeleton(4)); // a later reload swaps the list without a flash
@@ -50,6 +53,7 @@ export function mountLinks(ctx, host, api) {
       driveReady = Boolean(drive.connected && drive.folder && !drive.reconnect);
       loaded = true;
       paint();
+      openPending();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
       fill(host, errorView({ title: t('error.title'), text: t('admin.links.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
@@ -68,11 +72,24 @@ export function mountLinks(ctx, host, api) {
     paint();
   }
 
+  function openPending() {
+    const wanted = pending;
+    pending = null;
+    if (!wanted || layer) return;
+    if (wanted.screen === 'bin') openBin();
+    else if (wanted.screen === 'new' && driveReady) openForm(null);
+    else if (wanted.screen === 'edit') {
+      const link = links.find((l) => l.code === wanted.code);
+      if (link) openForm(link);
+      else toast(t('admin.links.errors.gone'), { ms: 4000 });
+    }
+  }
+
   function openBin() {
     scrollBack = window.scrollY;
     api.setTitle(t('admin.bin.title'));
     mountBin(ctx, host, api, { requestClose, onChange: () => load() });
-    layer = nav.push({ kind: 'screen', onPop: closeUi });
+    layer = nav.push({ kind: 'screen', url: adminPath('links', 'bin'), onPop: closeUi });
     window.scrollTo(0, 0);
   }
 
@@ -105,10 +122,11 @@ export function mountLinks(ctx, host, api) {
 
   function openForm(link, template = null) {
     scrollBack = window.scrollY;
-    api.setTitle(link ? t('admin.links.editTitle') : template ? t('admin.links.duplicateTitle') : t('admin.links.newTitle'));
+    api.setTitle(''); // v1.3.3: the form has its own sticky title bar
     const form = mountLinkForm(ctx, host, api, {
       link,
       template,
+      title: t(link ? 'admin.links.editTitle' : template ? 'admin.links.duplicateTitle' : 'admin.links.newTitle'),
       requestClose,
       onDone: (changed, saved) => {
         form.markClean();
@@ -118,7 +136,7 @@ export function mountLinks(ctx, host, api) {
         if (changed && !saved) load();
       },
     });
-    layer = nav.push({ kind: 'screen', dirty: form.isDirty, onPop: closeUi });
+    layer = nav.push({ kind: 'screen', url: link ? adminPath('links', 'edit', link.code) : adminPath('links', 'new'), dirty: form.isDirty, onPop: closeUi });
     window.scrollTo(0, 0);
   }
 
@@ -213,6 +231,8 @@ export function mountLinks(ctx, host, api) {
     return list;
   }
 
+  const binLabel = () => (binned ? t('admin.bin.buttonCount', { n: binned }) : t('admin.bin.title'));
+
   function emptyView() {
     if (tab === 'archived') return el('div', { class: 'adm-empty' }, el('span', { class: 'adm-empty-icon' }, icon('box-archive', { size: 28 })), el('p', { class: 'adm-person-name', text: t('admin.links.archiveEmptyTitle') }), el('p', { class: 'adm-muted', text: t('admin.links.archiveEmptyText') }));
     return el('div', { class: 'adm-empty' }, el('span', { class: 'adm-empty-icon' }, icon('link', { size: 28 })), el('p', { class: 'adm-person-name', text: t('admin.links.emptyTitle') }), el('p', { class: 'adm-muted', text: t('admin.links.emptyText') }));
@@ -230,12 +250,16 @@ export function mountLinks(ctx, host, api) {
       el(
         'div',
         { class: 'adm-toolbar' },
-        tabs(active.length, archived.length),
-        el('button', { class: 'ui-btn ui-btn-primary adm-new', type: 'button', disabled: driveReady ? null : true, on: { click: () => openForm(null) } }, icon('plus', { size: 16 }), t('admin.links.new')),
+        el(
+          'div',
+          { class: 'adm-tabrow' },
+          tabs(active.length, archived.length),
+          el('button', { class: 'ui-iconbtn adm-binbtn', type: 'button', 'aria-label': binLabel(), title: binLabel(), on: { click: openBin } }, icon('trash-can', { size: 18 })),
+        ),
+        el('button', { class: 'ui-btn ui-btn-primary adm-new', type: 'button', 'aria-label': t('admin.links.new'), disabled: driveReady ? null : true, on: { click: () => openForm(null) } }, icon('plus', { size: 16 }), el('span', { class: 'adm-new-text', text: t('admin.links.new') })),
       ),
       driveReady ? null : el('div', { class: 'adm-notice' }, el('p', { class: 'adm-notice-text', text: t('admin.links.needDrive') }), el('button', { class: 'ui-btn', type: 'button', on: { click: () => api.go('drive') } }, icon('cloud', { size: 16 }), t('admin.links.openDrive'))),
       shown.length ? el('ul', { class: 'adm-list adm-links', role: 'tabpanel', 'aria-labelledby': `lk-tab-${tab}` }, shown.map((link) => row(link, tab === 'archived', now))) : emptyView(),
-      el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact adm-binlink', type: 'button', on: { click: openBin } }, icon('trash-can', { size: 14 }), binned ? t('admin.bin.buttonCount', { n: binned }) : t('admin.bin.title')),
     );
   }
 

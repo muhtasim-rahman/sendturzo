@@ -77,3 +77,12 @@ Accessibility pass, performance budget, PWA offline shell, docs finalised, READM
 
 ## v1.3.2 delivered (2026-12-26)
 All of the handoff above (items 1-7) plus the owner's UI and fix list. Next: v1.4 (A-13 send log with details, A-14 live screen, A-15 push, A-16 kill switch, A-17 audit log, per-IP limits, Turnstile, abuse tests, security review).
+
+## v1.3.3 delivered (2026-12-28); v1.4 starts in a new chat
+The owner skipped the v1.4 items for this version. Done early from v1.4: the hourly per-device limit (no address-based user limit).
+Still for v1.4: send log and detail, live screen, push, kill switch, audit log, Turnstile on suspicion, abuse tests, security review.
+
+**Also for v1.4, asked by the owner: something friendlier than Google's folder window.** Checked 2026-12-28:
+- Our own folder browser is possible in looks, but listing all of a Drive's folders needs a restricted scope such as `drive.metadata.readonly` (names of every file become readable to SendTurzo). For personal use under 100 users Google does not require verification, with an "unverified app" warning at consent.
+- [verify with a spike] whether `drive.file` plus `drive.metadata.readonly` may save into a folder the app never opened. If not, only the full `drive` scope would do, which is not recommended.
+- Without a new permission: the Google window is needed only once per folder; everything else is already in our own list and dropdown.

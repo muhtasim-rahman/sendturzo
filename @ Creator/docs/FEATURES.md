@@ -74,3 +74,9 @@ R-07 PDF now renders in the preview. R-10: a reload restores the files without c
 ## v1.3.2 changes (2026-12-26)
 Admin: rebuilt link editor (no preview), 1-128 character addresses, date popup, per-device send limit, language saved on the link, several Drive accounts with folder lists, email allow-list, secret address in the invite sheet, Bin (28 days), Analytics, menu toggle, quiet 30 s refresh.
 Sender: new screens for every step, scrolling file list, sent list and error summary, gallery/camera/video/audio/files choice on phones, countdown, live refresh, password-manager friendly passcode form, reload-safe sending, creator card and "what is saved" sheet.
+
+## v1.3.3 (2026-12-28)
+- Panel: each page has its own address; editor with a top bar (close, delete, save); folder dropdown; own file and total size in MB/GB; hourly limit per device (10); passcode can be shown and copied; sender language "Auto"; Bin icon beside the tabs; no scrolling behind a popup.
+- Drive: "Folders" (search, account filter, menu per folder) and "Drive accounts" with names and photos; progress and reasons on every action.
+- Account: allow-list switch; admin photos. Analytics: cards with change, a chart with a moving info box, searchable link filter, ranked links.
+- Sender: remaining sends in one line, contact address, a "limit reached" screen after a reload.

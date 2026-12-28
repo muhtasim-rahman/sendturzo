@@ -1,7 +1,7 @@
 /*
  * Purpose: what a sender's page does to send files: check a link passcode, start a send (and its folder), start each file (a Drive
  *   resumable session), confirm each file, end the send, and ask whether the link is still open.
- * Added: v1.3.0 (most sends per device, the folder's own Drive account and the statistics lines in v1.3.2)
+ * Added: v1.3.0 (most sends per device, the folder's own Drive account and the statistics lines in v1.3.2; sends per hour in v1.3.3)
  * Notes: no sign-in: the link code is the secret, plus a passcode token when the link asks for one. Every route needs the site's own browser
  *   Origin (router.js). A send gets a signed `send` token (kind, link code, send id, 3 days) which is the only thing that lets files be
  *   added to it. The bytes never pass through the Worker: it makes the Drive session (forwarding the sender's Origin, spike S-1), hands
@@ -19,11 +19,11 @@ import { HttpError, bad, missing, tooMany } from './respond.js';
 import { signToken, verifyToken } from './tokens.js';
 import { randomB64u } from './crypto-util.js';
 import { sameSecret } from './secret-compare.js';
-import { CODE_PATTERN, hashPasscode, limitsOf, stateOf } from './links.js';
-import { note, personKey } from './stats.js';
+import { CODE_PATTERN, hashPasscode, limitsOf, perHourOf, stateOf } from './links.js';
+import { DEVICE_ID, note, personKey } from './stats.js';
 import { createFolder, driveAccess, findChildFolder, readUploaded, startUpload } from './drive-api.js';
 import { driveState } from './drive-accounts.js';
-import { cleanDevice, cleanFileName, cleanGeo, cleanMime, cleanText, fileProblem, sendFolderName, tally } from './sends.js';
+import { cleanDevice, cleanFileName, cleanGeo, cleanMime, cleanText, fileProblem, hourUse, sendFolderName, tally } from './sends.js';
 
 const SID = /^[A-Za-z0-9_-]{8,16}$/;
 const FILE_KEY = /^[A-Za-z0-9_-]{6,12}$/;
@@ -118,10 +118,20 @@ async function start(ctx) {
   const db = ctx.db();
   // v1.3.2: "most sends per device". The page's random id marks the browser; clearing the browser's data starts a new one (said in the docs).
   const who = await personKey(ctx, body.did);
+  // v1.3.3: the limits count devices, never addresses (many phones share one mobile address). Requests without an id share one bucket.
+  const bucket = DEVICE_ID.test(String(body.did || '')) ? who : 'none';
   let used = 0;
   if (link.md > 0) {
-    used = Number(await db.get(`dvc/${body.code}/${who}`)) || 0;
+    used = Number(await db.get(`dvc/${body.code}/${bucket}`)) || 0;
     if (used >= link.md) throw closed('device_full');
+  }
+  const perHour = perHourOf(link);
+  let times = {};
+  let hour = { used: 0, again: 0 };
+  if (perHour > 0) {
+    times = (await db.get(`dvh/${body.code}/${bucket}`)) || {};
+    hour = hourUse(times, now, perHour);
+    if (hour.again) throw new HttpError(409, 'closed', { state: 'device_wait', retryAfter: Math.max(1, hour.again - now) });
   }
   const base = await driveState(db);
   const cfg = base.cfg;
@@ -135,10 +145,14 @@ async function start(ctx) {
   const device = { ...cleanDevice(body.device), ua: cleanText(ctx.request.headers.get('User-Agent') || '', 200) };
   await db.put(`snd/${body.code}/${sid}`, { t: now, st: 0, n: name, ms: message, fi: folder.id, fn: folder.name, ip: ctx.ip, g: cleanGeo(ctx.request.cf), d: device, da: account.id, dh: who });
   await db.patch(`lnk/${body.code}`, { sc: (Number(link.sc) || 0) + 1 });
-  if (link.md > 0) await db.put(`dvc/${body.code}/${who}`, used + 1);
+  if (link.md > 0) await db.put(`dvc/${body.code}/${bucket}`, used + 1);
+  if (perHour > 0) {
+    const old = Object.fromEntries(Object.entries(times).filter(([, t]) => !(t > now - 3600)).map(([key]) => [key, null]));
+    await db.patch(`dvh/${body.code}/${bucket}`, { ...old, [sid]: now });
+  }
   await note(ctx, body.code, 's', who);
   const sendToken = await signToken(ctx.env.SESSION_KEY, { k: 'send', c: body.code, sid, iat: now, exp: now + POLICY.sendSec });
-  return { ok: true, token: sendToken, limits, chunk: CHUNK_SIZE, again: link.ag !== 0 && !(link.md > 0 && used + 1 >= link.md) };
+  return { ok: true, token: sendToken, limits, chunk: CHUNK_SIZE, again: link.ag !== 0 && !(link.md > 0 && used + 1 >= link.md) && !(perHour > 0 && hour.used + 1 >= perHour) };
 }
 
 /** A file's modified time as the ISO text Drive wants, or '' when it is not believable. */

@@ -99,3 +99,8 @@ Numbers are in `@ Creator/worker/src/admin-policy.js` (`deviceSec`, `deviceMaxSe
 - Allow-list: checked at Google sign-in, PIN and device resume; turning it on or removing an entry ends the other admin's sessions and remembered devices. An empty list restricts nothing; `ADMIN_EMAILS` is always allowed.
 - `ADMIN_PATH` (optional secret) is returned only to a signed-in admin, only when it matches `ADMIN_PATH_HASH`.
 - A link's own folder keeps its Drive account (`da`); an account a link depends on (the Bin included) cannot be removed.
+
+## v1.3.3 notes
+- Link passcodes now also exist sealed with `TOKEN_KEY` (A25). A leak of the database alone does not reveal them; a leak of the database and `TOKEN_KEY` together would.
+- The hourly and per-device limits count the browser's random id and are advisory: clearing browser data starts the count again. They are a politeness limit, not an abuse defence; the per-address flood guards stay.
+- Gmail dots and `+tag` are ignored only for `gmail.com` and `googlemail.com`.

@@ -3,7 +3,8 @@
  * Added: v1.2.0 (folder listing, resumable upload sessions and uploaded files in v1.3.0)
  * Notes: install with `fakeDrive(world)`. Codes: `good-code` gives a refresh token, anything else is invalid_grant. A refresh token that was
  *   revoked (revoke endpoint, or `drive.killRefresh()`) gives invalid_grant. Folders the app "may use" are the ones in `drive.folders`
- *   (the Picker grant); folders it creates are added to the same map. Every Drive call must carry the latest access token.
+ *   (the Picker grant); folders it creates are added to the same map. Every Drive call must carry an access token it issued (v1.3.3: several accounts may hold one each), and
+ *   `about` names the account it was asked about.
  */
 import { b64u } from '../../worker/src/crypto-util.js';
 
@@ -41,6 +42,8 @@ export function fakeDrive(world, { email = 'drive.owner@example.com', sub = '200
   const issue = () => {
     drive.accessCount++;
     drive.token = `drive-access-${drive.accessCount}`;
+    drive.tokens ||= new Map();
+    drive.tokens.set(drive.token, drive.email);
     return drive.token;
   };
   const idToken = () => `${b64u('{"alg":"none"}')}.${b64u(JSON.stringify({ sub: drive.sub, email: drive.email }))}.x`;
@@ -69,7 +72,7 @@ export function fakeDrive(world, { email = 'drive.owner@example.com', sub = '200
     }
     if (target.startsWith('https://www.googleapis.com/upload/drive/v3/files?')) {
       const h = init.headers || {};
-      if (h.Authorization !== `Bearer ${drive.token}`) return json({ error: 'unauthorized' }, 401);
+      if (!drive.tokens?.has(String(h.Authorization || '').slice(7))) return json({ error: 'unauthorized' }, 401);
       if ((init.method || 'GET') !== 'POST' || new URL(target).searchParams.get('uploadType') !== 'resumable') return json({ error: 'unexpected' }, 400);
       if (drive.downPath === 'upload') return new Response('x', { status: 503 });
       const body = JSON.parse(init.body);
@@ -79,10 +82,13 @@ export function fakeDrive(world, { email = 'drive.owner@example.com', sub = '200
     }
     if (!target.startsWith('https://www.googleapis.com/drive/v3/')) return null;
     const auth = (init.headers || {}).Authorization;
-    if (auth !== `Bearer ${drive.token}`) return json({ error: 'unauthorized' }, 401);
+    if (!drive.tokens?.has(String(auth || '').slice(7))) return json({ error: 'unauthorized' }, 401);
     const url = new URL(target);
     const path = url.pathname.replace('/drive/v3', '');
-    if (path === '/about') return json({ storageQuota: { limit: '16106127360', usage: '1073741824' } });
+    if (path === '/about') {
+      const who = String(drive.tokens.get(String(auth || '').slice(7)) || drive.email).split('@')[0];
+      return json({ storageQuota: { limit: '16106127360', usage: '1073741824' }, user: { displayName: `${who[0].toUpperCase()}${who.slice(1)} Drive`, photoLink: `https://lh3.googleusercontent.com/a/${who}=s64` } });
+    }
     if (path === '/files' && (init.method || 'GET') === 'POST') {
       const body = JSON.parse(init.body);
       const id = `created${String(drive.created.length + 1).padStart(12, '0')}`;

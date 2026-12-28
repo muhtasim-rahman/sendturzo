@@ -59,3 +59,6 @@ Short, kind, plain. Bangla first-class: real Bangla strings, not machine-like. E
 
 ## 10. v1.2.0 additions
 Panel navigation: three icon tabs (Links, Drive, Account), a bar fixed at the bottom on phones and under the header from 720px. Switches for yes/no options, round segmented choices for days, language and status, one hairline-bordered group per topic. The link form shows a live preview beside it (from 900px) or below it, the very drawing the sender gets. The invite sheet has two numbered steps; the Google step is a grey button until the code is accepted. The share sheet shows a black-on-white QR code, the address and Copy/Share. Sender page: one card, at most 420px, flat. Legal page: one column of 68ch. Files: `css/admin.css`, `css/send.css`, `css/doc.css`.
+
+## 11. v1.3.3 additions
+Editor title bar stays at the top. Custom dropdown (avatar, two lines, chevron) instead of a native select where a picture helps. Cards for folders and accounts. Date popup: quick days, calendar, clock, quick times, the chosen moment written out. Charts are our own SVG; the info box follows the pointer and never leaves the chart.

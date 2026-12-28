@@ -8,7 +8,9 @@
  *   The public view never contains the folder, the label, the passcode hash or anything about the admin. Codes are 10 characters of a
  *   31-letter alphabet without look-alikes (about 50 bits); a custom code is 1 to 128 of a-z, 0-9, `_`, `-`, and not a reserved word
  *   (v1.3.2, the owner's choice; a short code is easy to guess, the panel says so). v1.3.2: `md` most sends per device (0 = no limit),
- *   `da` the Drive account of the link's own folder, `lg` the language of the sender's page (en unless bn; it is no longer in the address).
+ *   `da` the Drive account of the link's own folder, `lg` the language of the sender's page (it is no longer in the address).
+ *   v1.3.3: `mh` most sends per device in one hour (10 when the field is missing, 0 = no limit), `lg` may be `auto` (the sender's own
+ *   device language), `pe` the passcode sealed with TOKEN_KEY so the signed-in admin can look it up again.
  *   All limits are enforced here, never in the page. v1.2.1: how long a link stays open is sent as `ttl` (seconds, 5 minutes to 365 days,
  *   counted from now); the old whole-days `days` is still accepted and becomes a ttl. `extend` (seconds) adds time to a link that is
  *   already saved: to its end when it is still open, to now when it already ended (that is how an old link is reopened).
@@ -36,6 +38,8 @@ export const DEFAULT_TOTAL = 20 * 1024 ** 3;
 export const MAX_FILES = 1000;
 export const MAX_SIZE = 5 * 1024 ** 4; // 5 TiB, Drive's own limit for one file
 export const MAX_SENDS = 10000;
+export const DEFAULT_PER_HOUR = 10; // v1.3.3: sends per device per hour
+export const LANGUAGES = ['en', 'bn', 'auto'];
 export const NOTE_MAX = 300;
 /** Words that are real paths of the site or would be confusing: a link may never use them as its code. */
 export const RESERVED = new Set(['assets', 'privacy', 'terms', 'sendturzo', 'manifest', 'favicon', 'robots', 'sitemap', 'static', 'health', 'worker', 'support', 'contact', 'upload', 'uploads', 'public', 'private', 'secure', 'logout', 'signin', 'signup', 'webapp', 'service', 'sw-js', 'index', 'default', 'create', 'admin', 'send', 's', 'css', 'js', 'i18n', 'icons', 'vendor', 'sw', 'api', 'hub', 'app', '404']);
@@ -103,15 +107,15 @@ export function readLinkFields(body, now = Math.floor(Date.now() / 1000)) {
     }
   }
   if ('language' in body) {
-    if (!['', 'en', 'bn'].includes(body.language)) return { error: 'bad_request' };
-    out.lg = body.language === 'bn' ? 'bn' : 'en';
+    if (body.language !== '' && !LANGUAGES.includes(body.language)) return { error: 'bad_request' };
+    out.lg = body.language || 'en';
   }
   if ('passcode' in body) {
     if (body.passcode === null || body.passcode === '') out.passcode = null;
     else if (typeof body.passcode !== 'string' || body.passcode.length < 4 || body.passcode.length > 32 || HAS_CONTROL.test(body.passcode)) return { error: 'bad_passcode' };
     else out.passcode = body.passcode;
   }
-  for (const [name, key, max] of [['maxFileSize', 'fs', MAX_SIZE], ['maxFiles', 'fc', MAX_FILES], ['maxTotal', 'ts', MAX_SIZE], ['maxSends', 'ms', MAX_SENDS], ['maxPerDevice', 'md', MAX_SENDS]]) {
+  for (const [name, key, max] of [['maxFileSize', 'fs', MAX_SIZE], ['maxFiles', 'fc', MAX_FILES], ['maxTotal', 'ts', MAX_SIZE], ['maxSends', 'ms', MAX_SENDS], ['maxPerDevice', 'md', MAX_SENDS], ['maxPerHour', 'mh', MAX_SENDS]]) {
     if (name in body) {
       if (!Number.isInteger(body[name]) || body[name] < 0 || body[name] > max) return { error: 'bad_limit' };
       out[key] = body[name];
@@ -167,6 +171,8 @@ export function freshLink(fields, now) {
     rm: fields.rm ?? 0,
     pw: '',
     ps: '',
+    pe: '',
+    mh: fields.mh ?? DEFAULT_PER_HOUR,
     lg: fields.lg || 'en',
     md: fields.md || 0,
     da: '',
@@ -181,8 +187,11 @@ export function freshLink(fields, now) {
   };
 }
 
-/** The language of a link's page: links saved before v1.3.2 with "automatic" open in English now. */
-export const languageOf = (link) => (link.lg === 'bn' ? 'bn' : 'en');
+/** The language of a link's page: 'en', 'bn' or 'auto'. Links saved before v1.3.2 with "automatic" ('') open in English. */
+export const languageOf = (link) => (LANGUAGES.includes(link.lg) ? link.lg : 'en');
+
+/** v1.3.3: links saved before the hourly limit have no field: they get the default too. */
+export const perHourOf = (link) => (Number.isInteger(link.mh) ? link.mh : DEFAULT_PER_HOUR);
 
 /** What the admin sees for one link. */
 export function adminView(code, link, now) {
@@ -202,8 +211,10 @@ export function adminView(code, link, now) {
     requireName: link.rn === 1,
     requireMessage: link.rm === 1,
     passcode: Boolean(link.pw),
+    passcodeViewable: Boolean(link.pw && link.pe), // the passcode itself is only given by /admin/links/passcode
     language: languageOf(link),
     maxPerDevice: link.md || 0,
+    maxPerHour: perHourOf(link),
     account: link.da || '',
     limits: { fileSize: link.fs || 0, files: link.fc || 0, total: link.ts || 0 },
     maxSends: link.ms || 0,

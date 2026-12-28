@@ -1,16 +1,17 @@
 /*
  * Purpose: the create / edit page of one send link. Three open blocks (the link, its time, where files go) and three folded ones (the
- *   sender's form, limits, passcode and note), with Save and Cancel in a bar that stays in view.
- * Added: v1.2.0 (rebuilt in v1.3.2: compact, no preview, a random address already filled in, the folder list, "opens" with today's time)
+ *   sender's form, limits, passcode and note), with Close, Delete and Save in a title bar that stays at the top.
+ * Added: v1.2.0 (rebuilt in v1.3.2: compact, no preview, a random address already filled in, the folder list, "opens" with today's time;
+ *   the top bar, balanced columns, the hourly limit and the device language in v1.3.3)
  * Notes: the form builds its DOM once and updates it in place (typing never loses focus). `isDirty()` compares the choices with how they
  *   started, so the panel can ask before unsaved work is lost (back button, Cancel, another section, reload). `template` starts a new
  *   link from an existing one (Duplicate): everything but the address and the passcode is copied. "New random address" only fills the
  *   field; nothing changes until Save. Only the fields that changed are sent when editing; the Worker re-checks every one (links.js), so
- *   the checks here are only to save a round trip. The passcode is never shown back: an existing one is only replaced or removed.
+ *   the checks here are only to save a round trip. An existing passcode is only shown when the admin asks for it (a separate call).
  */
 import { el, clear, add, fill, confirmSheet, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, deleteLink, saveLink } from '../core/api.js';
+import { ApiError, deleteLink, linkPasscode, saveLink } from '../core/api.js';
 import { formatLeft, formatMoment } from '../core/format.js';
 import { shortPath, SHORT_MAX } from '../core/route.js';
 import { openShare } from './link-share.js';
@@ -40,12 +41,12 @@ export function randomCode(length = 10) {
  * @param {object} ctx shell context
  * @param {HTMLElement} host emptied and drawn into
  * @param {{callAdmin: Function}} api
- * @param {{link: object|null, template?: object|null, requestClose: () => void, onDone: (changed: boolean) => void}} options `link` is
+ * @param {{link: object|null, template?: object|null, title: string, requestClose: () => void, onDone: (changed: boolean) => void}} options `link` is
  *   the admin view of the link being edited; `template` is a link to copy into a new one; `requestClose` asks the panel to leave this
  *   screen (it asks about unsaved work first); `onDone(true)` is called after a save or delete.
  * @returns {{isDirty: () => boolean, markClean: () => void}}
  */
-export function mountLinkForm(ctx, host, api, { link, template = null, requestClose, onDone }) {
+export function mountLinkForm(ctx, host, api, { link, template = null, title, requestClose, onDone }) {
   const { t } = ctx;
   const edit = Boolean(link);
   const from = link || template;
@@ -65,13 +66,14 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     requireMessage: from ? from.requireMessage : false,
     passcodeOn: link ? link.passcode : false,
     passcode: '',
-    language: from && from.language === 'bn' ? 'bn' : 'en',
+    language: from && ['bn', 'auto'].includes(from.language) ? from.language : 'en',
     status: link ? link.status : 'a',
     limitFileSize: from ? from.limits.fileSize : 0,
     limitFiles: from ? from.limits.files : 0,
     limitTotal: from ? from.limits.total : 0,
     maxSends: from ? from.maxSends : 0,
     maxPerDevice: from ? from.maxPerDevice || 0 : 0,
+    maxPerHour: from ? from.maxPerHour ?? 10 : 10,
     note: from ? from.note : '',
     noteClose: from ? from.noteClose !== false : true,
     opensAt: link ? link.opensAt : 0,
@@ -86,6 +88,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     status.textContent = t(key);
     status.classList.toggle('adm-status-bad', bad);
     announce(t(key));
+    if (bad) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   /* ---------- the link ---------- */
@@ -119,7 +122,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     'link',
     field('lf-label', t('admin.links.label'), textInput('lf-label', s.label, (v) => { s.label = v; }, { maxlength: '40', placeholder: t('admin.links.labelPlaceholder') })),
     el('div', { class: 'ui-field' }, el('label', { class: 'ui-label', for: 'lf-code', text: t('admin.links.address') }), el('div', { class: 'adm-address' }, codeInput, dice), codeNote),
-    el('div', { class: 'ui-field' }, el('p', { class: 'ui-label', text: t('admin.links.language') }), segmented('lf-lang', t('admin.links.language'), [{ value: 'en', label: 'English' }, { value: 'bn', label: 'বাংলা' }], s.language, (v) => { s.language = v; })),
+    el('div', { class: 'ui-field' }, el('p', { class: 'ui-label', text: t('admin.links.language') }), segmented('lf-lang', t('admin.links.language'), [{ value: 'en', label: 'English' }, { value: 'bn', label: 'বাংলা' }, { value: 'auto', label: t('admin.links.langAuto') }], s.language, (v) => { s.language = v; }), el('p', { class: 'ui-hint', text: t('admin.links.langHint') })),
     edit ? el('div', { class: 'ui-field' }, el('p', { class: 'ui-label', text: t('admin.links.groupStatus') }), segmented('lf-status', t('admin.links.groupStatus'), ['a', 'p', 'x', 'r'].map((v) => ({ value: v, label: t(`admin.links.status.${v}`) })), s.status, (v) => { s.status = v; })) : null,
   );
 
@@ -197,7 +200,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
 
   /* ---------- saving ---------- */
   function readBody() {
-    const body = { label: s.label, subfolder: s.subfolder, sendAgain: s.sendAgain, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock && Boolean(s.prefillName || s.prefillMessage), requireName: s.requireName, requireMessage: s.requireMessage, language: s.language, maxFileSize: s.limitFileSize, maxFiles: s.limitFiles, maxTotal: s.limitTotal, maxSends: s.maxSends, maxPerDevice: s.maxPerDevice, note: s.note, noteClose: s.noteClose };
+    const body = { label: s.label, subfolder: s.subfolder, sendAgain: s.sendAgain, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock && Boolean(s.prefillName || s.prefillMessage), requireName: s.requireName, requireMessage: s.requireMessage, language: s.language, maxFileSize: s.limitFileSize, maxFiles: s.limitFiles, maxTotal: s.limitTotal, maxSends: s.maxSends, maxPerDevice: s.maxPerDevice, maxPerHour: s.maxPerHour, note: s.note, noteClose: s.noteClose };
     if (s.opensTouched) body.opensAt = s.opensAt;
     if (!edit) body.ttl = s.ttl;
     else if (s.ttlTouched && s.ttl !== null) body.ttl = s.ttl;
@@ -216,6 +219,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
     if (s.passcodeOn && s.passcode && (s.passcode.length < 4 || s.passcode.length > 32)) return 'admin.links.errors.passcode';
     if (s.passcodeOn && !s.passcode && !(link && link.passcode)) return 'admin.links.errors.passcodeMissing';
     if ((!edit || s.ttlTouched) && s.ttl === null) return 'admin.duration.badNumber';
+    if (s.limitFileSize < 0 || s.limitTotal < 0) return 'admin.links.errors.customSize';
     return null;
   }
 
@@ -271,29 +275,38 @@ export function mountLinkForm(ctx, host, api, { link, template = null, requestCl
   paintCode();
   paintTime();
   clear(host);
+  const current = link && link.passcode ? { viewable: link.passcodeViewable === true, read: () => api.callAdmin((token) => linkPasscode(token, link.code)) } : null;
+  const place = (node, order) => {
+    node.classList.add(`adm-o${order}`);
+    return node;
+  };
+  const bar = el(
+    'div',
+    { class: 'adm-editbar' },
+    el(
+      'div',
+      { class: 'adm-editbar-row' },
+      el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('common.close'), title: t('common.close'), on: { click: () => requestClose() } }, icon('xmark', { size: 18 })),
+      el('h1', { class: 'adm-editbar-title', text: title }),
+      edit ? el('button', { class: 'ui-iconbtn adm-editbar-delete', type: 'button', 'aria-label': t('admin.links.delete'), title: t('admin.links.delete'), on: { click: remove } }, icon('trash-can', { size: 16 })) : null,
+      el('button', { class: 'ui-btn ui-btn-primary ui-btn-compact', type: 'button', on: { click: () => submit() } }, icon('check', { size: 14 }), t('admin.links.save')),
+    ),
+    status,
+  );
   add(
     host,
     el(
       'div',
       { class: 'adm-editor' },
-      // The page title above already names the screen: only the way back is here.
-      el('div', { class: 'adm-formhead' }, el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact', type: 'button', on: { click: () => requestClose() } }, icon('chevron-left', { size: 16 }), t('admin.links.back'))),
+      bar,
       template ? el('p', { class: 'adm-notice', role: 'status', text: t('admin.links.duplicateNote', { name: template.label || template.code }) }) : null,
+      // Two columns of similar height on a wide screen; on a phone the columns dissolve and `adm-o*` sets the reading order.
       el(
         'div',
         { class: 'adm-editor-grid' },
-        el('div', { class: 'adm-editor-col' }, linkBlock, timeBlock),
-        el(
-          'div',
-          { class: 'adm-editor-col' },
-          folderBlock,
-          senderPart(ctx, s),
-          limitsPart(ctx, s),
-          secretPart(ctx, s, { hasPasscode: Boolean(link && link.passcode) }),
-          edit ? el('button', { class: 'ui-btn ui-btn-danger adm-inline', type: 'button', on: { click: remove } }, icon('trash-can', { size: 16 }), t('admin.links.delete')) : null,
-        ),
+        el('div', { class: 'adm-editor-col' }, place(linkBlock, 1), place(timeBlock, 2), place(secretPart(ctx, s, { current }), 6)),
+        el('div', { class: 'adm-editor-col' }, place(folderBlock, 3), place(senderPart(ctx, s), 4), place(limitsPart(ctx, s), 5)),
       ),
-      el('div', { class: 'adm-savebar' }, status, el('div', { class: 'ui-actions' }, el('button', { class: 'ui-btn', type: 'button', on: { click: () => requestClose() } }, t('common.cancel')), el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: () => submit() } }, icon('check', { size: 16 }), t('admin.links.save')))),
     ),
   );
   return {

@@ -239,3 +239,12 @@ Admin এখন শুধু `https://sendturzo.web.app/admin/`-এ। প্র
 4. `git add -A` দিয়ে সব বদল (delete সহ) নিয়ে commit করে `git push` করুন।
 5. Allow-list ব্যবহার করতে চাইলে আগে একবার Account → "Sign out of all devices" দিয়ে Google দিয়ে আবার sign in করুন।
 6. দ্বিতীয় Google account: Drive tab → "Add a Google account"।
+
+## v1.3.3: deploy করার ধাপ
+1. Project root খালি করে (`.git` রেখে) এই zip extract করুন। খালি না করলে `public/vendor/flatpickr` folder হাতে delete করুন, না হলে gate fail করবে।
+2. `@ Creator/worker/worker.js` পুরোটা Cloudflare-এর `sendturzo` Worker-এ paste করে Deploy দিন (push-এর আগে)।
+3. নতুন কোনো variable লাগবে না। ঐচ্ছিক `DRIVE_ANY_ACCOUNT` = `true` দিলে admin ছাড়া অন্য Google account-ও Drive হিসেবে যোগ করা যাবে।
+4. `git add -A`, commit, `git push`।
+5. নিজের profile photo দেখতে: Account → "Sign out of all devices", তারপর Google দিয়ে আবার sign in।
+
+আগের data: list-এ email থাকলে allow-list চালু থাকবে। সব পুরোনো link-এ ঘণ্টায় 10টা send-এর limit বসবে (link edit করে বদলানো যায়)। আগে দেওয়া passcode দেখা যাবে না, নতুন করে দিলে যাবে। আগে যোগ করা Drive account থেকেই যাবে।

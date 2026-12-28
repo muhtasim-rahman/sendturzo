@@ -65,7 +65,7 @@ function parsePart(part) {
 /**
  * @param {string} idToken the JWT from Google
  * @param {{clientId: string, nonce: string, nowSec: number, fetchFn?: typeof fetch, maxAgeSec?: number}} options
- * @returns {Promise<{sub: string, email: string|null, name: string|null}>}
+ * @returns {Promise<{sub: string, email: string|null, name: string|null, picture?: string}>} `picture` since v1.3.3
  */
 export async function verifyGoogleIdToken(idToken, { clientId, nonce, nowSec, fetchFn = fetch, maxAgeSec = 600 }) {
   if (typeof idToken !== 'string' || idToken.length > 4096 || !clientId || !nonce) throw invalid();
@@ -91,5 +91,6 @@ export async function verifyGoogleIdToken(idToken, { clientId, nonce, nowSec, fe
     sub: claims.sub,
     email: typeof claims.email === 'string' ? claims.email : null,
     name: typeof claims.name === 'string' ? claims.name : null,
+    ...(typeof claims.picture === 'string' ? { picture: claims.picture } : {}),
   };
 }

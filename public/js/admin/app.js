@@ -3,7 +3,8 @@
  *   navigation (a bar at the bottom on a phone, a column at the side on a wide screen), the app-like back navigation, and the idle
  *   clock that locks the panel after 10 minutes without activity.
  * Added: v1.1.0 (the navigation and the Links and Drive views added in v1.2.0; back navigation and the new layout in v1.2.1; the Drive
- *   result is read before the back navigation starts, and `st-active` counts as activity, in v1.3.0; Analytics and `peek` in v1.3.2)
+ *   result is read before the back navigation starts, and `st-active` counts as activity, in v1.3.0; Analytics and `peek` in v1.3.2;
+ *   an address for every page in v1.3.3)
  * Notes: imported only after a successful PIN (hub.js) and dropped on every lock. Locking removes all admin content from the
  *   page and the session token from memory and sessionStorage. The session is kept alive with a ping at most once a minute
  *   while the person is active; before any call the token is refreshed if the last ping is old. A 401 from the Worker means
@@ -23,6 +24,7 @@ import { mountLinks } from './links.js';
 import { mountDrive } from './drive.js';
 import { mountAccount } from './account.js';
 import { mountStats } from './stats.js';
+import { adminPath, parseAdminPath } from './routes.js';
 
 // `st-active` is sent by code that works inside a frame the page cannot hear (the Google Picker): browsing there is activity too.
 const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll', 'st-active'];
@@ -38,7 +40,7 @@ function takeDriveResult() {
   const value = new URLSearchParams(location.hash.slice(1)).get('drive');
   if (value === null) return null;
   history.replaceState(null, '', `${location.pathname}${location.search}`);
-  return ['ok', 'denied', 'fail'].includes(value) ? value : null;
+  return ['ok', 'denied', 'fail', 'notadmin'].includes(value) ? value : null;
 }
 
 /**
@@ -56,6 +58,7 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   let current = '';
   let stopView = null;
   let tabLayer = null;
+  let initial = null; // v1.3.3: the screen named by the address the panel was opened at
 
   const touch = () => {
     lastActive = Date.now();
@@ -139,6 +142,11 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
       onSignOut(token);
     },
     go,
+    takeInitial: () => {
+      const value = initial;
+      initial = null;
+      return value;
+    },
     setTitle: (text) => {
       heading.textContent = text;
     },
@@ -175,7 +183,9 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
       tabLayer = null;
       if (layer) nav.dismiss(layer, { force: true });
     } else if (!tabLayer) {
-      tabLayer = nav.push({ kind: 'tab', onPop: () => { tabLayer = null; if (current !== 'links') show('links'); } });
+      tabLayer = nav.push({ kind: 'tab', url: adminPath(view.name), onPop: () => { tabLayer = null; if (current !== 'links') show('links'); } });
+    } else {
+      nav.setUrl(tabLayer, adminPath(view.name));
     }
   }
 
@@ -209,11 +219,14 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   // v1.3.0: read (and remove) the Drive result BEFORE the back navigation starts. It used to run after, and its replaceState(null) wiped the
   // state of the home history entry, so after connecting Drive the first back press was not recognised by nav.js.
   const drive = takeDriveResult();
+  const start = parseAdminPath(location.pathname); // read before the history starts over at the home address
+  initial = start.screen ? start : null;
   nav.init({
+    homeUrl: adminPath('links'),
     onExitHint: () => toast(t('admin.nav.exitHint'), { ms: 2400 }),
     confirmLeave: () => confirmSheet({ title: t('admin.leave.title'), text: t('admin.leave.text'), confirmLabel: t('admin.leave.discard'), cancelLabel: t('admin.leave.keep'), closeLabel: t('common.close'), danger: true }),
   });
-  go(drive ? 'drive' : first ? 'account' : 'links');
+  go(drive ? 'drive' : first ? 'account' : start.view);
   if (drive) toast(t(`admin.drive.result.${drive}`), { ms: 5000 });
   if (first) announce(t('admin.first'));
 

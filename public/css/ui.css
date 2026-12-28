@@ -1,6 +1,6 @@
 /*
  * Purpose: shared components: buttons, icon buttons, fields, state and error views, skeleton, toast, bottom sheet, the logo mark.
- * Added: v1.1.0 (floating scrollbar styles in v1.2.1)
+ * Added: v1.1.0 (floating scrollbar styles in v1.2.1; the same look for inner scroll areas in v1.3.3)
  * Notes: class prefix ui-. Colours come only from the tokens in base.css, so light and dark both work. Touch targets are at least
  *   44px. Inputs use 16px text so phones do not zoom. Motion is short and switched off by prefers-reduced-motion (base.css).
  */
@@ -128,9 +128,21 @@ html.has-sb::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .ui-sb-thumb {
   position: absolute; top: 0; right: 4px; width: 6px; border-radius: 999px; pointer-events: auto; cursor: default;
   background: color-mix(in srgb, var(--ink) 34%, transparent); will-change: transform;
-  transition: width 120ms var(--ease-out), background-color 120ms var(--ease-out);
+  transition: background-color 120ms var(--ease-out);
 }
-.ui-sb.is-near .ui-sb-thumb, .ui-sb-thumb.is-drag { width: 10px; background: color-mix(in srgb, var(--ink) 52%, transparent); }
+/* v1.3.3: the thumb keeps its width under the mouse; it only gets a little darker while dragged. */
+.ui-sb-thumb.is-drag { background: color-mix(in srgb, var(--ink) 52%, transparent); }
+/* v1.3.3: inner scroll areas (sheets, menus, text boxes, tables) get the same slim bar on a mouse. A phone keeps its own thin one. */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--ink) 30%, transparent) padding-box; min-height: 36px; }
+  ::-webkit-scrollbar-thumb:active { background: color-mix(in srgb, var(--ink) 52%, transparent) padding-box; }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent; }
+    html.has-sb { scrollbar-width: none; }
+  }
+}
 @media (hover: none), (pointer: coarse) {
   html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent; }
 }
