@@ -14,7 +14,7 @@
  */
 import { readJson, isText } from './body.js';
 import { POLICY } from './admin-policy.js';
-import { addHit, counterKey, memoryHit, peekWindow } from './limits.js';
+import { addHit, counterKey, memoryHit, peekSteps } from './limits.js';
 import { HttpError, bad, missing, tooMany } from './respond.js';
 import { signToken, verifyToken } from './tokens.js';
 import { randomB64u } from './crypto-util.js';
@@ -74,11 +74,11 @@ async function pass(ctx) {
   const db = ctx.db();
   const now = ctx.nowSec();
   const key = await counterKey(ctx.env.SESSION_KEY, 'pass', `${ctx.ip}:${body.code}`);
-  const state = await peekWindow(db, key, POLICY.passFails, now);
+  const state = await peekSteps(db, key, now);
   if (state.blocked) throw tooMany(state.retryAfter);
   const given = await hashPasscode(ctx.env.PIN_PEPPER, link.ps, body.passcode);
   if (!(await sameSecret(given, link.pw))) {
-    await addHit(db, key, POLICY.passFails, now);
+    await addHit(db, key, null, now);
     throw new HttpError(403, 'wrong_passcode');
   }
   const exp = now + POLICY.passSec;
@@ -152,7 +152,11 @@ async function start(ctx) {
   }
   await note(ctx, body.code, 's', who);
   const sendToken = await signToken(ctx.env.SESSION_KEY, { k: 'send', c: body.code, sid, iat: now, exp: now + POLICY.sendSec });
-  return { ok: true, token: sendToken, limits, chunk: CHUNK_SIZE, again: link.ag !== 0 && !(link.md > 0 && used + 1 >= link.md) && !(perHour > 0 && hour.used + 1 >= perHour) };
+  // v1.3.4: when this is the last send for now, the page also says why (and how long until the hourly limit frees one).
+  const full = link.ms > 0 && (Number(link.sc) || 0) + 1 >= link.ms;
+  const why = link.ag === 0 ? 'once' : link.md > 0 && used + 1 >= link.md ? 'device' : full ? 'full' : perHour > 0 && hour.used + 1 >= perHour ? 'hour' : '';
+  const wait = why === 'hour' ? Math.max(1, hourUse({ ...times, [sid]: now }, now, perHour).again - now) : 0;
+  return { ok: true, token: sendToken, limits, chunk: CHUNK_SIZE, again: !why, why, wait };
 }
 
 /** A file's modified time as the ISO text Drive wants, or '' when it is not believable. */

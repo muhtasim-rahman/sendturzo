@@ -22,7 +22,9 @@
       "idle": "Locked after 10 minutes without activity.",
       "sessionEnded": "The session ended. Enter your PIN to continue.",
       "expired": "Sign in with Google again to continue.",
-      "remember": "Remember this device for 30 days"
+      "remember": "Remember this device for 30 days",
+      "signupExpired": "The 10 minutes for your PIN ran out, so the sign-up was cancelled. Open the invite link again to start over.",
+      "finishIn": "Enter your PIN within {time}"
     },
     "errors": {
       "denied": "This account cannot sign in here.",
@@ -39,10 +41,10 @@
       "checking": "Checking the code",
       "ok": "Code accepted. Now continue with Google.",
       "bad": "This code is not valid or has expired.",
-      "change": "Use a different code",
       "again": "Check again",
       "google": "Continue with Google",
-      "deniedHint": "Check that this Google account is on the allowed list (if the list is on) and that this page is fresh: open the admin address again and retry."
+      "deniedHint": "Check that this Google account is on the allowed list (if the list is on) and that this page is fresh: open the admin address again and retry.",
+      "clear": "Clear"
     }
   },
   "admin": {
@@ -72,13 +74,28 @@
       "button": "Invite an admin",
       "title": "Invite code",
       "text": "Send this code privately. The new admin enters it on the sign-in screen, then signs in with Google and the PIN.",
-      "expires": "Works once and expires in 24 hours. It is shown only now.",
       "tooMany": "You already have 5 unused invites. Wait for one to be used or to expire.",
-      "address": "Admin address",
-      "copyAddress": "Copy the admin address",
+      "address": "Admin address only",
       "addressHint": "Send it apart from the code. Without it nobody reaches the sign-in.",
       "addressOff": "To show the secret admin address here, add the ADMIN_PATH variable in Cloudflare.",
-      "addressMismatch": "ADMIN_PATH does not match ADMIN_PATH_HASH, so the address is not shown."
+      "addressMismatch": "ADMIN_PATH does not match ADMIN_PATH_HASH, so the address is not shown.",
+      "expiresIn": "Works once and expires in {time}. The code and the direct link are shown only now.",
+      "copyCode": "Copy the invite code",
+      "direct": "Direct sign-up link",
+      "directHint": "Opens the sign-up with the code already filled in. Anyone holding it can try to sign up, so send it privately.",
+      "validity": "The code stays valid for",
+      "life": {
+        "minutes": "{n} minutes",
+        "hour": "1 hour",
+        "hours": "{n} hours",
+        "day": "1 day",
+        "days": "{n} days"
+      },
+      "by": "made by {name} {when}",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke this invite?",
+      "revokeText": "The code and its direct link stop working at once.",
+      "revoked": "Invite revoked"
     },
     "nav": {
       "label": "Sections",
@@ -134,8 +151,7 @@
       "result": {
         "ok": "Google Drive connected",
         "denied": "Google Drive was not connected: permission was not given.",
-        "fail": "Google Drive could not be connected. Try again.",
-        "notadmin": "Not connected: only an admin’s own Google account can be added."
+        "fail": "Google Drive could not be connected. Try again."
       },
       "folderSaved": "Saved",
       "folderAdded": "Folder added",
@@ -158,7 +174,7 @@
       "removeAccount": "Remove account",
       "removeAccountTitle": "Remove this account?",
       "removeAccountText": "SendTurzo forgets {email}, and its {count} folder(s) leave the folder list. Nothing in that Google Drive is deleted.",
-      "inUse": "{count} link(s) keep their folder here (the bin counts too). Change or delete them first.",
+      "inUse": "{count} active link(s) keep their folder here. Change, archive or delete them first.",
       "inUseError": "Links keep their folder in this account. Change or delete them first.",
       "isDefaultError": "This account holds the default folder. Make a folder of another account the default first.",
       "folderIsDefault": "The default folder stays on the list.",
@@ -185,7 +201,9 @@
       "network": "Could not reach the server. Check your connection.",
       "tooFast": "Too many requests in a short time. Wait a minute.",
       "folderCount": "{count} folder(s) on the list",
-      "defaultKeep": "To remove this folder from the list, first make another folder the default."
+      "defaultKeep": "To remove this folder from the list, first make another folder the default.",
+      "folderInUse": "{count} active link(s) use this folder, so it stays on the list.",
+      "folderInUseError": "An active link uses this folder. Change or archive that link first."
     },
     "links": {
       "new": "New link",
@@ -212,7 +230,6 @@
       "copyFailed": "Could not copy. Select the address and copy it by hand.",
       "shareTitle": "Share this link",
       "share": "Share",
-      "shareHint": "Anyone with this address or QR code can send you files while the link is open.",
       "qrLabel": "QR code for this link",
       "qrFailed": "The QR code could not be drawn.",
       "back": "All links",
@@ -267,7 +284,8 @@
         "gone": "That link no longer exists.",
         "badLimit": "A limit is not a valid number.",
         "badOpens": "The opening time must be before the link ends, and within a year.",
-        "customSize": "Write a size for the Custom limit, for example 750 MB or 1.5 GB."
+        "customSize": "Write a size for the Custom limit, for example 750 MB or 1.5 GB.",
+        "folderGone": "Its folder no longer exists. Choose another folder first."
       },
       "tabActive": "Active",
       "tabArchived": "Archived",
@@ -368,7 +386,45 @@
       "passcodeShow": "Show the passcode",
       "passcodeHide": "Hide the passcode",
       "passcodeCopy": "Copy the passcode",
-      "passcodeOld": "This passcode was set before v1.3.3, so it cannot be shown. Type a new one to see it from now on."
+      "passcodeOld": "This passcode was set before v1.3.3, so it cannot be shown. Type a new one to see it from now on.",
+      "sh": {
+        "copyLink": "Copy the link",
+        "msg": "Send me your files here:",
+        "msgPass": "Passcode: {code}",
+        "msgEnd": "Open until {when}",
+        "preview": "Message preview",
+        "subject": "A link to send me files",
+        "subjectLabel": "Subject",
+        "withPass": "Include the passcode",
+        "withEnd": "Include the closing time",
+        "to": {
+          "copy": "Copy",
+          "qr": "QR code",
+          "whatsapp": "WhatsApp",
+          "messenger": "Messenger",
+          "telegram": "Telegram",
+          "gmail": "Gmail",
+          "more": "More"
+        },
+        "go": {
+          "copy": "Copy message",
+          "whatsapp": "Open WhatsApp",
+          "messenger": "Copy and open Messenger",
+          "telegram": "Open Telegram",
+          "gmail": "Write the email",
+          "more": "Share with another app"
+        },
+        "copiedPaste": "Message copied. Paste it in Messenger.",
+        "messengerPhone": "Messenger takes only the link from here. The message is copied, so you can paste it.",
+        "messengerDesk": "Messenger cannot be filled in from a web page. The message is copied and Messenger opens to paste it.",
+        "themes": "Look of the QR card",
+        "logo": "Logo in the middle",
+        "address": "Address under the code",
+        "domain": "Full address with the domain",
+        "name": "Link name on top",
+        "image": "Share image",
+        "passcode": "Passcode"
+      }
     },
     "leave": {
       "title": "Discard your changes?",
@@ -415,7 +471,11 @@
       "creating": "Creating the folder",
       "created": "Folder {name} is ready.",
       "reused": "Folder {name} already existed, so it is used as it is.",
-      "willBeMain": "This folder becomes the default. Files go to default-send inside it unless a link has its own folder."
+      "willBeMain": "This folder becomes the default. Files go to default-send inside it unless a link has its own folder.",
+      "useDefault": "Default folder",
+      "goneTitle": "Choose a new folder",
+      "goneText": "The folder of {name} no longer exists. Choose where its files should go.",
+      "goneNone": "The folder of {name} no longer exists and there is no other folder yet. Add one on the Drive page first."
     },
     "chooser": {
       "title": "The folder window did not open",
@@ -458,7 +518,8 @@
       "eraseAllYes": "Empty the Bin",
       "restored": "Restored",
       "renamed": "The old address was taken. Restored as {code}.",
-      "erased": "Deleted for good"
+      "erased": "Deleted for good",
+      "blocked": "{n} link(s) stayed in the Bin: their folder is gone. Restore them one at a time."
     },
     "stats": {
       "loadFailed": "Could not load the numbers.",

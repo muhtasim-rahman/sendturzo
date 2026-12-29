@@ -80,20 +80,13 @@ test('admin photo: kept from Google sign-in and listed; another host is dropped'
   assert.equal((await world.admin('/admin/admins')).body.admins[0].p, photo);
 });
 
-test('Drive: only an admin account can be added; the variable lifts that; a known account can always reconnect', async () => {
+test('Drive: any Google account can be connected (v1.3.4)', async () => {
   const world = await driveWorld();
-  world.env.DRIVE_ANY_ACCOUNT = '';
   const back = (res) => res.headers.get('Location').split('#drive=')[1];
-  assert.equal(back(await connectDrive(world)), 'notadmin');
-  assert.equal(world.rtdb.getAt('drv'), null);
-  world.drive.sub = OWNER.sub;
   assert.equal(back(await connectDrive(world)), 'ok');
   world.drive.sub = '300000000000000000001';
-  assert.equal(back(await connectDrive(world)), 'notadmin');
-  world.env.DRIVE_ANY_ACCOUNT = 'true';
   assert.equal(back(await connectDrive(world)), 'ok');
-  world.env.DRIVE_ANY_ACCOUNT = '';
-  assert.equal(back(await connectDrive(world)), 'ok', 'reconnecting an account that is already there');
+  assert.equal(Object.keys(world.rtdb.getAt('drv')).length, 2);
 });
 
 test('hourly limit: 10 by default, the link may set another, a full device waits and another device may still send', async () => {

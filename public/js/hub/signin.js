@@ -21,13 +21,13 @@ export { messageFor };
  * @param {{door: {ticket: string, nonce: string, clientId: string}, notice?: string, onSignedIn: (proof: {pre: string, exp: number}) => void}} options
  * @returns {() => void} cleanup
  */
-export function renderSignin(ctx, { door, notice, onSignedIn }) {
+export function renderSignin(ctx, { door, notice, invite = '', onSignedIn }) {
   const { t, root } = ctx;
   const status = el('p', { class: 'adm-status', role: 'status', 'aria-live': 'polite' });
   const host = el('div', { class: 'adm-gsi' }, skeleton(1));
-  const inviteButton = el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => {
-    openInviteSheet(ctx, { door, onSignedIn, onClose: () => useCredentialHandler(onCredential) }); // the sheet borrowed Google's callback: give it back
-  } } }, t('hub.signin.invite'));
+  // the sheet borrows Google's callback and gives it back when it closes
+  const openInvite = (code = '') => openInviteSheet(ctx, { door, onSignedIn, code, onClose: () => useCredentialHandler(onCredential) });
+  const inviteButton = el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => openInvite() } }, t('hub.signin.invite'));
   const hint = el('p', { class: 'ui-hint adm-signin-hint', hidden: true, text: t('hub.signin.deniedHint') });
   let busy = false;
   let gone = false;
@@ -86,7 +86,10 @@ export function renderSignin(ctx, { door, notice, onSignedIn }) {
       ),
     ),
   );
-  drawButton();
+  // v1.3.4: the sheet opens by itself for a direct invite link, after the page's own Google button is in place.
+  drawButton().then(() => {
+    if (invite && !gone) openInvite(invite);
+  });
   return () => {
     gone = true;
   };

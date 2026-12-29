@@ -247,9 +247,7 @@
 .adm-seg-item input:checked + span { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 650; }
 
 /* ---------- share sheet ---------- */
-.adm-share { display: grid; justify-items: center; gap: 14px; text-align: center; }
-.adm-qr { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; line-height: 0; }
-.adm-qr svg { display: block; max-width: 100%; height: auto; }
+.adm-share { display: grid; gap: 14px; }
 .adm-code-small { max-width: 100%; padding: 12px; font-size: 14px; letter-spacing: 0; text-align: left; overflow-wrap: anywhere; }
 
 /* ---------- v1.3.0: folder chooser, technical line, limits ---------- */
@@ -274,7 +272,6 @@
 .ui-iconbtn.is-done { color: var(--ok); animation: adm-pop-in 220ms var(--ease-out); }
 @keyframes adm-pop-in { from { transform: scale(0.6); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ui-iconbtn.is-done { animation: none; } }
-.adm-share .adm-qr { padding: 14px; border-radius: 18px; }
 .adm-share-address { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 48px; padding: 2px 4px 2px 14px; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
 .adm-share-url { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .adm-secret { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }

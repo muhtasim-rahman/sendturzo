@@ -7,6 +7,7 @@
 import { el, fill, skeleton, errorView, confirmSheet, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { ApiError, eraseBin, listBin, restoreBin } from '../core/api.js';
+import { chooseAgain } from './folder-again.js';
 import { formatSpan, formatRelative } from '../core/format.js';
 
 /** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function}} api @param {{requestClose: () => void, onChange: () => void}} options */
@@ -29,18 +30,26 @@ export function mountBin(ctx, host, api, { requestClose, onChange }) {
   const ask = (key, danger, params) => confirmSheet({ title: t(`admin.bin.${key}Title`, params), text: t(`admin.bin.${key}Text`, params), confirmLabel: t(`admin.bin.${key}Yes`), cancelLabel: t('common.cancel'), closeLabel: t('common.close'), danger });
 
   async function run(key, call, target, danger, params) {
-    if (busy || !(await ask(key, danger, params))) return;
+    if (busy || (!('folder' in target) && !(await ask(key, danger, params)))) return;
     busy = true;
     body.classList.add('is-busy');
     try {
       const res = await api.callAdmin((token) => call(token, target));
       const renamed = res.renamed?.length ? res.renamed[0] : null;
-      const message = renamed ? t('admin.bin.renamed', { code: renamed.to }) : t(call === restoreBin ? 'admin.bin.restored' : 'admin.bin.erased');
-      toast(message, { ms: renamed ? 7000 : 3000 });
+      const kept = res.blocked?.length || 0; // v1.3.4: restore all leaves links whose folder is gone
+      const message = kept ? t('admin.bin.blocked', { n: kept }) : renamed ? t('admin.bin.renamed', { code: renamed.to }) : t(call === restoreBin ? 'admin.bin.restored' : 'admin.bin.erased');
+      toast(message, { ms: renamed || kept ? 7000 : 3000 });
       announce(message);
       onChange();
       await load();
     } catch (error) {
+      // v1.3.4: its folder is gone: choose where its files should go, then restore.
+      if (error instanceof ApiError && error.code === 'folder_gone' && target.id && !('folder' in target)) {
+        const to = await chooseAgain(ctx, api, params.name).catch(() => null);
+        busy = false;
+        body.classList.remove('is-busy');
+        return to ? run(key, call, { ...target, ...to }, danger, params) : undefined;
+      }
       if (!(error instanceof ApiError && error.status === 401)) toast(t(error instanceof ApiError && error.code === 'too_many_links' ? 'admin.links.errors.tooMany' : 'hub.errors.generic'), { ms: 5000 });
     } finally {
       busy = false;

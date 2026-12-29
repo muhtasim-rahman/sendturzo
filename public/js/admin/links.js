@@ -14,7 +14,9 @@
 import { el, fill, skeleton, errorView, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { nav } from '../core/nav.js';
-import { ApiError, driveStatus, listLinks, setLinkStatus } from '../core/api.js';
+import { ApiError, driveStatus, linkPasscode, listLinks, setLinkStatus } from '../core/api.js';
+import { chooseAgain } from './folder-again.js';
+import { tick as showTick } from './copy.js';
 import { formatLeft, formatMoment, formatRelative } from '../core/format.js';
 import { mountLinkForm } from './link-form.js';
 import { copyText, openShare, shareUrl } from './link-share.js';
@@ -144,28 +146,24 @@ export function mountLinks(ctx, host, api) {
   async function copy(link, button = null) {
     const ok = await copyText(shareUrl(link));
     if (ok) announce(t('common.copied'));
-    if (ok && button) {
-      // The button itself says so: a green tick for a moment.
-      button.classList.add('is-done');
-      fill(button, icon('check'));
-      clearTimeout(button.back);
-      button.back = setTimeout(() => {
-        button.classList.remove('is-done');
-        fill(button, icon('copy'));
-      }, 1600);
-      return;
-    }
+    if (ok && button) return showTick(button); // the button itself says so for a moment
     toast(t(ok ? 'common.copied' : 'admin.links.copyFailed'), { ms: 2500 });
   }
   const addTime = (link) => openTimeSheet(ctx, api, link, { archived: isArchived(link), onDone: apply });
   /** Change the status (a open, p paused, r archived) with one call, say so, and show the new list. */
-  async function setStatus(link, status, doneKey) {
+  async function setStatus(link, status, doneKey, target = {}) {
     try {
-      const res = await api.callAdmin((token) => setLinkStatus(token, link.code, status));
+      const res = await api.callAdmin((token) => setLinkStatus(token, link.code, status, target));
       toast(t(doneKey), { ms: 3000 });
       announce(t(doneKey));
       apply(res.link);
     } catch (error) {
+      // v1.3.4: restoring into a folder that no longer exists: choose another one first.
+      if (error instanceof ApiError && error.code === 'folder_gone' && !('folder' in target)) {
+        const to = await chooseAgain(ctx, api, link.label || link.code).catch(() => null);
+        if (to) await setStatus(link, status, doneKey, to);
+        return;
+      }
       if (!(error instanceof ApiError && error.status === 401)) toast(t('hub.errors.generic'), { ms: 4000 });
     }
   }
@@ -173,6 +171,18 @@ export function mountLinks(ctx, host, api) {
   const restore = (link) => (link.expires <= nowSec() ? addTime(link) : setStatus(link, 'a', 'admin.links.restored'));
   async function remove(link) {
     if (await deleteWithConfirm(ctx, api, link)) apply({ code: link.code, deleted: true });
+  }
+  const readPasscode = (link) => () => api.callAdmin((token) => linkPasscode(token, link.code));
+  const share = (link) => openShare(ctx, link, { readPasscode: readPasscode(link) });
+  async function copyPasscode(link) {
+    try {
+      const { passcode } = await readPasscode(link)();
+      if (passcode === null) return toast(t('admin.links.passcodeOld'), { ms: 5000 });
+      return toast(t((await copyText(passcode)) ? 'common.copied' : 'admin.links.copyFailed'), { ms: 2500 });
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) toast(t('hub.errors.generic'), { ms: 4000 });
+    }
+    return undefined;
   }
   const menu = (link, anchor) =>
     openLinkMenu(ctx, link, {
@@ -182,6 +192,7 @@ export function mountLinks(ctx, host, api) {
       extend: () => addTime(link),
       duplicate: () => openForm(null, link),
       remove: () => remove(link),
+      copyPasscode: () => copyPasscode(link),
       pause: () => setStatus(link, 'p', 'admin.links.pausedDone'),
       resume: () => setStatus(link, 'a', 'admin.links.resumedDone'),
       archive: () => setStatus(link, 'r', 'admin.links.archivedDone'),
@@ -211,7 +222,7 @@ export function mountLinks(ctx, host, api) {
       : [
           el('button', { class: 'ui-iconbtn adm-wide-only', type: 'button', 'aria-label': t(paused ? 'admin.links.resumeLabel' : 'admin.links.pauseLabel', { name }), on: { click: () => (paused ? setStatus(link, 'a', 'admin.links.resumedDone') : setStatus(link, 'p', 'admin.links.pausedDone')) } }, icon(paused ? 'play' : 'pause')),
           el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.copyLabel', { name }), on: { click: (e) => copy(link, e.currentTarget) } }, icon('copy')),
-          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name }), on: { click: () => openShare(ctx, link) } }, icon('qrcode')),
+          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name }), on: { click: () => share(link) } }, icon('qrcode')),
         ];
     actions.push(el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.moreLabel', { name }), 'aria-haspopup': 'true', 'aria-expanded': 'false', on: { click: (e) => menu(link, e.currentTarget) } }, icon('ellipsis')));
     return el('li', { class: `adm-link${archived ? ' is-archived' : ''}`, 'data-code': link.code }, main, el('div', { class: 'adm-link-actions' }, actions));

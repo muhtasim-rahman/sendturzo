@@ -98,3 +98,8 @@ html.is-locked, html.is-locked body { overflow: hidden; }
 html.is-locked { overscroll-behavior: none; }
 html.is-locked .ui-sb { display: none; }
 .ui-sheet, .adm-pop, .adm-pop-list { overscroll-behavior: contain; }
+
+/* v1.3.4: no blue flash on a tap anywhere (pressed and focus states of their own still show). */
+html { -webkit-tap-highlight-color: transparent; }
+/* v1.3.4: the theme button of pages without a header. */
+.ui-corner { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); z-index: 5; }

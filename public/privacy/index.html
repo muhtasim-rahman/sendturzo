@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Purpose: the privacy policy page (/privacy/).
      Added: v1.2.0
-     Notes: Static HTML, no scripts except the theme boot file, so it reads the same for people and for reviewers. English only for now. It
+     Notes: Static HTML; the only scripts are the theme boot file and the light/dark button, so it reads the same for people and for reviewers. English only for now. It
      describes what SendTurzo does with data; keep it true when features change (docs/PRIVACY-RULES.md, section 3). -->
 <html lang="en">
 <head>
@@ -33,7 +33,7 @@
     </a>
   </div>
   <h1>Privacy policy</h1>
-  <p class="doc-meta">Last updated: 26 December 2026</p>
+  <p class="doc-meta">Last updated: 29 December 2026</p>
 
   <h2>1. What SendTurzo is</h2>
   <p>SendTurzo (<a href="https://sendturzo.web.app/">sendturzo.web.app</a>) is a small private service that lets one person, the owner, receive files, photos and messages from people they choose. The owner shares a private link. Whoever opens that link can send to the owner. Everything that is sent is saved in the owner's own Google Drive. The service is run by Muhtasim Rahman (known as Turzo), an individual developer in Bangladesh. It has no advertising and no public sign-up.</p>
@@ -51,7 +51,7 @@
     <li>technical details of the connection and device, kept for the owner's records: IP address; the country, region, city, network name and time zone that Cloudflare derives from the connection; the browser, platform, screen size, language list, time zone and connection type reported by the page; and the time of each action.</li>
   </ul>
   <p><strong>Counting visits and sends:</strong> the owner can see how many times each link was opened, how many sends and files arrived, their size, and roughly how many different people they came from, by day. For this the browser keeps a random ID made by the site itself. Only a keyed fingerprint of that ID (or of the IP address if the browser gives none) is stored with these counts; it cannot be turned back into the ID or the address. The same ID is used when a link limits how many times one device may send. The counts are kept for up to 400 days. SendTurzo sets no cookies for senders, uses no third-party analytics or advertising tools, and does not follow anyone across other sites.</p>
-  <p><strong>Kept on the sender's own device:</strong> so that reloading or closing the page does not lose anything, the chosen files (or the browser's permission to read them again) and the typed name and message are kept in the browser for up to three days, and never longer than the link is open. Each file is removed once it has been sent; anything left over is removed when that time has passed and the site is next opened. Clearing the browser's site data removes it at once. This copy never leaves the device by itself. If a link has a passcode, your browser may offer to save it in its password manager; that is your choice and SendTurzo never receives that saved copy.</p>
+  <p><strong>Kept on the sender's own device:</strong> so that reloading or closing the page does not lose anything, the chosen files (or the browser's permission to read them again) and the typed name and message are kept in the browser for up to three days, and never longer than the link is open. Each file is removed once it has been sent; anything left over is removed when that time has passed and the site is next opened. Clearing the browser's site data removes it at once. This copy never leaves the device by itself. The browser also remembers the address of the last link opened, so that the installed app can open it. If a link has a passcode, your browser may offer to save it in its password manager; that is your choice and SendTurzo never receives that saved copy.</p>
   <p><strong>From admins</strong>, when they sign in with Google:</p>
   <ul>
     <li>the Google account name, email address and account identifier that Google confirms at sign-in. They are used only to recognise an authorised admin. The email address is kept only in a masked form (for example t***@gmail.com) and shown only to other admins. If the owner keeps a list of allowed addresses, each is stored as a keyed fingerprint with a masked form;</li>
@@ -89,5 +89,6 @@
   <p>Muhtasim Rahman (Turzo). Please reach out through the contact details on <a href="https://mdturzo.web.app/">mdturzo.web.app</a>.</p>
   <p class="doc-foot"><a href="/">SendTurzo</a> &middot; <a href="/privacy/">Privacy policy</a></p>
 </main>
+<script type="module" src="/js/pages/doc.js"></script>
 </body>
 </html>

@@ -12,6 +12,8 @@
 import { icon } from './icons.js';
 import { log } from './log.js';
 import { nav } from './nav.js';
+import { dropLayer, pushLayer, resetLayers } from './page-back.js';
+import { enableSheetDrag } from './sheet-drag.js';
 
 /** el('button', { class: 'ui-btn', type: 'button', on: { click: fn } }, icon('plus'), 'Add') */
 export function el(tag, props = {}, ...children) {
@@ -124,13 +126,13 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * @param {{title: string, body: Node, closeLabel: string, onClose?: () => void, dirty?: () => boolean}} options
  * @returns {{close: () => void, element: HTMLElement}}
  */
-export function openSheet({ title, body, closeLabel, onClose, dirty }) {
+export function openSheet({ title, body, closeLabel, onClose, dirty, className = '' }) {
   const opener = document.activeElement;
   const app = document.getElementById('app');
   const titleId = `sheet-title-${Math.random().toString(36).slice(2, 8)}`;
   const panel = el(
     'div',
-    { class: 'ui-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+    { class: `ui-sheet ${className}`.trim(), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
     el('div', { class: 'ui-sheet-grip', 'aria-hidden': 'true' }, el('span')),
     el('div', { class: 'ui-sheet-head' }, el('h2', { id: titleId, class: 'ui-sheet-title', text: title }), el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': closeLabel, on: { click: () => close() } }, icon('xmark'))),
     el('div', { class: 'ui-sheet-body' }, body),
@@ -138,6 +140,7 @@ export function openSheet({ title, body, closeLabel, onClose, dirty }) {
   const backdrop = el('div', { class: 'ui-sheet-backdrop' }, panel);
   let closed = false;
   let layer = null;
+  let pageLayer = null;
 
   /** The sheet leaves the screen (called by close(), or by the navigation when the back button was pressed). */
   function finish() {
@@ -154,6 +157,7 @@ export function openSheet({ title, body, closeLabel, onClose, dirty }) {
   function close() {
     if (closed) return;
     if (layer && nav.isOpen(layer)) nav.dismiss(layer);
+    else if (pageLayer) dropLayer(pageLayer);
     else finish();
   }
 
@@ -178,38 +182,23 @@ export function openSheet({ title, body, closeLabel, onClose, dirty }) {
     }
   }
 
+  // v1.3.4: closed on the click, not on the first touch: the backdrop used to be gone before the click arrived, which then hit the page.
+  let pressed = false;
   backdrop.addEventListener('pointerdown', (event) => {
-    if (event.target === backdrop) close();
+    pressed = event.target === backdrop;
   });
-  enableDragToClose(panel, close);
+  backdrop.addEventListener('click', (event) => {
+    if (pressed && event.target === backdrop) close();
+    pressed = false;
+  });
+  enableSheetDrag(panel, close);
   document.addEventListener('keydown', onKey, true);
   app?.setAttribute('inert', '');
   document.body.append(backdrop);
   layer = nav.push({ kind: 'sheet', onPop: finish, dirty });
+  if (!layer) pageLayer = pushLayer(finish); // pages without the panel's navigation: back still closes the popup first
   (panel.querySelector('[data-autofocus]') || panel.querySelector(FOCUSABLE))?.focus();
   return { close, element: panel };
-}
-
-function enableDragToClose(panel, close) {
-  const grip = panel.querySelector('.ui-sheet-grip');
-  let startY = null;
-  grip.addEventListener('pointerdown', (event) => {
-    startY = event.clientY;
-    grip.setPointerCapture(event.pointerId);
-  });
-  grip.addEventListener('pointermove', (event) => {
-    if (startY === null) return;
-    panel.style.transform = `translateY(${Math.max(0, event.clientY - startY)}px)`;
-  });
-  const end = (event) => {
-    if (startY === null) return;
-    const moved = event.clientY - startY;
-    startY = null;
-    panel.style.transform = '';
-    if (moved > 90) close();
-  };
-  grip.addEventListener('pointerup', end);
-  grip.addEventListener('pointercancel', end);
 }
 
 /** Ask before something destructive. Resolves true only when the person confirms. */
@@ -234,5 +223,6 @@ export function confirmSheet({ title, text, confirmLabel, cancelLabel, closeLabe
 /** Remove every open sheet and toast, and make the page interactive again. Used when the admin panel locks. */
 export function closeOverlays() {
   for (const node of document.querySelectorAll('.ui-sheet-backdrop, .ui-toast')) node.remove();
+  resetLayers();
   document.getElementById('app')?.removeAttribute('inert');
 }

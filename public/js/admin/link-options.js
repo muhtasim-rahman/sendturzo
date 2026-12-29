@@ -12,7 +12,8 @@ import { icon } from '../core/icons.js';
 import { ApiError } from '../core/api.js';
 import { formatBytes } from '../core/format.js';
 import { field, fold, segmented, textInput, toggle } from './form-parts.js';
-import { copyText } from './link-share.js';
+import { copyText } from './copy.js';
+import { selectBox } from './select-box.js';
 
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
@@ -31,9 +32,9 @@ export function ownSize(text, unit) {
 }
 
 /** A list of usual sizes plus "Custom", which opens a number box with MB / GB. */
-function sizeField(t, id, label, list, value, zeroLabel, startUnit, onChange) {
+function sizeField(ctx, id, label, list, value, zeroLabel, startUnit, onChange) {
+  const { t } = ctx;
   const own = value !== 0 && !list.includes(value);
-  const select = el('select', { id, class: 'ui-input adm-plain' }, list.map((n) => el('option', { value: String(n), text: n === 0 ? zeroLabel : formatBytes(n), selected: !own && n === value ? true : null })), el('option', { value: 'own', text: t('admin.links.limitCustom'), selected: own ? true : null }));
   let unit = value > 0 ? (value < GB ? 'MB' : 'GB') : startUnit;
   const number = el('input', { id: `${id}-own`, class: 'ui-input adm-plain', type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: '8', 'aria-label': t('admin.links.limitCustomLabel', { name: label }), placeholder: t('admin.links.limitCustomPlaceholder'), value: own && value > 0 ? String(Math.round((value / (unit === 'GB' ? GB : MB)) * 100) / 100) : '' });
   const read = () => onChange(ownSize(number.value, unit));
@@ -43,13 +44,13 @@ function sizeField(t, id, label, list, value, zeroLabel, startUnit, onChange) {
     read();
   });
   const box = el('div', { class: 'adm-own', hidden: own ? null : true }, number, units);
-  select.addEventListener('change', () => {
-    box.hidden = select.value !== 'own';
-    if (select.value !== 'own') return onChange(Number(select.value));
+  const options = [...list.map((n) => ({ value: n, label: n === 0 ? zeroLabel : formatBytes(n) })), { value: 'own', label: t('admin.links.limitCustom') }];
+  const select = selectBox(ctx, { id, label, options, value: own ? 'own' : value, onChange: (picked) => {
+    box.hidden = picked !== 'own';
+    if (picked !== 'own') return onChange(picked);
     read();
-    number.focus();
-    return undefined;
-  });
+    return number.focus();
+  } });
   return el('div', { class: 'ui-field' }, el('label', { class: 'ui-label', for: id, text: label }), select, box);
 }
 
@@ -111,9 +112,9 @@ export function limitsPart(ctx, s) {
     el(
       'div',
       { class: 'adm-two' },
-      sizeField(t, 'lf-lim-size', t('admin.links.limitFile'), FILE_SIZES, s.limitFileSize, t('admin.links.limitNone'), 'MB', set('limitFileSize')),
+      sizeField(ctx, 'lf-lim-size', t('admin.links.limitFile'), FILE_SIZES, s.limitFileSize, t('admin.links.limitNone'), 'MB', set('limitFileSize')),
       field('lf-lim-files', t('admin.links.limitFiles'), countInput('lf-lim-files', s.limitFiles, 1000, '100', set('limitFiles'))),
-      sizeField(t, 'lf-lim-total', t('admin.links.limitTotal'), TOTAL_SIZES, s.limitTotal, t('admin.links.limitTotalDefault'), 'GB', set('limitTotal')),
+      sizeField(ctx, 'lf-lim-total', t('admin.links.limitTotal'), TOTAL_SIZES, s.limitTotal, t('admin.links.limitTotalDefault'), 'GB', set('limitTotal')),
       field('lf-lim-sends', t('admin.links.limitSends'), countInput('lf-lim-sends', s.maxSends, 10000, t('admin.links.limitSendsNone'), set('maxSends'))),
       field('lf-lim-device', t('admin.links.limitDevice'), countInput('lf-lim-device', s.maxPerDevice, 10000, t('admin.links.limitSendsNone'), set('maxPerDevice'))),
       field('lf-lim-hour', t('admin.links.limitHour'), countInput('lf-lim-hour', s.maxPerHour, 10000, t('admin.links.limitSendsNone'), set('maxPerHour'))),

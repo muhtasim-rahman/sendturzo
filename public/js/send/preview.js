@@ -13,6 +13,7 @@ import { TOGGLE, extOf, viewFor } from './preview-kind.js';
 import { codeView, markdownView, parseCsv, tableView } from './render-text.js';
 import { docxView, htmlView, pdfView, xlsxView, zipView } from './render-doc.js';
 import { zoomable } from './zoom.js';
+import { swipeable } from './swipe.js';
 
 const TEXT_BYTES = 256 * 1024;
 const KIND_ICON = { image: 'image', video: 'film', audio: 'music', pdf: 'file-lines', text: 'file-lines', other: 'file' };
@@ -159,6 +160,8 @@ export function openPreview(t, { items, startId, onRemove }) {
   stage.addEventListener('click', (event) => {
     if (pressedOutside && event.target === stage && !zoom?.moved()) closeAll();
   });
+  // v1.3.4: a finger slides between the files.
+  swipeable(stage, { can: (by) => index + by >= 0 && index + by < list.length, go: step });
   close.addEventListener('click', () => closeAll());
   prev.addEventListener('click', () => step(-1));
   next.addEventListener('click', () => step(1));

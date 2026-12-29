@@ -11,6 +11,7 @@
 import { classifyPath } from '../core/route.js';
 import { door } from '../core/api.js';
 import { session } from '../core/store.js';
+import { addThemeCorner } from '../core/corner.js';
 
 export async function mount(ctx) {
   const target = classifyPath(location.pathname);
@@ -23,6 +24,13 @@ export async function mount(ctx) {
     return;
   }
   if (target.kind === 'door') {
+    // v1.3.4: a direct invite link carries the code after `#`, which never reaches any server. It is kept for the sign-in page and
+    // taken out of the address at once.
+    const invite = new URLSearchParams(location.hash.slice(1)).get('invite') || '';
+    if (/^[A-Za-z0-9-]{12,16}$/.test(invite)) {
+      session.set('invite', invite);
+      history.replaceState(history.state, '', location.pathname + location.search);
+    }
     try {
       const res = await door(target.path);
       session.set('door', { ticket: res.ticket, nonce: res.nonce, clientId: res.clientId, exp: res.exp });
@@ -35,4 +43,5 @@ export async function mount(ctx) {
   // v1.3.1: every unknown address ends without the slash, like /admin/ does, so the two behave the same in the address bar.
   if (location.pathname.length > 1 && location.pathname.endsWith('/')) history.replaceState(history.state, '', location.pathname.replace(/\/+$/, '') + location.search + location.hash);
   ctx.applyStrings();
+  addThemeCorner(ctx);
 }

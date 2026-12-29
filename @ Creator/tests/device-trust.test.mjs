@@ -5,6 +5,7 @@
  * Added: v1.2.0
  * Notes: runs through handle() with the fakes of tests/helpers/fakes.mjs, like admin-flow.test.mjs. The clock is `world.now`.
  */
+import { SOFT_FREE } from '../worker/src/lockout.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld, PIN } from './helpers/fakes.mjs';
@@ -236,7 +237,7 @@ test('invite check: needs the door ticket, an expired code looks like a wrong on
   const expired = await world.call('/admin/invite/check', { body: { ticket: fresh.ticket, invite: invite.body.code } });
   assert.equal(expired.status, 403);
   assert.deepEqual(expired.body, { ok: false, error: 'denied' });
-  for (let i = 0; i < POLICY.loginFails.limit; i++) {
+  for (let i = 0; i < SOFT_FREE; i++) {
     world.now += 6;
     await world.call('/admin/invite/check', { body: { ticket: fresh.ticket, invite: 'ABCD-EFGH-JKL2' }, ip: '198.51.100.90' });
   }

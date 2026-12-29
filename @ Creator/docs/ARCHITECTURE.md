@@ -199,3 +199,10 @@ Refusals that a page acts on: 409 `closed` with `state`; 400 `too_large`, `too_m
 - **Data**: `cfg/allow {on}` (missing = on when the list is not empty); `allow/<key>` new keys use the Gmail-neutral spelling; `adm/<sub>` adds `ex` (exact-spelling key when it differs) and `p` (photo); `drv/<id>` adds `nm`, `ph`; `lnk/<code>` adds `mh` (per device per hour, missing = 10, 0 = none), `pe` (sealed passcode), `lg` may be `auto`; `dvh/<code>/<device>/<send>` = start time, entries older than an hour are dropped at the next send, the node goes with the link.
 - **Public link view**: `hour {max, used}`, state `device_wait` with `again`. `send/start` refuses with `closed`, `state: device_wait`, `retryAfter`. Limits count browsers only; a request without an id shares one bucket. Flood and guessing guards by address are unchanged.
 - **Variable**: `DRIVE_ANY_ACCOUNT` (optional). Unset: only an admin's own Google account can be added as a Drive account (matched by Google `sub`); an account already connected can always reconnect.
+
+## v1.3.4 additions (2026-12-29)
+- **Routes**: `/admin/invites` (waiting codes: id, last four, maker, times), `/admin/invites/remove`. `/admin/invite` takes `ttl`. `/admin/links/status` and `/admin/bin/restore` may carry `folder` and `account`; they answer `folder_gone` without them when the folder is missing. `/admin/drive/folder/remove` answers `folder_in_use`. `/send/start` also returns `why` and `wait`.
+- **Data**: `inv/<key>` = `{by, e, c, h}`; `folx/<account>/<folder>` = removed from the list; `drvmem/<account>` = default folder of a disconnected account. `fol/<account>` is now kept on disconnect.
+- **Locks** (`lockout.js`): `LOCK_SECONDS`, `FREE_ATTEMPTS` 5, `SOFT_FREE` 10, `ATTEMPT_LIFE_SEC` 6 h.
+- **Variable**: `DRIVE_ANY_ACCOUNT` is no longer read.
+- **Site modules**: `core/page-back.js`, `core/sheet-drag.js`, `core/corner.js`, `pages/doc.js`, `admin/{copy,select-box,qr-card,invites,folder-again}.js`, `send/{swipe,install-card}.js`, `css/admin-share.css`.

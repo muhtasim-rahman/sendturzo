@@ -23,7 +23,7 @@ import { verifyGoogleIdToken } from './google-id-token.js';
 import { POLICY } from './admin-policy.js';
 import { SUB_PATTERN, adminOnly, cleanName, cleanPhoto, maskEmail, requireAdmin } from './admin-auth.js';
 import { inviteKey, normalizeInvite } from './invites.js';
-import { addHit, clearAttempts, counterKey, memoryHit, peekWindow, reserveAttempts } from './limits.js';
+import { addHit, clearAttempts, counterKey, memoryHit, peekSteps, reserveAttempts } from './limits.js';
 import { firstWins } from './first-wins.js';
 import { issueDevice, resolveDevice } from './device-trust.js';
 import { emailKeys, keyAllowed, keysOf } from './allow.js';
@@ -50,10 +50,10 @@ async function login(ctx) {
 
   const db = ctx.db();
   const key = await counterKey(env.SESSION_KEY, 'login', ctx.ip);
-  const state = await peekWindow(db, key, POLICY.loginFails, now);
+  const state = await peekSteps(db, key, now);
   if (state.blocked) throw tooMany(state.retryAfter);
   const refuse = async () => {
-    await addHit(db, key, POLICY.loginFails, now);
+    await addHit(db, key, null, now);
     throw denied();
   };
 
@@ -236,13 +236,13 @@ async function inviteCheck(ctx) {
   if (!ticket) throw denied();
   const db = ctx.db();
   const key = await counterKey(env.SESSION_KEY, 'login', ctx.ip);
-  const state = await peekWindow(db, key, POLICY.loginFails, now);
+  const state = await peekSteps(db, key, now);
   if (state.blocked) throw tooMany(state.retryAfter);
   const code = normalizeInvite(body.invite);
   const hash = code ? await inviteKey(env.SESSION_KEY, code) : null;
   const found = hash ? await db.get(`inv/${hash}`) : null;
   if (!found || !(found.e > now)) {
-    await addHit(db, key, POLICY.loginFails, now);
+    await addHit(db, key, null, now);
     throw denied();
   }
   return { ok: true };

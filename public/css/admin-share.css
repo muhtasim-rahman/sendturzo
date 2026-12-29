@@ -1,0 +1,63 @@
+/*
+ * Purpose: the panel's own dropdown, the share popup with its targets and message, the QR card picker, and the invite list.
+ * Added: v1.3.4
+ * Notes: class prefix adm-. Mobile first; from 760px the QR preview and its choices sit side by side.
+ */
+
+/* ---------- dropdown ---------- */
+.adm-selectbox { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: 500 15px/1.3 var(--font); text-align: left; cursor: pointer; }
+.adm-selectbox > svg { flex: none; color: var(--muted); transition: transform 160ms var(--ease-out); }
+.adm-selectbox[aria-expanded="true"] { border-color: var(--accent); }
+.adm-selectbox[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.adm-selectbox-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .adm-selectbox:hover { background: var(--sunken); } }
+
+/* ---------- share ---------- */
+.adm-share-sheet .adm-share { gap: 12px; }
+/* v1.3.4: one height for every target, so the sheet does not jump when the target changes; a longer one scrolls inside. */
+.ui-sheet.adm-share-sheet { display: flex; flex-direction: column; height: 88vh; height: min(88dvh, 760px); }
+.adm-share-sheet > * { flex: none; }
+.adm-share-sheet > .ui-sheet-body,
+.adm-share-sheet .adm-share,
+.adm-share-sheet .adm-share > div:last-child { display: flex; flex: 1 0 auto; flex-direction: column; }
+.adm-share-sheet .adm-share-panel:not(.adm-qrx) { display: flex; flex: 1 0 auto; flex-direction: column; }
+.adm-share-sheet .adm-msg { flex: 1 0 108px; max-height: none; resize: none; }
+@media (min-width: 760px) { .ui-sheet.adm-share-sheet { width: min(92vw, 720px); } }
+.adm-targets { display: flex; gap: 0; margin: 0 -4px; padding: 2px 4px; overflow-x: auto; scrollbar-width: none; }
+.adm-targets::-webkit-scrollbar { display: none; }
+.adm-target { display: grid; flex: 1 0 auto; min-width: 52px; justify-items: center; gap: 5px; padding: 6px 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font: 600 10.5px/1.2 var(--font); cursor: pointer; }
+.adm-target-icon { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; background: var(--sunken); color: var(--ink); transition: background-color 140ms var(--ease-out), transform 120ms var(--ease-out); }
+.adm-target:active .adm-target-icon { transform: scale(0.94); }
+.adm-target[aria-pressed="true"] { color: var(--ink); }
+.adm-target[aria-pressed="true"] .adm-target-icon { background: var(--accent); color: var(--on-accent); }
+.adm-share-panel { display: grid; gap: 10px; animation: adm-in 180ms var(--ease-out) both; }
+.adm-msg { width: 100%; min-height: 108px; max-height: 40vh; padding: 12px 14px; border-radius: 16px 16px 16px 4px; background: var(--sunken); line-height: 1.5; resize: vertical; }
+.adm-share-go { min-height: 48px; }
+
+/* ---------- QR card ---------- */
+.adm-qrx-main { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.adm-qrx-view { display: flex; justify-content: center; align-self: start; padding: 12px; border-radius: 16px; background: var(--sunken); }
+.adm-qrx-canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: 46vh; border-radius: 10px; box-shadow: 0 6px 22px rgb(0 0 0 / 0.18); }
+.adm-qrx-side { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.adm-qrx-themes { display: flex; gap: 8px; overflow-x: auto; padding: 3px; }
+.adm-qrx-theme { display: grid; flex: none; justify-items: center; gap: 4px; width: 72px; padding: 5px; border: 2px solid transparent; border-radius: 12px; background: transparent; color: var(--muted); font: 600 11.5px/1 var(--font); cursor: pointer; }
+.adm-qrx-theme[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+.adm-qrx-thumb { width: 56px; height: 72px; object-fit: contain; }
+.adm-qrx-options { display: grid; }
+.adm-qrx-options .adm-switch-row { min-height: 40px; }
+@media (min-width: 760px) {
+  .adm-qrx { grid-template-columns: minmax(0, 1fr) 280px; align-items: start; }
+  .adm-qrx-canvas { max-height: 56vh; }
+  .adm-qrx-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .adm-qrx-theme { width: auto; }
+}
+
+/* ---------- invites ---------- */
+.adm-invites { display: grid; gap: 10px; margin-top: 12px; }
+.adm-invnew { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-invnew > .adm-selectbox { flex: 1 1 140px; width: auto; }
+.adm-invnew > .ui-btn { flex: 1 1 180px; }
+.adm-invcode { margin: 0; font: 650 15px/1.4 var(--mono); }
+.adm-invlist[hidden] { display: none; }
+@media (max-width: 374px) { .adm-target { font-size: 9.5px; } }
+@media (max-height: 700px) { .adm-share-sheet .adm-msg { flex-basis: 72px; min-height: 72px; } .adm-share-sheet .adm-share { gap: 8px; } }

@@ -80,3 +80,11 @@ Built from the owner's `v1_3_2.zip`, three lists and four screenshots. v1.4 item
 **Checked**: 311 tests, gate (0 fail), headless Chromium at 360 px and 1200 px, light and dark, with fake Google, Drive and Picker: sign-in, addresses and reload, editor, date popup, folder dropdown, Drive page, allow-list, analytics with sample data, sender send, hourly limit after reload, auto language, stranger redirect.
 **[verify]** on real devices: Google's folder window stays centred; Google photos and names appear; iOS scroll lock (no iPhone); Drive actions that failed before (send the code shown); Cloudflare CPU time with sealed passcodes and the extra hourly read.
 **Owner steps**: SETUP-GUIDE "v1.3.3". Next: v1.4 in a new chat (PLAN "v1.3.3 delivered").
+
+## Entry 2026-12-29 — v1.3.4 build delivered (owner: "start v1.3.4", everything in this version)
+**Asked**: the lists in that chat (share and QR, invites, Drive rules, gentler locks, phone fixes, page-switch bug, one-height share sheet). v1.4 moves to a new chat.
+**Decisions**: D-94 lock steps 30 s/1/5/15/30 min, one per 3 wrong tries, PIN from 5, others from 10, attempts live 6 h. D-95 invite lifetimes, list by last 4 characters (codes still unreadable), link `#invite=`. D-96 first PIN within 10 min. D-97 any Google account as Drive (replaces D-88). D-98 only active links hold a folder or account; `folx/` marks removed folders, `drvmem/` keeps a disconnected default. D-99 QR level H up to version 15. D-100 sender popups use `page-back.js`. D-101 installed app opens `lastLink`.
+**Root causes**: page switch (all sections drew into one box); logo corner (centring class removed before the next screen); tap-through (backdrop removed on pointerdown); scroll (`overscroll-behavior: contain`); hold count (notice reset per add).
+**Checked**: 321 tests, gate, headless Chromium with fake Google/Drive (sign-up link, share, 72 QR decodes, sheet drag/back, hold, send, swipe).
+**[verify]** real phone: QR scan, Messenger/WhatsApp/mail links, install prompt, sheet drag, iOS. For v1.4: restoring many Bin links at once against Cloudflare's per-request limit.
+**Asked, not changed**: whether `default-send` is needed (it is not; awaiting the owner's word). "Note for senders" plan to come.

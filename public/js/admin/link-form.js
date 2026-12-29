@@ -21,7 +21,7 @@ import { folderField } from './folder-field.js';
 import { block, field, segmented, textInput, toggle } from './form-parts.js';
 import { limitsPart, secretPart, senderPart } from './link-options.js';
 
-const ERRORS = { bad_code: 'admin.links.errors.badCode', reserved_code: 'admin.links.errors.reserved', code_taken: 'admin.links.errors.taken', bad_passcode: 'admin.links.errors.passcode', bad_days: 'admin.duration.tooLong', bad_ttl: 'admin.duration.tooLong', folder_unavailable: 'admin.drive.folderUnavailable', drive_not_ready: 'admin.links.errors.driveNotReady', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', too_many_links: 'admin.links.errors.tooMany', picker_not_configured: 'admin.drive.pickerOff', bad_limit: 'admin.links.errors.badLimit', bad_opens: 'admin.links.errors.badOpens' };
+const ERRORS = { folder_gone: 'admin.links.errors.folderGone', bad_code: 'admin.links.errors.badCode', reserved_code: 'admin.links.errors.reserved', code_taken: 'admin.links.errors.taken', bad_passcode: 'admin.links.errors.passcode', bad_days: 'admin.duration.tooLong', bad_ttl: 'admin.duration.tooLong', folder_unavailable: 'admin.drive.folderUnavailable', drive_not_ready: 'admin.links.errors.driveNotReady', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', too_many_links: 'admin.links.errors.tooMany', picker_not_configured: 'admin.drive.pickerOff', bad_limit: 'admin.links.errors.badLimit', bad_opens: 'admin.links.errors.badOpens' };
 const CODE = /^[a-z0-9_-]{1,128}$/;
 const DEFAULT_OPEN = 7 * 86400;
 // The Worker's own alphabet (links.js): no look-alike characters.
@@ -238,7 +238,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
       const one = edit && res.link.code !== link.code ? null : res.link;
       if (res.created) {
         onDone(true, one);
-        openShare(ctx, res.link);
+        openShare(ctx, res.link, { readPasscode: () => api.callAdmin((token) => linkPasscode(token, res.link.code)) });
       } else {
         toast(t('admin.links.saved'), { ms: 3000 });
         onDone(true, one);
@@ -280,33 +280,35 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
     node.classList.add(`adm-o${order}`);
     return node;
   };
+  // v1.3.4: Close, Delete and Save stay at the bottom edge, under the thumb.
+  const action = (name, label, onClick, className) => el('button', { class: `ui-btn ${className}`, type: 'button', on: { click: onClick } }, icon(name, { size: 15 }), label);
   const bar = el(
     'div',
     { class: 'adm-editbar' },
+    status,
     el(
       'div',
       { class: 'adm-editbar-row' },
-      el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('common.close'), title: t('common.close'), on: { click: () => requestClose() } }, icon('xmark', { size: 18 })),
-      el('h1', { class: 'adm-editbar-title', text: title }),
-      edit ? el('button', { class: 'ui-iconbtn adm-editbar-delete', type: 'button', 'aria-label': t('admin.links.delete'), title: t('admin.links.delete'), on: { click: remove } }, icon('trash-can', { size: 16 })) : null,
-      el('button', { class: 'ui-btn ui-btn-primary ui-btn-compact', type: 'button', on: { click: () => submit() } }, icon('check', { size: 14 }), t('admin.links.save')),
+      action('xmark', t('common.close'), () => requestClose(), 'ui-btn-quiet'),
+      edit ? action('trash-can', t('admin.links.delete'), remove, 'ui-btn-quiet adm-editbar-delete') : null,
+      action('check', t('admin.links.save'), () => submit(), 'ui-btn-primary adm-editbar-save'),
     ),
-    status,
   );
   add(
     host,
     el(
       'div',
       { class: 'adm-editor' },
-      bar,
+      el('h1', { class: 'adm-editbar-title', text: title }),
       template ? el('p', { class: 'adm-notice', role: 'status', text: t('admin.links.duplicateNote', { name: template.label || template.code }) }) : null,
       // Two columns of similar height on a wide screen; on a phone the columns dissolve and `adm-o*` sets the reading order.
       el(
         'div',
         { class: 'adm-editor-grid' },
-        el('div', { class: 'adm-editor-col' }, place(linkBlock, 1), place(timeBlock, 2), place(secretPart(ctx, s, { current }), 6)),
-        el('div', { class: 'adm-editor-col' }, place(folderBlock, 3), place(senderPart(ctx, s), 4), place(limitsPart(ctx, s), 5)),
+        el('div', { class: 'adm-editor-col' }, place(linkBlock, 1), place(timeBlock, 2)),
+        el('div', { class: 'adm-editor-col' }, place(folderBlock, 3), place(senderPart(ctx, s), 4), place(limitsPart(ctx, s), 5), place(secretPart(ctx, s, { current }), 6)),
       ),
+      bar,
     ),
   );
   return {

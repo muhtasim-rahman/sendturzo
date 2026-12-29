@@ -40,7 +40,7 @@ function takeDriveResult() {
   const value = new URLSearchParams(location.hash.slice(1)).get('drive');
   if (value === null) return null;
   history.replaceState(null, '', `${location.pathname}${location.search}`);
-  return ['ok', 'denied', 'fail', 'notadmin'].includes(value) ? value : null;
+  return ['ok', 'denied', 'fail'].includes(value) ? value : null;
 }
 
 /**
@@ -58,6 +58,7 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   let current = '';
   let stopView = null;
   let tabLayer = null;
+  let turn = 0;
   let initial = null; // v1.3.3: the screen named by the address the panel was opened at
 
   const touch = () => {
@@ -127,7 +128,7 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   }
 
   const heading = el('h1', { class: 'adm-h1' });
-  const content = el('div', { class: 'adm-view' });
+  let content = el('div', { class: 'adm-view' });
   const navButtons = new Map();
 
   const api = {
@@ -162,11 +163,13 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
       else button.removeAttribute('aria-current');
     }
     heading.textContent = t(`admin.nav.${view.name}`);
-    clear(content);
-    content.classList.remove('adm-enter');
-    void content.offsetWidth; // restart the short fade-in
-    content.classList.add('adm-enter');
-    stopView = view.mount(ctx, content, api) || null;
+    // v1.3.4: every section draws into its own box. A page that finishes loading after the person has moved on now draws into a box
+    // that is no longer on screen, instead of over the page they are looking at.
+    const host = el('div', { class: 'adm-view adm-enter' });
+    content.replaceWith(host);
+    content = host;
+    const scoped = { ...api, setTitle: (text) => host.isConnected && api.setTitle(text) };
+    stopView = view.mount(ctx, host, scoped) || null;
     window.scrollTo(0, 0);
   }
 
@@ -175,8 +178,9 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
     const view = VIEWS.find((v) => v.name === name) || VIEWS[0];
     if (view.name === current && !nav.depth()) return;
     // Screens and popups opened in the section we are leaving close first (and ask about unsaved work).
+    const mine = ++turn;
     if (!(await nav.dismissFrom(tabLayer ? tabLayer.depth + 1 : 2))) return;
-    if (ended) return;
+    if (ended || mine !== turn) return; // a later tap on another section wins
     show(view.name);
     if (view.name === 'links') {
       const layer = tabLayer;

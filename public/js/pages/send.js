@@ -27,6 +27,8 @@ import { createDraftStore } from '../send/draft-store.js';
 import { createKeeper } from '../send/keeper.js';
 import { noticeBanner } from '../send/notice.js';
 import { countdownChip } from '../send/countdown.js';
+import { installButton, installCard } from '../send/install-card.js';
+import { prefs } from '../core/store.js';
 import { openSources } from '../send/source-sheet.js';
 import { dropVeil } from '../send/drop-veil.js';
 import { deviceId, deviceInfo, recallPass, rememberPass } from '../send/env.js';
@@ -63,6 +65,13 @@ export async function mount(ctx) {
   const page = el('div', { class: 'snd-page', 'data-width': 'narrow' }, el('div', { class: 'snd-top' }, countdown.element, tools), noticeHost, host, footer);
   const input = el('input', { type: 'file', multiple: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' });
   let installEvent = null;
+  // v1.3.4: on a narrow screen the time left gets a line of its own, so the header's buttons stay on one row in every language.
+  const narrow = window.matchMedia('(max-width: 559px)');
+  const placeCountdown = () => {
+    if (narrow.matches) page.insertBefore(countdown.element, noticeHost);
+    else page.querySelector('.snd-top').prepend(countdown.element);
+  };
+  narrow.addEventListener('change', placeCountdown);
 
   const session = { name: '', message: '', items: [], lost: [], later: [], refused: [], open: new Set() };
   const S = { view: null, sig: '', screen: '', passToken: '', compose: null, engine: null, sender: null, last: null, entries: new Map(), token: '', run: '', ready: false, accepting: false, redraw: null, awake: keepAwake(), before: [], result: null, blockedSaid: false, version: '' };
@@ -74,7 +83,7 @@ export async function mount(ctx) {
   }, () => {});
 
   function drawChrome() {
-    const install = installEvent ? el('button', { class: 'ui-btn ui-btn-quiet ui-btn-compact', type: 'button', on: { click: runInstall } }, icon('download', { size: 16 }), t('send.install')) : null;
+    const install = installEvent ? installButton(t, runInstall) : null;
     fill(tools, install, ctx.langToggle(), ctx.themeToggle());
     fill(footer, creatorCard(t), recordNotice(t));
     veil.paint();
@@ -105,9 +114,12 @@ export async function mount(ctx) {
     for (const item of incoming) if (taken.has(item.file)) session.items.push({ ...item, later: false, reason: '' });
     for (const r of refused) {
       const item = incoming.find((i) => i.file === r.file);
-      session.refused.push({ name: r.file.name, reason: r.reason });
-      if (S.view.sendAgain !== false && overLimit(r.reason) && !session.later.some((x) => sameFile(x, r.file))) session.later.push({ ...item, later: true, reason: r.reason });
+      // v1.3.4: a file that is held is listed from the hold list itself, so adding more never hides the ones already there.
+      if (S.view.sendAgain !== false && overLimit(r.reason)) {
+        if (!session.later.some((x) => sameFile(x, r.file))) session.later.push({ ...item, later: true, reason: r.reason });
+      } else session.refused.push({ name: r.file.name, reason: r.reason });
     }
+    session.later = session.later.filter((x) => !accepted.some((file) => sameFile(x, file))); // it fits now
     [...session.items, ...session.later].forEach(keepCopy);
     return accepted.length;
   }
@@ -239,6 +251,7 @@ export async function mount(ctx) {
     try {
       const res = await sendStart({ code, name, message, pass: S.passToken, did, files: session.items.length, bytes, device: deviceInfo() });
       S.view = { ...S.view, sendAgain: res.again };
+      S.limit = res.why ? { why: res.why, until: res.wait ? Math.floor(Date.now() / 1000) + res.wait : 0 } : null;
       S.sig = signature(S.view);
       beginUpload(res.token, session.items.map((i) => ({ ...i })));
     } catch (error) {
@@ -266,7 +279,10 @@ export async function mount(ctx) {
       const report = trouble
         ? reportBlock(t, reportText({ sent: result.sent.length, total: result.sent.length + result.failed.length, reason: result.reason ? `link ${result.reason}` : '', failed: result.failed, at: result.at }), { contact: S.view.contact })
         : null;
-      renderDone(host, t, result, { onAgain: offer ? sendMore : null, report });
+      // v1.3.4: why this was the last one (from the start of the send, or from the link as it is now after a reload).
+      const limit = result.limit?.why || ({ device_full: 'device', device_wait: 'hour', full: 'full' }[S.view.state] ?? (S.view.sendAgain === false ? 'once' : ''));
+      const wait = result.limit?.until ? Math.max(0, result.limit.until - Math.floor(Date.now() / 1000)) : 0;
+      renderDone(host, t, result, { onAgain: offer ? sendMore : null, report, held: session.later, limit, wait, app: outcome === 'done' ? installCard(t, installEvent ? runInstall : null) : null });
     });
   }
 
@@ -276,7 +292,7 @@ export async function mount(ctx) {
     const left = S.engine.snapshot().files.filter((f) => f.state !== 'done' && f.state !== 'cancelled').map((f) => S.entries.get(f.id)).filter(Boolean);
     session.later.unshift(...left.map((e) => ({ ...e, later: true, resume: null })));
     S.token = ''; // this send is over: what is saved now must not try to carry it on
-    showDone(result);
+    showDone({ ...result, limit: S.limit || null });
     persist(true);
     if (result.state === 'finished') navigator.vibrate?.(20);
     announce(t('send.announce.ended'));
@@ -377,11 +393,13 @@ export async function mount(ctx) {
     } catch (error) {
       if (error instanceof ApiError && (error.status === 404 || error.code === 'not_found')) {
         store.remove(code);
+        if (prefs.get('lastLink') === code) prefs.remove('lastLink');
         return closed({ state: 'invalid' });
       }
       return screenOf('error', 'narrow', () => fill(host, el('div', { class: 'snd-card' }, errorView({ title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: load }))));
     }
     S.sig = signature(S.view);
+    prefs.set('lastLink', code); // v1.3.4: where the installed app opens
     const wanted = languageOf(S.view);
     if (!ctx.chosen() && wanted && wanted !== ctx.lang) await ctx.setLang(wanted, { keep: false });
     countdown.set(S.view);
@@ -469,6 +487,7 @@ export async function mount(ctx) {
 
   clear(root);
   root.append(page, veil.element, input);
+  placeCountdown();
   drawChrome();
   store.purge().then(load, load);
 }

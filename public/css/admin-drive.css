@@ -18,19 +18,18 @@
 .adm-fchip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-fchip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 650; }
 
-.adm-flist { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.adm-flist { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .adm-flist[hidden] { display: none; }
-.adm-fcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 12px 8px 12px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.adm-fcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 7px 4px 7px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .adm-fcard.is-default { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.adm-fcard-icon { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; background: var(--sunken); color: var(--muted); }
+.adm-fcard-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--sunken); color: var(--muted); }
 .adm-fcard.is-default .adm-fcard-icon { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.adm-fcard-main { display: grid; gap: 2px; min-width: 0; }
+.adm-fcard-main { display: grid; gap: 1px; min-width: 0; }
 .adm-fcard-main p { margin: 0; }
-.adm-fcard-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 650; overflow-wrap: anywhere; }
-.adm-fcard-path { font-size: 12.5px; overflow-wrap: anywhere; }
-.adm-owner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; font-size: 12.5px; }
-.adm-owner-name { font-weight: 550; }
-.adm-owner .adm-muted { overflow-wrap: anywhere; }
+.adm-fcard-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 650; overflow-wrap: anywhere; }
+.adm-fcard-path { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-owner { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
+.adm-owner-name { flex: 0 1 auto; max-width: 55%; overflow: hidden; color: var(--muted); font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
 .adm-fcard-actions { display: flex; align-items: center; }
 .adm-fcard.is-busy .adm-fcard-main, .adm-fcard.is-busy .adm-fcard-icon { opacity: 0.55; }
 .adm-fcard-state { display: flex; grid-column: 1 / -1; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13px; }
@@ -41,7 +40,8 @@
 @keyframes adm-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .adm-spinner { animation: none; } }
 
-.adm-accounts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
+.adm-accounts { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 10px; align-items: stretch; } /* v1.3.4: cards of one height */
+.adm-accounts > .adm-account { display: flex; flex-direction: column; gap: 10px; margin: 0; }
 @media (min-width: 900px) { .adm-accounts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .adm-account-head { display: flex; align-items: center; gap: 12px; }
 .adm-account-who { display: grid; flex: 1 1 auto; min-width: 0; }
@@ -51,7 +51,7 @@
 .adm-quota { display: grid; gap: 6px; }
 .adm-quota p { margin: 0; font-size: 13px; }
 .adm-account .adm-fcard-state { margin: 0; }
-.adm-account-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.adm-account-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px; }
 .adm-account-foot .ui-hint { flex: 1 1 200px; margin: 0; }
 .ui-hint.adm-scope { margin-top: 6px; }
 .adm-menu-note { max-width: 260px; margin: 0; padding: 8px 12px; color: var(--muted); font-size: 12.5px; }

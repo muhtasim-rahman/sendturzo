@@ -411,10 +411,13 @@ test('qr: the output is bit for bit what an independent implementation produced 
   assert.equal(fingerprint(`https://sendturzo.web.app/${'m'.repeat(180)}`), '415d1ebd84c8e0d1'); // version 10: block interleaving and version bits
 });
 
-test('qr: the same text always gives the same code, a longer text than version 10 holds is refused', () => {
+test('qr: the same text always gives the same code, a longer text than version 15 holds is refused', () => {
   assert.deepEqual(qrMatrix('hello'), qrMatrix('hello'));
   assert.notDeepEqual(qrMatrix('hello'), qrMatrix('hellp'));
   assert.equal(qrMatrix('x'.repeat(213)).length, 57);
-  assert.throws(() => qrMatrix('x'.repeat(214)), /qr_too_long/);
+  assert.equal(qrMatrix('x'.repeat(412)).length, 77); // version 15 at level M
+  assert.throws(() => qrMatrix('x'.repeat(413)), /qr_too_long/);
+  assert.equal(qrMatrix('x'.repeat(220), 'H').length, 77); // level H, what a logo needs, still holds the longest address
+  assert.throws(() => qrMatrix('x'.repeat(221), 'H'), /qr_too_long/);
   assert.equal(qrMatrix('বাংলা').length, 25); // 15 bytes of UTF-8
 });

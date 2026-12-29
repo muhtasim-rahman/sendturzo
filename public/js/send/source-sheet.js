@@ -8,12 +8,13 @@
 import { el, openSheet } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 
+/** v1.3.4: `main` ones are large and first; the three recorders sit quieter below them. */
 export const SOURCES = [
-  { key: 'gallery', icon: 'image', attrs: { accept: 'image/*,video/*', multiple: true } },
+  { key: 'files', icon: 'folder-open', main: true, attrs: { multiple: true } },
+  { key: 'gallery', icon: 'image', main: true, attrs: { accept: 'image/*,video/*', multiple: true } },
   { key: 'camera', icon: 'camera', attrs: { accept: 'image/*', capture: 'environment' } },
   { key: 'video', icon: 'film', attrs: { accept: 'video/*', capture: 'environment' } },
   { key: 'audio', icon: 'music', attrs: { accept: 'audio/*', multiple: true } },
-  { key: 'files', icon: 'folder-open', attrs: { multiple: true } },
 ];
 
 export function openSources(t, onFiles) {
@@ -26,9 +27,9 @@ export function openSources(t, onFiles) {
       sheet.close();
       onFiles(files);
     });
-    const button = el('button', { class: 'snd-source', type: 'button', on: { click: () => input.click() } }, el('span', { class: 'snd-source-icon' }, icon(source.icon, { size: 22 })), el('span', { text: t(`send.source.${source.key}`) }));
+    const button = el('button', { class: source.main ? 'snd-source is-main' : 'snd-source', type: 'button', on: { click: () => input.click() } }, el('span', { class: 'snd-source-icon' }, icon(source.icon, { size: source.main ? 26 : 18 })), el('span', { text: t(`send.source.${source.key}`) }));
     return el('div', { class: 'snd-source-cell' }, button, input);
   });
-  sheet = openSheet({ title: t('send.source.title'), body: el('div', { class: 'snd-sources' }, tiles), closeLabel: t('common.close') });
+  sheet = openSheet({ title: t('send.source.title'), body: el('div', { class: 'snd-srcbox' }, el('div', { class: 'snd-sources is-main' }, tiles.filter((_, i) => SOURCES[i].main)), el('div', { class: 'snd-sources' }, tiles.filter((_, i) => !SOURCES[i].main))), closeLabel: t('common.close') });
   return sheet;
 }

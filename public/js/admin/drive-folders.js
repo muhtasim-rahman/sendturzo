@@ -50,7 +50,7 @@ export function folderList(ctx, { accounts, rows, state, actions }) {
       folder.isDefault ? null : item('circle-check', t('admin.drive.makeDefault'), () => actions.makeDefault(account, folder)),
       item('pen', t('admin.drive.labelTitle'), () => actions.rename(account, folder)),
       item('copy', t('admin.drive.copyId'), () => actions.copyId(folder)),
-      folder.isDefault ? el('li', {}, el('p', { class: 'adm-menu-note', text: t('admin.drive.defaultKeep') })) : item('xmark', t('admin.drive.removeFolder'), () => actions.remove(account, folder)),
+      folder.isDefault || folder.inUse ? el('li', {}, el('p', { class: 'adm-menu-note', text: folder.isDefault ? t('admin.drive.defaultKeep') : t('admin.drive.folderInUse', { count: folder.inUse }) })) : item('xmark', t('admin.drive.removeFolder'), () => actions.remove(account, folder)),
     );
     open = isWide() ? popover(anchor, body) : openSheet({ title: folderTitle(folder, t('admin.drive.unnamed')), body, closeLabel: t('common.close') });
     return open;
@@ -63,13 +63,13 @@ export function folderList(ctx, { accounts, rows, state, actions }) {
     return el(
       'li',
       { class: `adm-fcard${folder.isDefault ? ' is-default' : ''}${running?.busy ? ' is-busy' : ''}`, 'aria-busy': running?.busy ? 'true' : null },
-      el('span', { class: 'adm-fcard-icon' }, icon(folder.isDefault ? 'folder-open' : 'folder', { size: 18 })),
+      el('span', { class: 'adm-fcard-icon' }, icon(folder.isDefault ? 'folder-open' : 'folder', { size: 16 })),
       el(
         'div',
         { class: 'adm-fcard-main' },
         el('p', { class: 'adm-fcard-name' }, el('span', { text: name }), folder.isDefault ? el('span', { class: 'adm-pill adm-pill-ok', text: t('admin.drive.default') }) : null),
-        folder.path && folder.path !== folder.name ? el('p', { class: 'adm-muted adm-fcard-path', text: folder.path }) : null,
-        el('p', { class: 'adm-owner' }, avatar(account, 18), el('span', { class: 'adm-owner-name', text: accountName(account, t('admin.drive.account')) }), account.name && account.email ? el('span', { class: 'adm-muted', text: account.email }) : null, account.reconnect ? el('span', { class: 'adm-pill adm-pill-bad', text: t('admin.drive.stateReconnect') }) : null),
+        // v1.3.4: one line under the name: whose Drive, and where in it.
+        el('p', { class: 'adm-owner', title: [account.email, folder.path].filter(Boolean).join(', ') }, avatar(account, 16), el('span', { class: 'adm-owner-name', text: accountName(account, t('admin.drive.account')) }), folder.path && folder.path !== folder.name ? el('span', { class: 'adm-muted adm-fcard-path', text: folder.path }) : null, account.reconnect ? el('span', { class: 'adm-pill adm-pill-bad', text: t('admin.drive.stateReconnect') }) : null),
       ),
       el(
         'div',

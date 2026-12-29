@@ -43,12 +43,12 @@ test('limits: PIN attempts are reserved before checking; the sixth is refused wh
     assert.equal(gate.ok, true);
     lefts.push([gate.left, gate.lockAfter]);
   }
-  assert.deepEqual(lefts, [[4, 0], [3, 0], [2, 0], [1, 0], [0, 60]]);
+  assert.deepEqual(lefts, [[4, 0], [3, 0], [2, 0], [1, 0], [0, 30]]);
   const writes = world.rtdb.writes;
   const refused = await reserveAttempts(db, keys, world.now + 1);
-  assert.deepEqual([refused.ok, refused.retryAfter], [false, 59]);
+  assert.deepEqual([refused.ok, refused.retryAfter], [false, 29]);
   assert.equal(world.rtdb.writes, writes, 'a refused attempt writes nothing');
-  world.now += 61;
+  world.now += 31;
   assert.equal((await reserveAttempts(db, keys, world.now)).ok, true, 'the lock has ended');
   await clearAttempts(db, keys[0]);
   await clearAttempts(db, keys[1]);

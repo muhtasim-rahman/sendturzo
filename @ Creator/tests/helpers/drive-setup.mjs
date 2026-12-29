@@ -9,7 +9,7 @@ import { fakeDrive, MAIN_FOLDER } from './fake-drive.mjs';
 import { resetDriveCaches } from '../../worker/src/drive-api.js';
 
 export const OWNER = { sub: '100000000000000000001', email: 'owner@example.com', name: 'Owner One' };
-export const DRIVE_ENV = { DRIVE_ANY_ACCOUNT: 'true', GOOGLE_CLIENT_SECRET: 'client-secret-for-tests', TOKEN_KEY: 'token-key-for-tests-0123456789-abcdefghijkl', PICKER_API_KEY: 'picker-key-for-tests', DEFAULT_FOLDER_ID: MAIN_FOLDER };
+export const DRIVE_ENV = { GOOGLE_CLIENT_SECRET: 'client-secret-for-tests', TOKEN_KEY: 'token-key-for-tests-0123456789-abcdefghijkl', PICKER_API_KEY: 'picker-key-for-tests', DEFAULT_FOLDER_ID: MAIN_FOLDER };
 
 export async function driveWorld({ env = DRIVE_ENV, without = [], driveOptions } = {}) {
   resetDriveCaches();

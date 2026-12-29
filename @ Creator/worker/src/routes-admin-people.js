@@ -1,11 +1,13 @@
 /*
- * Purpose: managing who may sign in: POST /admin/invite (make a single-use 24-hour invite code), POST /admin/admins
- *   (list admins, masked) and POST /admin/admins/remove (take an admin out of the whitelist).
+ * Purpose: managing who may sign in: POST /admin/invite (make a single-use invite code), /admin/invites (the codes still waiting)
+ *   and /admin/invites/remove (revoke one), POST /admin/admins (list admins, masked) and /admin/admins/remove (take one out).
  * Added: v1.1.0 (the secret address in the invite answer in v1.3.2)
  * Notes: every route needs a valid admin session. The page never sees a Google account id: admins are listed under an
  *   opaque handle. Removing yourself or the last admin is refused, so the door cannot be locked by a slip.
  *   v1.3.2: the invite answer carries the secret admin address when the optional variable ADMIN_PATH holds it, and only when it matches
  *   ADMIN_PATH_HASH, so a wrong value is reported instead of being handed to a new admin. Only a signed-in admin ever receives it.
+ *   v1.3.4: the maker chooses how long a code lives (30 minutes unless chosen). Waiting codes are listed by their last four characters
+ *   only: the code itself is still kept nowhere, so it can be told apart and revoked but never read again.
  */
 import { readJson, isText } from './body.js';
 import { randomCode } from './crypto-util.js';
@@ -29,27 +31,56 @@ async function doorAddress(env) {
   return { addressState: 'ok', address: `${String(env.PUBLIC_SITE).split(',')[0].trim().replace(/\/+$/, '')}/${path}` };
 }
 
+const INVITE_ID = /^[A-Za-z0-9_-]{22}$/;
+
+/** The codes that still work; the ones whose time ended are dropped on the way. */
+async function waiting(db, now) {
+  const all = (await db.get('inv')) || {};
+  const stale = {};
+  const live = [];
+  for (const [id, value] of Object.entries(all)) {
+    if (value && value.e > now) live.push([id, value]);
+    else stale[id] = null;
+  }
+  if (Object.keys(stale).length) await db.patch('inv', stale);
+  return live;
+}
+
 async function invite(ctx) {
   burst(ctx);
   const now = ctx.nowSec();
+  const body = (await readJson(ctx.request, 256)) || {};
+  const ttl = body.ttl === undefined ? POLICY.inviteSec : body.ttl;
+  if (!POLICY.inviteTtls.includes(ttl)) throw bad();
   const admin = await requireAdmin(ctx);
   const db = ctx.db();
-  const all = (await db.get('inv')) || {};
-  const stale = {};
-  let pending = 0;
-  for (const [key, value] of Object.entries(all)) {
-    if (value && value.e > now) {
-      if (value.by === admin.sub) pending++;
-    } else {
-      stale[key] = null;
-    }
-  }
-  if (Object.keys(stale).length) await db.patch('inv', stale);
+  const pending = (await waiting(db, now)).filter(([, v]) => v.by === admin.sub).length;
   if (pending >= POLICY.inviteMaxPending) throw new HttpError(429, 'too_many_invites');
   const code = randomCode(INVITE_ALPHABET, INVITE_LENGTH);
-  const exp = now + POLICY.inviteSec;
-  await db.put(`inv/${await inviteKey(ctx.env.SESSION_KEY, code)}`, { by: admin.sub, e: exp });
+  const exp = now + ttl;
+  await db.put(`inv/${await inviteKey(ctx.env.SESSION_KEY, code)}`, { by: admin.sub, e: exp, c: now, h: code.slice(-4) });
   return { ok: true, code: formatInvite(code), exp, ...(await doorAddress(ctx.env)) };
+}
+
+async function listInvites(ctx) {
+  burst(ctx);
+  const admin = await requireAdmin(ctx);
+  const db = ctx.db();
+  const live = await waiting(db, ctx.nowSec());
+  const people = live.length ? (await db.get('adm')) || {} : {};
+  const invites = live
+    .map(([id, v]) => ({ id, hint: typeof v.h === 'string' ? v.h : '', created: v.c || 0, exp: v.e, by: people[v.by]?.n || people[v.by]?.l || '', mine: v.by === admin.sub }))
+    .sort((a, b) => b.created - a.created);
+  return { ok: true, invites };
+}
+
+async function removeInvite(ctx) {
+  burst(ctx);
+  const body = await readJson(ctx.request, 256);
+  if (!body || !isText(body.id, 22, 22, INVITE_ID)) throw bad();
+  await requireAdmin(ctx);
+  await ctx.db().remove(`inv/${body.id}`);
+  return { ok: true };
 }
 
 async function listAdmins(ctx) {
@@ -83,6 +114,8 @@ async function removeAdmin(ctx) {
 
 export const adminPeopleRoutes = {
   '/admin/invite': { methods: ['POST'], origin: true, run: adminOnly(invite) },
+  '/admin/invites': { methods: ['POST'], origin: true, run: adminOnly(listInvites) },
+  '/admin/invites/remove': { methods: ['POST'], origin: true, run: adminOnly(removeInvite) },
   '/admin/admins': { methods: ['POST'], origin: true, run: adminOnly(listAdmins) },
   '/admin/admins/remove': { methods: ['POST'], origin: true, run: adminOnly(removeAdmin) },
 };

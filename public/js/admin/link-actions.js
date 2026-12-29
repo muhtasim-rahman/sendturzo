@@ -12,8 +12,9 @@ import { ApiError, deleteLink, saveLink } from '../core/api.js';
 import { formatLeft, formatMoment } from '../core/format.js';
 import { mountDuration } from './duration.js';
 import { closePopover, isWide, popover, popoverAnchor } from './popover.js';
+import { chooseAgain } from './folder-again.js';
 
-const ERRORS = { bad_ttl: 'admin.duration.tooLong', not_found: 'admin.links.errors.gone' };
+const ERRORS = { folder_gone: 'admin.links.errors.folderGone', bad_ttl: 'admin.duration.tooLong', not_found: 'admin.links.errors.gone' };
 const nowSec = () => Math.floor(Date.now() / 1000);
 
 /** When the link would end if `seconds` were added now (the same rule the Worker uses). */
@@ -49,20 +50,28 @@ export function openTimeSheet(ctx, api, link, { archived, onDone }) {
     result.append(icon('calendar-days', { size: 16 }), el('span', { text: t('admin.links.newEnd', { when: formatMoment(endAfterExtend(link, seconds)) }) }));
   }
 
-  async function submit() {
+  async function submit(target = {}) {
     if (busy || !seconds) return;
     busy = true;
     confirm.disabled = true;
     status.classList.remove('adm-status-bad');
     status.textContent = t('admin.links.saving');
     try {
-      const res = await api.callAdmin((token) => saveLink(token, { orig: link.code, extend: seconds }));
+      const res = await api.callAdmin((token) => saveLink(token, { orig: link.code, extend: seconds, ...target }));
       sheet.close();
       toast(t(archived ? 'admin.links.reopened' : 'admin.links.extended'), { ms: 3500 });
       announce(t(archived ? 'admin.links.reopened' : 'admin.links.extended'));
       onDone(res.link);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
+      // v1.3.4: the folder is gone, so it cannot reopen into it: choose another, then try once more.
+      if (error instanceof ApiError && error.code === 'folder_gone' && !target.account && target.folder !== '') {
+        const to = await chooseAgain(ctx, api, link.label || link.code).catch(() => null);
+        if (to) {
+          busy = false;
+          return submit(to);
+        }
+      }
       const key = error instanceof ApiError && ERRORS[error.code] ? ERRORS[error.code] : 'hub.errors.generic';
       status.classList.add('adm-status-bad');
       status.textContent = t(key);
@@ -112,7 +121,7 @@ export const closeLinkMenu = closePopover;
  * @param {object} link
  * @param {{archived: boolean, anchor?: HTMLElement, edit: Function, extend: Function, duplicate: Function, remove: Function, pause: Function, resume: Function, archive: Function}} actions
  */
-export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplicate, remove, pause, resume, archive }) {
+export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplicate, remove, pause, resume, archive, copyPasscode }) {
   const { t } = ctx;
   // v1.3.2: the three dots pressed again close their own menu (before, a second one opened on top of it).
   if (anchor && popoverAnchor() === anchor) return closePopover();
@@ -121,7 +130,10 @@ export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplic
   const item = (iconName, label, hint, run, danger = false) =>
     el('li', {}, el('button', { class: `adm-menu-item${danger ? ' is-danger' : ''}`, type: 'button', on: { click: () => { open.close(); run(); } } }, el('span', { class: 'adm-menu-icon' }, icon(iconName, { size: 18 })), el('span', { class: 'adm-menu-text' }, el('span', { class: 'adm-menu-label', text: label }), hint && !wide ? el('span', { class: 'adm-muted', text: hint }) : null)));
   const paused = link.status === 'p' || link.status === 'x';
-  const common = [item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate)];
+  const common = [
+    link.passcode && copyPasscode ? item('key', t('admin.links.passcodeCopy'), '', copyPasscode) : null,
+    item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate),
+  ].filter(Boolean);
   const rows = archived
     ? [item('pen', t('admin.links.editTitle'), '', edit), ...common, item('trash-can', t('admin.links.delete'), '', remove, true)]
     : [

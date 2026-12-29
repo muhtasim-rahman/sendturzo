@@ -28,7 +28,15 @@ export function popover(anchor, box, { match = false } = {}) {
     window.removeEventListener('popstate', off);
   };
   const outside = (event) => {
-    if (!box.contains(event.target) && !anchor.contains(event.target)) off();
+    if (box.contains(event.target) || anchor.contains(event.target)) return;
+    off();
+    // v1.3.4: the tap that closes the menu does only that; it must not also press what lies under it.
+    const swallow = (click) => {
+      click.stopPropagation();
+      click.preventDefault();
+    };
+    document.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', swallow, true), 500);
   };
   const scrolled = (event) => {
     if (!box.contains(event.target)) off();

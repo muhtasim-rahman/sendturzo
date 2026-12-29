@@ -5,9 +5,9 @@
  *   v1.3.0; several accounts and a folder list per account in v1.3.2; admin accounts only, names and photos in v1.3.3)
  * Notes: all routes except the callback need a valid admin session. The refresh token is sealed with TOKEN_KEY (token-crypto.js) and kept in
  *   `drv/<account>`; the default folder lives in `cfg/drive`, the folder lists in `fol/` (drive-accounts.js). Connecting another account adds
- *   it and leaves the default alone. An account cannot be removed while a link keeps its folder there, nor while it is the default and
- *   another account exists. v1.3.3: only the Google account of an admin can be added (the Cloudflare variable DRIVE_ANY_ACCOUNT=true lifts
- *   that); an account that is already connected can always be connected again. Nothing here ever deletes or trashes anything in Drive.
+ *   it and leaves the default alone. An account cannot be removed while an active link keeps its folder there, nor while it is the
+ *   default and another account exists. v1.3.4: any Google account can be connected (only a signed-in admin can start that), and a
+ *   removed account's folder list comes back when it is connected again. Nothing here ever deletes or trashes anything in Drive.
  *   The callback is a plain browser visit from Google, so it has no session: it trusts only the signed `state` made by
  *   /admin/drive/connect (10 minutes, one admin) and then sends the browser back to /admin with `#drive=ok|denied|fail` (never a detail).
  *   Without GOOGLE_CLIENT_SECRET and TOKEN_KEY the status says which names are missing and every other route says drive_not_configured.
@@ -24,7 +24,7 @@ import { log } from './log.js';
 import { openToken, sealToken } from './token-crypto.js';
 import { consentUrl, exchangeCode, missingDriveConfig, redirectUri, revokeToken } from './drive-oauth.js';
 import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, folderPath, forgetAccess, listFolders, readFolder, driveAbout } from './drive-api.js';
-import { accountIds, adoptLinks, allLinks, driveState, linksOf } from './drive-accounts.js';
+import { accountIds, adoptLinks, allLinks, driveState, linksIn, linksOf } from './drive-accounts.js';
 import { ACCOUNT_PATTERN } from './links.js';
 
 export const DEFAULT_SEND_FOLDER = 'default-send';
@@ -40,10 +40,11 @@ function needDrive(ctx) {
 
 /** One account as the panel shows it: state, storage and its folders. A failing account never hides the others. */
 async function accountView(ctx, id, record, cfg, folders, links) {
-  const out = { id, email: typeof record.em === 'string' ? record.em : '', name: typeof record.nm === 'string' ? record.nm : '', photo: cleanPhoto(record.ph), isDefault: id === cfg.a, inUse: linksOf(links, id, cfg.a), folders: [] };
+  const now = ctx.nowSec();
+  const out = { id, email: typeof record.em === 'string' ? record.em : '', name: typeof record.nm === 'string' ? record.nm : '', photo: cleanPhoto(record.ph), isDefault: id === cfg.a, inUse: linksOf(links, id, cfg.a, now), folders: [] };
   out.folders = Object.entries(folders || {})
     .filter(([fid, f]) => FOLDER_ID.test(fid) && f && typeof f === 'object')
-    .map(([fid, f]) => ({ id: fid, name: f.n || '', label: f.l || '', path: f.p || '', added: f.c || 0, isDefault: id === cfg.a && fid === cfg.f }))
+    .map(([fid, f]) => ({ id: fid, name: f.n || '', label: f.l || '', path: f.p || '', added: f.c || 0, isDefault: id === cfg.a && fid === cfg.f, inUse: linksIn(links, id, fid, cfg.a, now) }))
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.added - b.added);
   try {
     const token = await driveAccess(ctx, id, record);
@@ -129,12 +130,6 @@ async function callback(ctx) {
   const claims = readIdToken(tokens.id_token);
   const id = (await sha256B64u(`drv:${claims.sub || tokens.refresh_token.slice(0, 12)}`)).slice(0, 12);
   const known = await db.get(`drv/${id}`);
-  // v1.3.3: only admins' own Google accounts may be added, unless DRIVE_ANY_ACCOUNT says otherwise. The refused grant is given back.
-  if (!known && !anyDriveAccount(ctx.env) && !(claims.sub && (await db.get(`adm/${claims.sub}`)))) {
-    await revokeToken(ctx, tokens.refresh_token);
-    log('warn', 'drive_refused', { reason: 'not an admin account' });
-    return back(ctx, 'notadmin');
-  }
   const previous = (await db.get('cfg/drive')) || {};
   const keepDefault = previous.a && previous.a !== id && (await db.get(`drv/${previous.a}`));
   await db.put(`drv/${id}`, { rt: await sealToken(ctx.env.TOKEN_KEY, tokens.refresh_token, `drv:${id}`), em: maskEmail(claims.email), ...(known?.nm ? { nm: known.nm } : {}), ...(known?.ph ? { ph: known.ph } : {}), c: now });
@@ -142,14 +137,16 @@ async function callback(ctx) {
   else {
     const patch = { a: id };
     if (previous.a && previous.a !== id) Object.assign(patch, { f: null, fn: null, d: null }); // folders belong to an account that is gone
+    // v1.3.4: a disconnected default account comes back with the default folder it had.
+    const memory = previous.a === id && previous.f ? null : await db.get(`drvmem/${id}`);
+    if (memory?.f && memory.d) Object.assign(patch, { f: memory.f, fn: memory.fn || '', d: memory.d });
     await db.patch('cfg/drive', patch);
+    await db.remove(`drvmem/${id}`);
   }
   forgetAccess(id);
   log('info', 'drive_connected', { reason: 'ok' });
   return back(ctx, 'ok');
 }
-
-const anyDriveAccount = (env) => /^(1|true|yes|on)$/i.test(String(env.DRIVE_ANY_ACCOUNT || '').trim());
 
 /** Read the display fields of the ID token Google just returned over TLS. Used only to show which account is connected. */
 function readIdToken(token) {
@@ -188,14 +185,19 @@ async function disconnect(ctx) {
     return { ok: true };
   }
   const defaultId = cfg.a || account.id;
-  const count = linksOf(await allLinks(db), account.id, defaultId);
+  const count = linksOf(await allLinks(db), account.id, defaultId, ctx.nowSec());
   if (count) throw new HttpError(409, 'account_in_use', { count });
   if (account.id === defaultId && (await accountIds(db)).length > 1) throw new HttpError(409, 'account_is_default');
   const refresh = await openToken(ctx.env.TOKEN_KEY || '', account.record.rt, `drv:${account.id}`);
   if (refresh) await revokeToken(ctx, refresh);
   forgetAccess(account.id);
+  // v1.3.4: the folder list stays (hidden while the account is gone) and comes back when it is connected again. Links of the
+  // archive and the Bin keep naming this account, so they are written down as such before the default can change.
+  if (account.id === defaultId) {
+    await adoptLinks(db, account.id);
+    if (cfg.f && cfg.d) await db.put(`drvmem/${account.id}`, { f: cfg.f, fn: cfg.fn || '', d: cfg.d });
+  }
   await db.remove(`drv/${account.id}`);
-  await db.remove(`fol/${account.id}`);
   if (account.id === defaultId) await db.remove('cfg/drive');
   return { ok: true };
 }
@@ -229,6 +231,7 @@ async function keepFolder(ctx, accountId, token, folder, wanted) {
   const list = (await db.get(`fol/${accountId}`)) || {};
   if (!list[folder.id] && Object.keys(list).length >= MAX_FOLDERS) throw new HttpError(409, 'too_many_folders');
   const before = list[folder.id] || {};
+  await db.remove(`folx/${accountId}/${folder.id}`);
   await db.put(`fol/${accountId}/${folder.id}`, { n: folder.name, l: before.l || '', p: (await folderPath(ctx, accountId, token, folder.id)) || before.p || '', c: before.c || ctx.nowSec() });
   const { cfg } = await driveState(db);
   if (wanted === true || (wanted !== false && !(cfg.f && cfg.d))) await makeDefault(ctx, accountId, token, folder);
@@ -285,7 +288,7 @@ async function labelFolder(ctx) {
   return { ok: true };
 }
 
-/** Take a folder off the list. Nothing changes in Drive, and links that use it keep working. The default folder stays. */
+/** Take a folder off the list; nothing changes in Drive. v1.3.4: the default folder and a folder an active link uses stay. */
 async function removeFolder(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 512);
@@ -294,7 +297,10 @@ async function removeFolder(ctx) {
   const db = ctx.db();
   const { cfg } = await driveState(db);
   if (cfg.a === body.account && cfg.f === body.id) throw new HttpError(409, 'folder_is_default');
+  const count = linksIn(await allLinks(db), body.account, body.id, cfg.a, ctx.nowSec());
+  if (count) throw new HttpError(409, 'folder_in_use', { count });
   await db.remove(`fol/${body.account}/${body.id}`);
+  await db.put(`folx/${body.account}/${body.id}`, ctx.nowSec()); // remembered: an old link may not quietly come back into it
   return { ok: true };
 }
 

@@ -29,13 +29,26 @@ const buzz = (pattern) => {
  * @param {{email?: string, notice?: string, canRemember?: boolean, submit: (code: string, remember: boolean) => Promise<object>, onUnlocked: (result: object) => void, onExpired: (denied: boolean) => void, onOther: () => void}} options
  * @returns {() => void} cleanup
  */
-export function renderPin(ctx, { email, notice, canRemember = false, submit, onUnlocked, onExpired, onOther }) {
+export function renderPin(ctx, { email, notice, canRemember = false, deadline = 0, onTimeout, submit, onUnlocked, onExpired, onOther }) {
   const { t, root } = ctx;
   let state = emptyPin();
   let busy = false;
   let lockedUntil = 0;
   let timer = null;
   let gone = false;
+
+  // v1.3.4: a new admin sees how long is left to enter the PIN.
+  const left = el('p', { class: 'ui-hint adm-deadline', hidden: !deadline });
+  let deadlineTimer = null;
+  const countDown = () => {
+    const seconds = Math.ceil((deadline * 1000 - Date.now()) / 1000);
+    if (seconds > 0) {
+      left.textContent = t('hub.pin.finishIn', { time: clock(seconds) });
+      return;
+    }
+    cleanup();
+    onTimeout();
+  };
 
   const dots = Array.from({ length: PIN_LENGTH }, () => el('span', { class: 'adm-dot' }));
   const count = el('span', { class: 'ui-sr', 'aria-live': 'polite' });
@@ -150,6 +163,7 @@ export function renderPin(ctx, { email, notice, canRemember = false, submit, onU
   function cleanup() {
     gone = true;
     clearInterval(timer);
+    clearInterval(deadlineTimer);
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('paste', onPaste);
   }
@@ -170,6 +184,7 @@ export function renderPin(ctx, { email, notice, canRemember = false, submit, onU
         dotsBox,
         count,
         status,
+        left,
         el('div', { class: 'adm-keypad' }, pad),
         canRemember ? el('label', { class: 'adm-remember', for: 'remember-device' }, remember, el('span', { text: t('hub.pin.remember') })) : null,
         el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => { cleanup(); onOther(); } } }, t('hub.pin.other')),
@@ -179,5 +194,9 @@ export function renderPin(ctx, { email, notice, canRemember = false, submit, onU
   document.addEventListener('keydown', onKey);
   document.addEventListener('paste', onPaste);
   paint();
+  if (deadline) {
+    countDown();
+    deadlineTimer = setInterval(countDown, 1000);
+  }
   return cleanup;
 }

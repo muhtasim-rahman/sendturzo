@@ -1,18 +1,19 @@
 /*
- * Purpose: the link editor's title bar and columns, the folder dropdown, an own size, the saved passcode, and the menus that open beside a
+ * Purpose: the link editor's bottom action bar and columns, the folder dropdown, an own size, the saved passcode, and the menus that open beside a
  *   button.
- * Added: v1.3.3 (the bar replaced the bottom Save bar)
- * Notes: class prefix adm-. The bar sticks under the panel header. On a phone the two editor columns dissolve (display: contents) and the
+ * Added: v1.3.3 (in v1.3.4 the bar moved from under the header back to the bottom edge)
+ * Notes: class prefix adm-. The bar sticks to the bottom (above the phone's navigation). On a phone the two editor columns dissolve (display: contents) and the
  *   `adm-o*` classes give the reading order; from 900px they are two columns of similar height.
  */
 .adm-h1:empty { display: none; }
-.adm-editbar { position: sticky; top: calc(var(--adm-head, 64px) + env(safe-area-inset-top, 0px)); z-index: 9; margin: 0 -4px 12px; padding: 6px 4px; border-bottom: 1px solid var(--line); background: var(--bg); }
-.adm-editbar-row { display: flex; align-items: center; gap: 6px; }
-.adm-editbar-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
-.adm-editbar-row > .ui-iconbtn { flex: none; }
-.adm-editbar-row > .ui-btn { flex: none; min-height: 40px; }
+.adm-editbar-title { margin: 0 0 12px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.adm-editbar { position: sticky; bottom: 0; z-index: 9; margin: 12px -4px 0; padding: 8px 4px; border-top: 1px solid var(--line); background: var(--bg); }
+@media (max-width: 899px) { .adm-editbar { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); } } /* above the bottom navigation */
+.adm-editbar-row { display: flex; align-items: center; gap: 8px; }
+.adm-editbar-row > .ui-btn { flex: none; min-height: 46px; }
+.adm-editbar-row > .adm-editbar-save { flex: 1 1 auto; max-width: 320px; margin-left: auto; }
 .adm-editbar-delete { color: var(--bad); }
-.adm-editbar > .adm-status { margin: 4px 6px 0; font-size: 13.5px; }
+.adm-editbar > .adm-status { margin: 0 6px 6px; font-size: 13.5px; }
 .adm-editbar > .adm-status:empty { display: none; }
 
 @media (max-width: 899px) {

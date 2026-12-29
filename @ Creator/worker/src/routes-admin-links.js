@@ -16,7 +16,7 @@ import { HttpError, bad, missing, tooMany } from './respond.js';
 import { CODE_PATTERN, MAX_LINKS, MAX_TTL, STATUSES, adminView, codeProblem, freshLink, hashPasscode, newCode, newSalt, readLinkFields } from './links.js';
 import { tidy, toBin } from './bin.js';
 import { driveAccess, readFolder } from './drive-api.js';
-import { driveState } from './drive-accounts.js';
+import { driveState, folderChecker, isActive, setLinkFolder } from './drive-accounts.js';
 import { openToken, sealToken } from './token-crypto.js';
 
 const burst = (ctx) => {
@@ -84,6 +84,8 @@ async function save(ctx) {
   } else if (!orig) code = await freeCode(db);
 
   const link = existing ? { ...existing } : freshLink(fields, now);
+  const wasEnded = Boolean(existing) && !isActive(existing, now);
+  let folderChecked = false;
   if (existing) {
     for (const key of ['t', 's', 'sf', 'ag', 'pn', 'pm', 'lk', 'rn', 'rm', 'lg', 'fs', 'fc', 'ts', 'ms', 'md', 'mh', 'nt', 'nc', 'oa']) if (key in fields) link[key] = fields[key];
     if ('ttl' in fields) link.e = Math.max(now, link.oa || 0) + fields.ttl;
@@ -108,22 +110,11 @@ async function save(ctx) {
     }
   }
   if ('folder' in fields && (fields.folder !== (link.f || '') || (fields.account || '') !== (link.da || ''))) {
-    if (fields.folder === '') {
-      link.f = '';
-      link.fn = '';
-      link.da = '';
-    } else {
-      // The folder belongs to one account: the one the panel names, else the default one.
-      const owner = fields.account ? (await driveState(db, fields.account)).account : account;
-      if (!owner) throw new HttpError(409, 'drive_not_ready');
-      const token = await driveAccess(ctx, owner.id, owner.record);
-      const folder = await readFolder(ctx, owner.id, token, fields.folder);
-      if (!folder) throw new HttpError(400, 'folder_unavailable');
-      link.f = folder.id;
-      link.fn = folder.name;
-      link.da = owner.id;
-    }
+    await setLinkFolder(ctx, link, fields.folder, fields.account || '');
+    folderChecked = true;
   }
+  // v1.3.4: bringing an ended link back needs a folder that still exists.
+  if (wasEnded && !folderChecked && isActive(link, now) && (await (await folderChecker(ctx))(link))) throw new HttpError(409, 'folder_gone');
   await db.put(`lnk/${code}`, link);
   if (orig && code !== orig) {
     await db.remove(`lnk/${orig}`);
@@ -134,13 +125,23 @@ async function save(ctx) {
 
 async function setStatus(ctx) {
   burst(ctx);
-  const body = await readJson(ctx.request, 256);
+  const body = await readJson(ctx.request, 512);
   if (!body || !isText(body.code, 1, 128, CODE_PATTERN) || !STATUSES.includes(body.status)) throw bad();
   await requireAdmin(ctx);
   const db = ctx.db();
   const link = await db.get(`lnk/${body.code}`);
   if (!link) throw missing();
   const change = { s: body.status, u: ctx.nowSec() };
+  // v1.3.4: restoring from the archive: a new folder can be named here, and a folder that is gone stops the restore.
+  if (link.s === 'r' && body.status !== 'r') {
+    if (body.folder !== undefined) {
+      const parsed = readLinkFields({ folder: body.folder, account: body.account || '' }, ctx.nowSec());
+      if (parsed.error) throw bad();
+      const next = { ...link };
+      await setLinkFolder(ctx, next, parsed.value.folder, parsed.value.account);
+      Object.assign(change, { f: next.f, fn: next.fn, da: next.da });
+    } else if (await (await folderChecker(ctx))(link)) throw new HttpError(409, 'folder_gone');
+  }
   await db.patch(`lnk/${body.code}`, change);
   // v1.3.1: the changed link comes back, so the panel redraws one row instead of reading the whole list again.
   return { ok: true, link: adminView(body.code, { ...link, ...change }, ctx.nowSec()) };

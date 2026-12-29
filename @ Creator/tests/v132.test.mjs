@@ -208,8 +208,7 @@ test('several accounts: folders per account, a link keeps its own, an account in
   assert.equal(world.rtdb.getAt(`snd/${other.code}/${sid}/da`), second);
   assert.equal((await world.admin('/admin/drive/disconnect', { account: second })).body.error, 'account_in_use');
   await world.admin('/admin/links/delete', { code: other.code });
-  assert.equal((await world.admin('/admin/drive/disconnect', { account: second })).body.error, 'account_in_use', 'a binned link still counts');
-  await world.admin('/admin/bin/delete', { all: true });
+  // v1.3.4: an archived or binned link does not hold the account; only active links do.
   assert.equal((await world.admin('/admin/drive/disconnect', { account: second })).status, 200);
   assert.equal(Object.keys(world.rtdb.getAt('drv')).length, 1);
 });

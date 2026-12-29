@@ -238,11 +238,10 @@
       "pausedTitle": "Upload paused",
       "text": "Keep this page open. Do not close or minimise the browser or app."
     },
-    "failedLater": "They will be waiting when you press \"Send more\".",
     "resumedToast": "Carrying on where you left off",
     "addMore": "Add more",
     "countdown": "Time left: {time}",
-    "deviceLeft": "You can send {left} more times.",
+    "deviceLeft": "You can send *{left} more times*.",
     "drop": {
       "title": "Drop to add",
       "text": "Photos, videos, documents, anything"
@@ -269,8 +268,25 @@
       "device": "Your browser also keeps a random ID, used only to count visits and to apply a per-device send limit. A keyed fingerprint of it is stored, never the ID itself.",
       "link": "Read the privacy policy"
     },
-    "deviceLeftOne": "You can send 1 more time.",
-    "help": "Need help?"
+    "deviceLeftOne": "You can send *1 more time*.",
+    "help": "Need help?",
+    "held": {
+      "again": "{count} file(s) are on hold. Press \"Send more\" to send them.",
+      "stay": "{count} file(s) were not sent.",
+      "more": "and {n} more"
+    },
+    "limit": {
+      "once": "This link takes one send at a time from you, so there is no \"Send more\".",
+      "device": "This device has used all its sends for this link.",
+      "hour": "This device has reached the hourly limit. You can send again in about {minutes} min.",
+      "hourPlain": "This device has reached the hourly limit. Try again later.",
+      "full": "This link has now received every send it allows."
+    },
+    "app": {
+      "title": "Install SendTurzo",
+      "features": "Opens from your home screen or desktop, straight to your last link, in its own window. Works on phones and computers.",
+      "ios": "In Safari, press Share, then \"Add to Home Screen\"."
+    }
   },
   "error": {
     "title": "Something went wrong",

@@ -1,0 +1,14 @@
+feat: v1.3.4 universal share and QR looks, invite manager, any Drive account, gentler locks, phone fixes
+
+- Replace the QR popup with universal share: copy, QR, WhatsApp, Messenger, Telegram, Gmail, device share
+- Add six QR card looks with logo, address, domain, name and passcode switches; keep the sheet one height
+- Add invite lifetimes (default 30 min), a list with revoke, and a direct sign-up link; 10 minutes for a first PIN
+- Lock in small steps (30 s up to 30 min) for PIN, sign-in, invite code and passcode
+- Allow any Google account as Drive; keep its folder list across a disconnect
+- Let only active links hold a folder or account; ask for a new folder when restoring into a missing one
+- Move Close, Delete and Save to a bottom bar, Passcode to the right column, and use own dropdowns
+- Fix old admin page drawing over the new one, logo jumping while loading, and tap-through behind popups
+- Fix file list blocking page scroll, hidden held files, and blue tap highlight
+- Add draggable add-files sheet, back-to-close popups, swipe between previews and a message box height limit
+- Show held files, the reason sending ended and an install card after a send; installed app opens the last link
+- Add the theme button to landing, not-found and privacy pages; update tests, docs and worker.js

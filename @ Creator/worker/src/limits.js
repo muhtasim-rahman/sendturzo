@@ -9,7 +9,7 @@
  *   account, never the raw value (rule R4). Attempts older than the window are deleted when seen.
  */
 import { hmacB64u, randomB64u } from './crypto-util.js';
-import { attemptsLeft, attemptsIn, lockRemaining, staleIds, windowRetryAfter } from './lockout.js';
+import { ATTEMPT_LIFE_SEC, SOFT_FREE, attemptsLeft, attemptsIn, lockRemaining, staleIds, windowRetryAfter } from './lockout.js';
 
 /* ---------- in-isolate limiter ---------- */
 
@@ -62,6 +62,14 @@ export async function peekWindow(db, key, policy, nowSec) {
   const entries = await readList(db, key);
   await prune(db, key, entries, nowSec, policy.windowSec);
   const retryAfter = windowRetryAfter(entries, nowSec, policy);
+  return { blocked: retryAfter > 0, retryAfter };
+}
+
+/** v1.3.4: refused sign-ins, invite codes and passcodes wait in the same small steps as the PIN, only later. */
+export async function peekSteps(db, key, nowSec) {
+  const entries = await readList(db, key);
+  await prune(db, key, entries, nowSec, ATTEMPT_LIFE_SEC);
+  const retryAfter = lockRemaining(entries, nowSec, SOFT_FREE);
   return { blocked: retryAfter > 0, retryAfter };
 }
 

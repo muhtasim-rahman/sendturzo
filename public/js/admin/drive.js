@@ -18,7 +18,8 @@ import { avatar } from './avatar.js';
 import { accountName } from './folder-field.js';
 import { folderList, rowKey } from './drive-folders.js';
 
-const MESSAGES = { folder_unavailable: 'admin.drive.folderUnavailable', picker_not_configured: 'admin.drive.pickerOff', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', drive_not_connected: 'admin.drive.notConnected', account_in_use: 'admin.drive.inUseError', account_is_default: 'admin.drive.isDefaultError', folder_is_default: 'admin.drive.folderIsDefault', too_many_folders: 'admin.drive.tooManyFolders', network: 'admin.drive.network', rate_limited: 'admin.drive.tooFast' };
+const MESSAGES = {
+  folder_in_use: 'admin.drive.folderInUseError', folder_unavailable: 'admin.drive.folderUnavailable', picker_not_configured: 'admin.drive.pickerOff', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', drive_not_connected: 'admin.drive.notConnected', account_in_use: 'admin.drive.inUseError', account_is_default: 'admin.drive.isDefaultError', folder_is_default: 'admin.drive.folderIsDefault', too_many_folders: 'admin.drive.tooManyFolders', network: 'admin.drive.network', rate_limited: 'admin.drive.tooFast' };
 
 /** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function}} api */
 export function mountDrive(ctx, host, api) {

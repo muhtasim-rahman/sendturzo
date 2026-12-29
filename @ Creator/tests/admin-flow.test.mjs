@@ -23,7 +23,7 @@ async function claimed(world) {
 test('dark: with any secret missing every admin route is a plain 404 and nothing is written', async () => {
   for (const name of ['SESSION_KEY', 'PIN_PEPPER', 'ADMIN_PIN_HASH', 'ADMIN_PATH_HASH', 'GOOGLE_CLIENT_ID', 'DB_URL', 'FIREBASE_SERVICE_ACCOUNT']) {
     const world = await makeWorld({ without: [name] });
-    for (const path of ['/door', '/admin/login', '/admin/pin', '/admin/session', '/admin/revoke', '/admin/invite', '/admin/admins', '/admin/admins/remove']) {
+    for (const path of ['/door', '/admin/login', '/admin/pin', '/admin/session', '/admin/revoke', '/admin/invite', '/admin/invites', '/admin/invites/remove', '/admin/admins', '/admin/admins/remove']) {
       const res = await world.call(path, { body: { p: DOOR_PATH } });
       assert.equal(res.status, 404, `${name} missing, ${path}`);
       assert.deepEqual(res.body, { ok: false, error: 'not_found' });
@@ -188,12 +188,16 @@ test('pin: five wrong PINs lock, a right PIN is refused while locked, the lock e
   for (let i = 0; i < 4; i++) left.push((await wrong()).body.left);
   assert.deepEqual(left, [4, 3, 2, 1]);
   const fifth = await wrong();
-  assert.deepEqual([fifth.status, fifth.body.error, fifth.body.retryAfter], [429, 'locked', 60]);
+  assert.deepEqual([fifth.status, fifth.body.error, fifth.body.retryAfter], [429, 'locked', 30]);
   assert.equal((await world.call('/admin/pin', { body: { pre: login.body.pre, pin: PIN } })).status, 429, 'locked even for the right PIN');
-  world.now += 61;
-  const sixth = await wrong();
-  assert.deepEqual([sixth.status, sixth.body.retryAfter], [429, 300]);
-  world.now += 301;
+  world.now += 31;
+  const later = [];
+  for (let i = 0; i < 3; i++) { // 6th, 7th: the same 30 seconds; 8th: one step up
+    const res = await wrong();
+    later.push(res.body.retryAfter);
+    world.now += res.body.retryAfter + 1;
+  }
+  assert.deepEqual(later, [30, 30, 60]);
   const ok = await world.call('/admin/pin', { body: { pre: login.body.pre, pin: PIN } });
   assert.equal(ok.status, 200);
   const again = await wrong();
@@ -314,7 +318,7 @@ test('invite: an admin makes a code, a new person signs in with it and the PIN, 
   const made = await world.call('/admin/invite', { bearer: session });
   assert.equal(made.status, 200);
   assert.match(made.body.code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
-  assert.equal(made.body.exp, world.now + 86400);
+  assert.equal(made.body.exp, world.now + 1800);
   assert.ok(!JSON.stringify(world.rtdb.data).includes(made.body.code.replace(/-/g, '')), 'only a hash of the code is stored');
 
   assert.equal((await world.signIn(SECOND)).status, 403, 'no code, no entry');

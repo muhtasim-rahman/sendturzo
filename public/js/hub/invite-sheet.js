@@ -20,7 +20,7 @@ import { messageFor } from './errors.js';
  * @param {object} ctx shell context
  * @param {{door: {ticket: string, nonce: string, clientId: string}, onSignedIn: (proof: {pre: string, exp: number}) => void, onClose: () => void}} options
  */
-export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
+export function openInviteSheet(ctx, { door, onSignedIn, onClose, code = '' }) {
   const { t } = ctx;
   let phase = 'typing'; // typing | checking | ok | bad | limited | offline
   let clean = '';
@@ -31,11 +31,11 @@ export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
 
   const input = el('input', { id: 'invite-code', class: 'ui-input adm-code-input', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', inputmode: 'text', placeholder: 'XXXX-XXXX-XXXX', 'aria-describedby': 'invite-state', 'data-autofocus': true });
   const state = el('p', { id: 'invite-state', class: 'adm-code-state', role: 'status', 'aria-live': 'polite' });
-  const change = el('button', { class: 'ui-linkbtn', type: 'button', hidden: true, on: { click: () => reset() } }, t('hub.invite.change'));
   const again = el('button', { class: 'ui-linkbtn', type: 'button', hidden: true, on: { click: () => run() } }, t('hub.invite.again'));
   const lockedButton = el('button', { class: 'ui-btn adm-gate', type: 'button', disabled: true, 'aria-describedby': 'invite-state' }, icon('lock', { size: 16 }), t('hub.invite.google'));
   const host = el('div', { class: 'adm-gsi', hidden: true });
   const hint = el('p', { class: 'ui-hint adm-signin-hint', hidden: true, text: t('hub.invite.deniedHint') });
+  const wipe = el('button', { class: 'ui-linkbtn adm-clear', type: 'button', hidden: true, on: { click: () => { input.value = ''; clean = ''; reset(); } } }, t('hub.invite.clear'));
   const step = (n, title, ...body) => el('section', { class: 'adm-step' }, el('h3', { class: 'adm-step-title' }, el('span', { class: 'adm-step-n', 'aria-hidden': 'true', text: String(n) }), title), ...body);
 
   const say = (text, kind = '') => {
@@ -46,8 +46,8 @@ export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
 
   function paint() {
     const done = phase === 'ok';
+    wipe.hidden = !input.value;
     input.readOnly = done || phase === 'checking';
-    change.hidden = !done;
     again.hidden = phase !== 'offline';
     lockedButton.hidden = done;
     host.hidden = !done;
@@ -146,10 +146,14 @@ export function openInviteSheet(ctx, { door, onSignedIn, onClose }) {
     body: el(
       'div',
       { class: 'adm-steps' },
-      step(1, t('hub.invite.step1'), el('div', { class: 'ui-field' }, el('label', { for: 'invite-code', class: 'ui-label ui-sr', text: t('hub.invite.step1') }), input), state, el('div', { class: 'adm-step-links' }, change, again)),
+      step(1, t('hub.invite.step1'), el('div', { class: 'ui-field' }, el('label', { for: 'invite-code', class: 'ui-label ui-sr', text: t('hub.invite.step1') }), input), state, el('div', { class: 'adm-step-links' }, wipe, again)),
       step(2, t('hub.invite.step2'), lockedButton, host, hint),
     ),
   });
   paint();
+  if (code) {
+    input.value = code;
+    input.dispatchEvent(new Event('input')); // formats it and checks it, exactly as if it had been typed
+  }
   return sheet;
 }

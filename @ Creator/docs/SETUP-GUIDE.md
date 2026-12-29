@@ -248,3 +248,11 @@ Admin এখন শুধু `https://sendturzo.web.app/admin/`-এ। প্র
 5. নিজের profile photo দেখতে: Account → "Sign out of all devices", তারপর Google দিয়ে আবার sign in।
 
 আগের data: list-এ email থাকলে allow-list চালু থাকবে। সব পুরোনো link-এ ঘণ্টায় 10টা send-এর limit বসবে (link edit করে বদলানো যায়)। আগে দেওয়া passcode দেখা যাবে না, নতুন করে দিলে যাবে। আগে যোগ করা Drive account থেকেই যাবে।
+
+## v1.3.4: deploy করার ধাপ
+1. Project root-এ (`.git` রেখে) এই zip extract করুন। এই version-এ কোনো file delete করতে হবে না।
+2. `@ Creator/worker/worker.js` পুরোটা Cloudflare-এর `sendturzo` Worker-এ paste করে **Deploy** দিন (push-এর আগে; নতুন site নতুন route চায়)।
+3. নতুন কোনো variable লাগবে না। `DRIVE_ANY_ACCOUNT` আর পড়া হয় না, থাকলে মুছে দিতে পারেন। Direct invite link দেখাতে `ADMIN_PATH` থাকতে হবে।
+4. `git add -A`, commit, `git push`।
+
+যাচাই করুন: invite বানিয়ে direct link অন্য browser-এ খুলুন; একটা link-এর QR আসল phone দিয়ে scan করুন (কয়েকটা theme); WhatsApp, Messenger, Gmail button; sender page-এ files sheet drag আর back; send শেষে Install card।

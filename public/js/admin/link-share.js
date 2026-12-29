@@ -1,83 +1,226 @@
 /*
- * Purpose: the share sheet of a link: its address, a QR code, copy and (where the device has it) the system share sheet.
- * Added: v1.2.0 (new layout with a copy button in the address and "Save image" in v1.3.1)
- * Notes: the address is built from this page's own origin and the link code (v1.3.2: the language is saved with the link, not put in the
- *   address; a long code uses `/s/`). The QR code is
- *   drawn in the page (admin/qr.js) and always black on white so scanners read it in dark mode too. Nothing here is sent anywhere.
+ * Purpose: sharing one link from the panel: copy, a QR card in six looks (preview and download), or a ready message for WhatsApp,
+ *   Messenger, Telegram, Gmail or the device's own share menu, with a preview that can be edited before it goes.
+ * Added: v1.2.0 (universal share and the QR looks in v1.3.4; before, one plain QR code and a copy button)
+ * Notes: the passcode is hidden until asked for and is put into a message or a card only when its switch is turned on. Nothing is sent by
+ *   SendTurzo itself: each button opens the other app with the text filled in. Messenger takes no text from a web page, so the message is
+ *   copied first; on a computer its site is opened to paste it into.
  */
-import { el, openSheet, announce } from '../core/ui.js';
+import { el, fill, openSheet, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { qrMatrix, qrSvg } from './qr.js';
+import { ApiError } from '../core/api.js';
+import { formatMoment } from '../core/format.js';
 import { shortPath } from '../core/route.js';
+import { copyButton, copyText, tick } from './copy.js';
+import { toggle } from './form-parts.js';
+import { DEFAULT_OPTIONS, THEMES, drawCard, themeOf } from './qr-card.js';
+
+export { copyText };
 
 /** @param {{code: string}} link */
 export const shareUrl = (link) => `${location.origin}${shortPath(link.code)}`;
 
-export async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
+const TARGETS = [
+  { id: 'copy', icon: 'copy' },
+  { id: 'qr', icon: 'qrcode' },
+  { id: 'whatsapp', icon: 'whatsapp' },
+  { id: 'messenger', icon: 'messenger' },
+  { id: 'telegram', icon: 'telegram' },
+  { id: 'gmail', icon: 'envelope' },
+  { id: 'more', icon: 'share-nodes', needs: () => typeof navigator.share === 'function' },
+];
+
+/** The address each app opens with the message filled in. `text` has the link in it. */
+export function shareTarget(id, { url, text, subject, phone }) {
+  const enc = encodeURIComponent;
+  if (id === 'whatsapp') return `https://wa.me/?text=${enc(text)}`;
+  if (id === 'telegram') return `https://t.me/share/url?url=${enc(url)}&text=${enc(text.split('\n').filter((line) => line.trim() !== url).join('\n'))}`;
+  if (id === 'gmail') return phone ? `mailto:?subject=${enc(subject)}&body=${enc(text)}` : `https://mail.google.com/mail/?view=cm&fs=1&su=${enc(subject)}&body=${enc(text)}`;
+  if (id === 'messenger') return phone ? `fb-messenger://share?link=${enc(url)}` : 'https://www.messenger.com/';
+  return url;
 }
 
-/** The QR code as a PNG file: black on white with a quiet zone, large enough to print. */
-function saveImage(url, name) {
-  const matrix = qrMatrix(url);
-  const margin = 4;
-  const cell = Math.floor(1024 / (matrix.length + margin * 2));
-  const canvas = el('canvas', { width: String(cell * (matrix.length + margin * 2)), height: String(cell * (matrix.length + margin * 2)) });
-  const draw = canvas.getContext('2d');
-  draw.fillStyle = '#fff';
-  draw.fillRect(0, 0, canvas.width, canvas.height);
-  draw.fillStyle = '#000';
-  matrix.forEach((row, y) => row.forEach((on, x) => on && draw.fillRect((x + margin) * cell, (y + margin) * cell, cell, cell)));
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const href = URL.createObjectURL(blob);
-    const link = el('a', { href, download: `sendturzo-${name}.png` });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(href), 2000);
-  }, 'image/png');
-}
+const onPhone = () => window.matchMedia('(pointer: coarse)').matches;
+const open = (address) => {
+  if (address.startsWith('http')) window.open(address, '_blank', 'noopener,noreferrer');
+  else location.href = address;
+};
 
-/** @param {object} ctx @param {{code: string, label?: string}} link */
-export function openShare(ctx, link) {
+/**
+ * @param {object} ctx
+ * @param {{code: string, label?: string, expires: number, passcode?: boolean, passcodeViewable?: boolean}} link
+ * @param {{readPasscode?: () => Promise<{passcode: string|null}>}} [options]
+ */
+export function openShare(ctx, link, { readPasscode } = {}) {
   const { t } = ctx;
   const url = shareUrl(link);
-  const address = el('span', { class: 'adm-share-url', text: url.replace(/^https?:\/\//, '') });
-  let back = 0;
-  const copy = el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('common.copy'), on: { click: async () => {
-    if (await copyText(url)) {
-      copy.classList.add('is-done');
-      copy.replaceChildren(icon('check'));
-      announce(t('common.copied'));
-      clearTimeout(back);
-      back = setTimeout(() => {
-        copy.classList.remove('is-done');
-        copy.replaceChildren(icon('copy'));
-      }, 1600);
-    } else {
-      const range = document.createRange();
-      range.selectNodeContents(address);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
+  const locked = Boolean(link.passcode && link.passcodeViewable !== false && readPasscode);
+  const state = { target: 'copy', theme: 'minimal', options: { ...DEFAULT_OPTIONS }, withPass: false, withEnd: false, subject: t('admin.links.sh.subject') };
+  let secret = null;
+
+  async function passcode() {
+    if (secret !== null || !readPasscode) return secret;
+    try {
+      secret = (await readPasscode()).passcode;
+      if (secret === null) toast(t('admin.links.passcodeOld'), { ms: 5000 });
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) toast(t('hub.errors.generic'), { ms: 4000 });
     }
-  } } }, icon('copy'));
-  let qr;
-  let save = null;
-  try {
-    qr = el('div', { class: 'adm-qr' }, qrSvg(url, { size: 240, label: t('admin.links.qrLabel') }));
-    save = el('button', { class: 'ui-btn', type: 'button', on: { click: () => saveImage(url, link.code) } }, icon('download', { size: 16 }), t('admin.links.saveImage'));
-  } catch {
-    qr = el('p', { class: 'adm-muted', text: t('admin.links.qrFailed') });
+    return secret;
   }
-  const share = typeof navigator.share === 'function' ? el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: () => navigator.share({ title: link.label || 'SendTurzo', url }).catch(() => {}) } }, icon('share-nodes', { size: 16 }), t('admin.links.share')) : null;
+
+  /* ---------- the address and the passcode ---------- */
+  const rows = [el('div', { class: 'adm-share-address' }, el('span', { class: 'adm-share-url', text: url.replace(/^https?:\/\//, '') }), copyButton(ctx, url, { label: t('admin.links.sh.copyLink') }))];
+  if (link.passcode) {
+    const value = el('code', { class: 'adm-passnow-value', text: '••••••••' });
+    const eye = el('button', { class: 'ui-iconbtn', type: 'button', 'aria-pressed': 'false', 'aria-label': t('admin.links.passcodeShow'), on: { click: async () => {
+      const show = eye.getAttribute('aria-pressed') !== 'true';
+      if (show && (await passcode()) === null) return;
+      value.textContent = show ? secret : '••••••••';
+      eye.setAttribute('aria-pressed', String(show));
+      eye.setAttribute('aria-label', t(show ? 'admin.links.passcodeHide' : 'admin.links.passcodeShow'));
+      fill(eye, icon(show ? 'eye-slash' : 'eye', { size: 16 }));
+    } } }, icon('eye', { size: 16 }));
+    rows.push(locked ? el('div', { class: 'adm-passnow' }, el('span', { class: 'adm-passnow-text' }, el('span', { class: 'ui-label', text: t('admin.links.sh.passcode') }), value), eye, copyButton(ctx, passcode, { label: t('admin.links.passcodeCopy') })) : el('p', { class: 'ui-hint', text: t('admin.links.passcodeOld') }));
+  }
+
+  /* ---------- the message ---------- */
+  const message = () =>
+    [t('admin.links.sh.msg'), url, state.withPass && secret ? t('admin.links.sh.msgPass', { code: secret }) : '', state.withEnd ? t('admin.links.sh.msgEnd', { when: formatMoment(link.expires) }) : ''].filter(Boolean).join('\n');
+  const passSwitch = (id, on, change) => {
+    if (!locked) return null;
+    const row = toggle(id, t('admin.links.sh.withPass'), '', on, async (checked) => {
+      if (checked && (await passcode()) === null) row.querySelector('input').checked = false;
+      else change(checked);
+    });
+    return row;
+  };
+
+  function messagePanel(id) {
+    const text = el('textarea', { class: 'ui-input adm-plain adm-msg', rows: '5', 'aria-label': t('admin.links.sh.preview') });
+    text.value = message();
+    const redo = (key) => (checked) => {
+      state[key] = checked;
+      text.value = message();
+    };
+    const subject = id === 'gmail' ? el('input', { class: 'ui-input adm-plain', type: 'text', value: state.subject, 'aria-label': t('admin.links.sh.subjectLabel'), on: { input: (e) => { state.subject = e.target.value; } } }) : null;
+    const go = async () => {
+      const value = text.value;
+      if (id === 'copy') {
+        if (await copyText(value)) {
+          announce(t('common.copied'));
+          tick(main);
+        } else toast(t('admin.links.copyFailed'), { ms: 4000 });
+        return;
+      }
+      if (id === 'more') return void navigator.share({ title: link.label || 'SendTurzo', text: value }).catch(() => {});
+      if (id === 'messenger' && (await copyText(value))) toast(t('admin.links.sh.copiedPaste'), { ms: 4000 });
+      open(shareTarget(id, { url, text: value, subject: state.subject, phone: onPhone() }));
+    };
+    const main = el('button', { class: 'ui-btn ui-btn-primary adm-share-go', type: 'button', on: { click: go } }, icon(TARGETS.find((x) => x.id === id).icon, { size: 16 }), t(`admin.links.sh.go.${id}`));
+    return el(
+      'div',
+      { class: 'adm-share-panel' },
+      subject,
+      text,
+      passSwitch('sh-pass', state.withPass, redo('withPass')),
+      toggle('sh-end', t('admin.links.sh.withEnd'), '', state.withEnd, redo('withEnd')),
+      id === 'messenger' ? el('p', { class: 'ui-hint', text: t(onPhone() ? 'admin.links.sh.messengerPhone' : 'admin.links.sh.messengerDesk') }) : null,
+      main,
+    );
+  }
+
+  /* ---------- the QR card ---------- */
+  function qrPanel() {
+    const canvas = el('canvas', { class: 'adm-qrx-canvas', role: 'img', 'aria-label': t('admin.links.qrLabel') });
+    const card = (theme, options) => ({ url, theme, options, title: link.label || '', passcode: secret || '' });
+    let failed = false;
+    const paint = () => {
+      try {
+        drawCard(canvas, card(state.theme, state.options));
+      } catch {
+        failed = true;
+      }
+    };
+    const thumbs = THEMES.map((th) => {
+      const small = el('canvas', { class: 'adm-qrx-thumb', 'aria-hidden': 'true' });
+      try {
+        drawCard(small, { url, theme: th.id, options: { address: false } });
+      } catch {
+        failed = true;
+      }
+      const button = el('button', { class: 'adm-qrx-theme', type: 'button', 'aria-pressed': String(th.id === state.theme), on: { click: () => {
+        state.theme = th.id;
+        state.options.logo = null;
+        for (const other of thumbs) other.setAttribute('aria-pressed', String(other === button));
+        logo.querySelector('input').checked = themeOf(th.id).logo;
+        paint();
+      } } }, small, el('span', { text: th.name }));
+      return button;
+    });
+    const set = (key) => (checked) => {
+      state.options[key] = checked;
+      paint();
+    };
+    const logo = toggle('qr-logo', t('admin.links.sh.logo'), '', state.options.logo ?? themeOf(state.theme).logo, set('logo'));
+    const name = () => `sendturzo-${link.code.slice(0, 40)}-${state.theme}.png`;
+    const blob = () => new Promise((done) => canvas.toBlob(done, 'image/png'));
+    async function download() {
+      const file = await blob();
+      if (!file) return;
+      const href = URL.createObjectURL(file);
+      el('a', { href, download: name() }).click();
+      setTimeout(() => URL.revokeObjectURL(href), 2000);
+    }
+    async function shareImage() {
+      const file = await blob();
+      if (file) navigator.share({ files: [new File([file], name(), { type: 'image/png' })] }).catch(() => {});
+    }
+    const canShareFile = typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] });
+    paint();
+    if (failed) return el('p', { class: 'adm-muted', text: t('admin.links.qrFailed') });
+    return el(
+      'div',
+      { class: 'adm-share-panel adm-qrx' },
+      el(
+        'div',
+        { class: 'adm-qrx-main' }, // the save button stays beside the picture, in view
+        el('div', { class: 'adm-qrx-view' }, canvas),
+        el('div', { class: 'adm-share-actions' }, el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: download } }, icon('download', { size: 16 }), t('admin.links.saveImage')), canShareFile ? el('button', { class: 'ui-btn', type: 'button', on: { click: shareImage } }, icon('share-nodes', { size: 16 }), t('admin.links.sh.image')) : null),
+      ),
+      el(
+        'div',
+        { class: 'adm-qrx-side' },
+        el('div', { class: 'adm-qrx-themes', role: 'group', 'aria-label': t('admin.links.sh.themes') }, thumbs),
+        el(
+          'div',
+          { class: 'adm-qrx-options' },
+          logo,
+          toggle('qr-address', t('admin.links.sh.address'), '', state.options.address, set('address')),
+          toggle('qr-domain', t('admin.links.sh.domain'), '', state.options.domain, set('domain')),
+          link.label ? toggle('qr-title', t('admin.links.sh.name'), '', state.options.title, set('title')) : null,
+          passSwitch('qr-pass', state.options.passcode, set('passcode')),
+        ),
+      ),
+    );
+  }
+
+  /* ---------- the sheet ---------- */
+  const panel = el('div', {});
+  const tabs = TARGETS.filter((target) => !target.needs || target.needs()).map((target) => {
+    const button = el('button', { class: 'adm-target', type: 'button', 'aria-pressed': String(target.id === state.target), dataset: { target: target.id }, on: { click: () => {
+      state.target = target.id;
+      for (const other of tabs) other.setAttribute('aria-pressed', String(other === button));
+      paintPanel();
+    } } }, el('span', { class: 'adm-target-icon' }, icon(target.icon, { size: 20 })), el('span', { text: t(`admin.links.sh.to.${target.id}`) }));
+    return button;
+  });
+  const paintPanel = () => fill(panel, state.target === 'qr' ? qrPanel() : messagePanel(state.target));
+  paintPanel();
   return openSheet({
     title: link.label || t('admin.links.shareTitle'),
     closeLabel: t('common.close'),
-    body: el('div', { class: 'adm-share' }, qr, el('p', { class: 'adm-muted', text: t('admin.links.shareHint') }), el('div', { class: 'adm-share-address' }, address, copy), share || save ? el('div', { class: 'adm-share-actions' }, save, share) : null),
+    className: 'adm-share-sheet',
+    body: el('div', { class: 'adm-share' }, rows, el('div', { class: 'adm-targets', role: 'group', 'aria-label': t('admin.links.share') }, tabs), panel),
   });
 }

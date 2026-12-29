@@ -86,3 +86,6 @@ Still for v1.4: send log and detail, live screen, push, kill switch, audit log, 
 - Our own folder browser is possible in looks, but listing all of a Drive's folders needs a restricted scope such as `drive.metadata.readonly` (names of every file become readable to SendTurzo). For personal use under 100 users Google does not require verification, with an "unverified app" warning at consent.
 - [verify with a spike] whether `drive.file` plus `drive.metadata.readonly` may save into a folder the app never opened. If not, only the full `drive` scope would do, which is not recommended.
 - Without a new permission: the Google window is needed only once per folder; everything else is already in our own list and dropdown.
+
+## v1.3.4 delivered (2026-12-29)
+Built from the owner's lists (see CONTEXT-v1.3). The v1.4 items are unchanged and start in a new chat. Carry into v1.4: the `default-send` question and the "Note for senders" idea.

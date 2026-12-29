@@ -104,3 +104,9 @@ Numbers are in `@ Creator/worker/src/admin-policy.js` (`deviceSec`, `deviceMaxSe
 - Link passcodes now also exist sealed with `TOKEN_KEY` (A25). A leak of the database alone does not reveal them; a leak of the database and `TOKEN_KEY` together would.
 - The hourly and per-device limits count the browser's random id and are advisory: clearing browser data starts the count again. They are a politeness limit, not an abuse defence; the per-address flood guards stay.
 - Gmail dots and `+tag` are ignored only for `gmail.com` and `googlemail.com`.
+
+## v1.3.4 notes
+- Lock waits are shorter than before (at most 30 minutes, attempts forgotten after 6 hours). A PIN guess still needs a Google-authenticated admin or a remembered device.
+- The direct invite link holds the secret admin address and a code. The code sits after `#`, so it is not sent to a server. Whoever holds the link still needs a Google account and the PIN. It can be revoked.
+- Invite codes are still stored only as keyed hashes; the list keeps the last four characters.
+- Any Google account can now be connected as a Drive; only a signed-in admin can start that.

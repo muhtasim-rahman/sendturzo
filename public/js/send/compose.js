@@ -40,6 +40,9 @@ export function thumbNode(item, host) {
   return thumb;
 }
 
+/** v1.3.4: words between `*` are bold ("You can send *3 more times*."). */
+export const strongParts = (text) => String(text).split('*').map((part, i) => (i % 2 ? el('strong', { text: part }) : part));
+
 /**
  * @param {HTMLElement} host emptied first
  * @param {(key: string, params?: object) => string} t
@@ -97,7 +100,7 @@ export function renderCompose(host, t, view, { lang, session, onPick, onRemove, 
       session.lost.length
         ? el('div', { class: 'snd-lost', role: 'alert' }, el('p', {}, el('strong', { text: t('send.lost.title', { count: session.lost.length }) }), el('span', { text: t('send.lost.text') })), el('div', { class: 'ui-actions' }, el('button', { class: 'ui-btn ui-btn-primary ui-btn-compact', type: 'button', on: { click: () => onRestore?.() } }, icon('rotate', { size: 14 }), t('send.lost.restore')), el('button', { class: 'ui-btn ui-btn-compact', type: 'button', on: { click: () => onForget?.() } }, t('send.lost.forget'))))
         : null,
-      refusedCards(t, { refused: session.refused, limits, again: view.sendAgain !== false, open: session.open, onDismiss: (reason) => onDismiss?.(reason) }),
+      refusedCards(t, { refused: [...session.later.filter((i) => i.reason).map((i) => ({ name: i.name, reason: i.reason })), ...session.refused], limits, again: view.sendAgain !== false, open: session.open, onDismiss: (reason) => onDismiss?.(reason) }),
     );
     fill(
       files,
@@ -157,7 +160,7 @@ export function renderCompose(host, t, view, { lang, session, onPick, onRemove, 
         'div',
         { class: 'snd-hints' },
         el('p', { text: limitsLine(t, limits) }),
-        sayLeft && left < Infinity ? el('p', { text: t(left === 1 ? 'send.deviceLeftOne' : 'send.deviceLeft', { left }) }) : null,
+        sayLeft && left < Infinity ? el('p', {}, strongParts(t(left === 1 ? 'send.deviceLeftOne' : 'send.deviceLeft', { left }))) : null,
         until ? el('p', { text: t('send.until', { date: until }) }) : null,
         el('p', { class: 'snd-help' }, `${t('send.help')} `, el('a', { href: CONTACT_URL, target: '_blank', rel: 'noopener noreferrer', text: CONTACT_URL.replace('https://', '') })),
         view.opensAt ? el('p', { text: t('send.opens', { date: whenText(view.opensAt, lang) }) }) : null,

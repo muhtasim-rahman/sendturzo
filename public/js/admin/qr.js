@@ -1,17 +1,19 @@
 /*
- * Purpose: make a QR code for a link address with no library: byte mode, error correction level M, versions 1 to 10 (up to 213 bytes),
- *   returned as a matrix of dark and light modules, or drawn as one inline SVG path.
+ * Purpose: make a QR code for a link address with no library: byte mode, error correction level M or H, versions 1 to 15, returned as a
+ *   matrix of dark and light modules. qr-card.js draws it. Level H (v1.3.4) lets a logo cover the middle and still be read.
  * Added: v1.2.0
  * Notes: the steps are the ones of ISO/IEC 18004: pick the smallest version that fits, add the mode and length bits, pad, split into
  *   blocks, add Reed-Solomon error correction, interleave, draw the fixed patterns (finders, timing, alignment, format and version
  *   bits), place the bits in the zigzag order, and try all 8 masks, keeping the one with the lowest penalty. `qrMatrix` is pure and
- *   tested in client.test.mjs; the whole of it was also checked offline against a real QR decoder. A link address is about 45
- *   bytes, so versions 3 to 4 (29 or 33 modules) are what is used in practice. Throws `qr_too_long` past 213 bytes.
+ *   tested in client.test.mjs; the whole of it was also checked offline against a real QR decoder. Level M holds 412 bytes and
+ *   level H 220 bytes, more than the longest link address. Throws `qr_too_long` past that.
  */
-const ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26]; // level M, indexed by version
-const BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
-const FORMAT_M = 0; // the two format bits of level M
-const MAX_VERSION = 10;
+// Per level: check bytes per block and number of blocks, indexed by version, and the two format bits.
+const LEVELS = {
+  M: { ecc: [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24], blocks: [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10], format: 0 },
+  H: { ecc: [0, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24], blocks: [0, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18], format: 2 },
+};
+const MAX_VERSION = 15;
 
 const sizeOf = (version) => version * 4 + 17;
 const bit = (value, i) => ((value >>> i) & 1) === 1;
@@ -25,7 +27,7 @@ function rawModules(version) {
   }
   return result;
 }
-const dataCodewords = (version) => Math.floor(rawModules(version) / 8) - ECC_PER_BLOCK[version] * BLOCKS[version];
+const dataCodewords = (version, level) => Math.floor(rawModules(version) / 8) - level.ecc[version] * level.blocks[version];
 
 function alignPositions(version) {
   if (version === 1) return [];
@@ -70,7 +72,7 @@ function rsRemainder(data, divisor) {
   return result;
 }
 
-function encodeData(bytes, version) {
+function encodeData(bytes, version, level) {
   const bits = [];
   const put = (value, length) => {
     for (let i = length - 1; i >= 0; i--) bits.push((value >>> i) & 1);
@@ -78,18 +80,18 @@ function encodeData(bytes, version) {
   put(0b0100, 4);
   put(bytes.length, version >= 10 ? 16 : 8);
   for (const byte of bytes) put(byte, 8);
-  const capacity = dataCodewords(version) * 8;
+  const capacity = dataCodewords(version, level) * 8;
   put(0, Math.min(4, capacity - bits.length));
   put(0, (8 - (bits.length % 8)) % 8);
   const out = [];
   for (let i = 0; i < bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8).join(''), 2));
-  for (let pad = 0xec; out.length < dataCodewords(version); pad ^= 0xec ^ 0x11) out.push(pad);
+  for (let pad = 0xec; out.length < dataCodewords(version, level); pad ^= 0xec ^ 0x11) out.push(pad);
   return out;
 }
 
-function addEccAndInterleave(data, version) {
-  const blocks = BLOCKS[version];
-  const eccLen = ECC_PER_BLOCK[version];
+function addEccAndInterleave(data, version, level) {
+  const blocks = level.blocks[version];
+  const eccLen = level.ecc[version];
   const raw = Math.floor(rawModules(version) / 8);
   const short = Math.floor(raw / blocks);
   const shortCount = blocks - (raw % blocks);
@@ -156,13 +158,15 @@ const MASKS = [
 
 /**
  * @param {string} text what the code says (a link address)
+ * @param {'M'|'H'} [levelName] how much of the code may be hidden and still read (M about 15%, H about 30%)
  * @returns {boolean[][]} rows of modules, true = dark, without the quiet zone
  */
-export function qrMatrix(text) {
+export function qrMatrix(text, levelName = 'M') {
+  const level = LEVELS[levelName];
   const bytes = [...new TextEncoder().encode(String(text))];
   let version = 1;
   const needed = (v) => 4 + (v >= 10 ? 16 : 8) + bytes.length * 8;
-  while (version <= MAX_VERSION && needed(version) > dataCodewords(version) * 8) version++;
+  while (version <= MAX_VERSION && needed(version) > dataCodewords(version, level) * 8) version++;
   if (version > MAX_VERSION) throw new Error('qr_too_long');
   const size = sizeOf(version);
   const modules = Array.from({ length: size }, () => new Array(size).fill(false));
@@ -197,7 +201,7 @@ export function qrMatrix(text) {
   });
 
   const formatBits = (mask) => {
-    const data = (FORMAT_M << 3) | mask;
+    const data = (level.format << 3) | mask;
     let rem = data;
     for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
     return ((data << 10) | rem) ^ 0x5412;
@@ -226,7 +230,7 @@ export function qrMatrix(text) {
     }
   }
 
-  const codewords = addEccAndInterleave(encodeData(bytes, version), version);
+  const codewords = addEccAndInterleave(encodeData(bytes, version, level), version, level);
   let at = 0;
   for (let right = size - 1; right >= 1; right -= 2) {
     if (right === 6) right = 5;
@@ -260,40 +264,4 @@ export function qrMatrix(text) {
   apply(best);
   drawFormat(best);
   return modules;
-}
-
-/** The code as an SVG element (one path, `currentColor`), with a light quiet zone of `margin` modules. */
-export function qrSvg(text, { size = 200, margin = 4, label = '' } = {}) {
-  const matrix = qrMatrix(text);
-  const span = matrix.length + margin * 2;
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${span} ${span}`);
-  svg.setAttribute('width', String(size));
-  svg.setAttribute('height', String(size));
-  svg.setAttribute('shape-rendering', 'crispEdges');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', label || 'QR code');
-  const back = document.createElementNS(ns, 'rect');
-  back.setAttribute('width', String(span));
-  back.setAttribute('height', String(span));
-  back.setAttribute('fill', '#fff');
-  const path = document.createElementNS(ns, 'path');
-  let d = '';
-  matrix.forEach((row, y) => {
-    for (let x = 0; x < row.length; ) {
-      if (!row[x]) {
-        x++;
-        continue;
-      }
-      let end = x;
-      while (end < row.length && row[end]) end++;
-      d += `M${x + margin} ${y + margin}h${end - x}v1h-${end - x}z`;
-      x = end;
-    }
-  });
-  path.setAttribute('d', d);
-  path.setAttribute('fill', '#000');
-  svg.append(back, path);
-  return svg;
 }

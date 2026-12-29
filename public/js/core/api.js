@@ -52,7 +52,9 @@ export const login = (ticket, credential, invite, opts) => call('/admin/login', 
 export const pin = (pre, code, opts = {}) => call('/admin/pin', { body: { pre, pin: code, ...(opts.remember ? { remember: true } : {}) }, ...opts });
 export const refreshSession = (token, opts) => call('/admin/session', { bearer: token, ...opts });
 export const revokeSessions = (token, opts) => call('/admin/revoke', { bearer: token, ...opts });
-export const createInvite = (token, opts) => call('/admin/invite', { bearer: token, ...opts });
+export const createInvite = (token, ttl, opts) => call('/admin/invite', { bearer: token, body: { ttl }, ...opts });
+export const listInvites = (token, opts) => call('/admin/invites', { bearer: token, ...opts });
+export const removeInvite = (token, id, opts) => call('/admin/invites/remove', { bearer: token, body: { id }, ...opts });
 export const listAdmins = (token, opts) => call('/admin/admins', { bearer: token, ...opts });
 export const removeAdmin = (token, hid, opts) => call('/admin/admins/remove', { bearer: token, body: { hid }, ...opts });
 export const resume = (device, opts) => call('/admin/resume', { body: { device }, ...opts });
@@ -70,7 +72,7 @@ export const driveFolderRemove = (token, body, opts) => call('/admin/drive/folde
 export const driveNewFolder = (token, body, opts) => call('/admin/drive/newfolder', { bearer: token, body, ...opts });
 export const listLinks = (token, opts) => call('/admin/links', { bearer: token, ...opts });
 export const saveLink = (token, body, opts) => call('/admin/links/save', { bearer: token, body, ...opts });
-export const setLinkStatus = (token, code, status, opts) => call('/admin/links/status', { bearer: token, body: { code, status }, ...opts });
+export const setLinkStatus = (token, code, status, target = {}, opts) => call('/admin/links/status', { bearer: token, body: { code, status, ...target }, ...opts });
 export const deleteLink = (token, code, opts) => call('/admin/links/delete', { bearer: token, body: { code }, ...opts });
 /** v1.3.2: `did` = this browser's random id (per-device limit, counting people); `first` = count this load as a visit. */
 export const linkInfo = (code, { did = '', first = false, ...opts } = {}) => call(`/link?c=${encodeURIComponent(code)}${did ? `&d=${encodeURIComponent(did)}` : ''}${first ? '&v=1' : ''}`, { method: 'GET', ...opts });

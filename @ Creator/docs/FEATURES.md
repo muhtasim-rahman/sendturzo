@@ -80,3 +80,6 @@ Sender: new screens for every step, scrolling file list, sent list and error sum
 - Drive: "Folders" (search, account filter, menu per folder) and "Drive accounts" with names and photos; progress and reasons on every action.
 - Account: allow-list switch; admin photos. Analytics: cards with change, a chart with a moving info box, searchable link filter, ranked links.
 - Sender: remaining sends in one line, contact address, a "limit reached" screen after a reload.
+
+## v1.3.4 (2026-12-29)
+Universal share with six QR looks; invite lifetimes, list, revoke and direct link; any Google account as Drive; folder and restore rules by active links; bottom action bar; own dropdowns; draggable add-files sheet; preview swipe; held-files and limit notes; install card; theme button on every page.

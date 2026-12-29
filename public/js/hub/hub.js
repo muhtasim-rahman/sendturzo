@@ -56,23 +56,45 @@ export async function mount(ctx) {
     store.remove(SES);
   }
 
-  function showSignin(notice) {
-    root.classList.remove('ui-entry');
+  /** v1.3.4: a first PIN that did not follow within 10 minutes: the sign-up is dropped and starts again from the invite link. */
+  function showTimedOut() {
+    forget();
+    store.remove(DOOR);
+    show(() => {
+      clear(root);
+      root.classList.add('ui-entry');
+      add(root, brandMark(72), el('h1', { class: 'ui-entry-name', text: 'SendTurzo' }), el('p', { class: 'ui-entry-line', role: 'status', text: t('hub.pin.signupExpired') }), el('a', { class: 'ui-entry-link', href: '/', text: t('notFound.home') }));
+    });
+  }
+  const signupMode = (entry) => {
+    const mode = entry ? readClaims(entry.token).m : '';
+    return Boolean(mode) && mode !== 'admin';
+  };
+  /** The entry markup stays centred until the next screen is ready to take its place (v1.3.4: it no longer jumps to the corner). */
+  const leaveEntry = () => root.classList.remove('ui-entry');
+
+  function showSignin(notice, invite = '') {
     const door = store.get(DOOR);
     if (!alive(door)) return showNotFound();
-    show(() => renderSignin(ctx, { door, notice, onSignedIn: ({ pre, exp }) => {
-      store.set(PRE, { token: pre, exp });
-      showPin();
-    } }));
+    show(() => {
+      leaveEntry();
+      return renderSignin(ctx, { door, notice, invite, onSignedIn: ({ pre, exp }) => {
+        store.set(PRE, { token: pre, exp });
+        showPin();
+      } });
+    });
   }
 
   async function showPin(notice) {
-    root.classList.remove('ui-entry');
     let pre = store.get(PRE);
+    if (pre && !alive(pre) && signupMode(pre)) return showTimedOut();
     if (!alive(pre) && getDevice() && (await resumeDevice()) === 'ok') pre = store.get(PRE); // the 12-hour Google proof ran out: a remembered device renews it
     if (!alive(pre)) return showSignin(notice);
     const claims = readClaims(pre.token);
-    show(() => renderPin(ctx, {
+    const signup = signupMode(pre);
+    show(() => (leaveEntry(), renderPin(ctx, {
+      deadline: signup ? pre.exp : 0,
+      onTimeout: showTimedOut,
       email: claims.em || '',
       notice,
       canRemember: !getDevice(),
@@ -84,6 +106,7 @@ export async function mount(ctx) {
         enterApp({ token: result.session, exp: result.exp }, { first: result.first === true, me: result.me });
       },
       onExpired: (denied) => {
+        if (signup && !denied) return showTimedOut();
         forget();
         dropDevice(); // a refused proof usually means the admin or the device is gone on the server
         showSignin(denied ? t('hub.errors.denied') : t('hub.pin.expired'));
@@ -93,15 +116,15 @@ export async function mount(ctx) {
         dropDevice(); // another account takes over this browser: its own device token will replace this one
         showSignin();
       },
-    }));
+    })));
   }
 
   async function enterApp(proof, extra = {}) {
     store.set(SES, proof);
-    root.classList.remove('ui-entry');
+    const { mountApp } = await import('../admin/app.js');
     stop();
     stop = () => {};
-    const { mountApp } = await import('../admin/app.js');
+    leaveEntry();
     ctx.deterrent?.refresh(true); // a signed-in admin may use right-click and the inspector
     app = mountApp(ctx, {
       session: proof,
@@ -137,6 +160,12 @@ export async function mount(ctx) {
   }
 
   // Start: a live session (page reload), else a Google proof (locked), else a door ticket, else nothing.
+  // v1.3.4: opened through a direct invite link: the sign-up comes first, whatever this browser already holds.
+  const invite = store.get('invite');
+  if (invite) {
+    store.remove('invite');
+    if (alive(store.get(DOOR))) return showSignin(undefined, String(invite));
+  }
   const ses = store.get(SES);
   if (alive(ses)) {
     try {
