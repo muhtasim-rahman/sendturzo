@@ -14,6 +14,8 @@ import { formatBytes } from '../core/format.js';
 import { field, fold, segmented, textInput, toggle } from './form-parts.js';
 import { copyText } from './copy.js';
 import { selectBox } from './select-box.js';
+import { mediaField } from './media-field.js';
+import { attachStepper } from '../core/stepper.js';
 
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
@@ -39,6 +41,7 @@ function sizeField(ctx, id, label, list, value, zeroLabel, startUnit, onChange) 
   const number = el('input', { id: `${id}-own`, class: 'ui-input adm-plain', type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: '8', 'aria-label': t('admin.links.limitCustomLabel', { name: label }), placeholder: t('admin.links.limitCustomPlaceholder'), value: own && value > 0 ? String(Math.round((value / (unit === 'GB' ? GB : MB)) * 100) / 100) : '' });
   const read = () => onChange(ownSize(number.value, unit));
   number.addEventListener('input', read);
+  attachStepper(number, { min: 1 }); // v1.4.0
   const units = segmented(`${id}-unit`, t('admin.links.limitUnit'), [{ value: 'MB', label: 'MB' }, { value: 'GB', label: 'GB' }], unit, (v) => {
     unit = v;
     read();
@@ -57,6 +60,7 @@ function sizeField(ctx, id, label, list, value, zeroLabel, startUnit, onChange) 
 function countInput(id, value, max, placeholder, onChange) {
   const input = el('input', { id, class: 'ui-input adm-plain', type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: '5', placeholder, value: value ? String(value) : '' });
   input.addEventListener('input', () => onChange(countOf(input.value, max)));
+  attachStepper(input, { min: 1, max, emptyBelow: true }); // v1.4.0: a step under 1 means "no limit" again
   return input;
 }
 
@@ -158,7 +162,7 @@ function currentPasscode(t, current) {
   return el('div', { class: 'adm-passnow' }, el('span', { class: 'adm-passnow-text' }, el('span', { class: 'ui-label', text: t('admin.links.passcodeNow') }), value), eye, copy);
 }
 
-export function secretPart(ctx, s, { current }) {
+export function secretPart(ctx, s, { current, media }) {
   const { t } = ctx;
   let part = null;
   const passBox = el('div', { class: 'adm-pass' });
@@ -182,8 +186,13 @@ export function secretPart(ctx, s, { current }) {
     s.note = note.value;
     part.paint();
   });
-  const summary = () => [s.passcodeOn ? t('admin.links.sum.passcode') : '', s.note.trim() ? t('admin.links.sum.note') : ''].filter(Boolean).join(', ');
+  const summary = () => [s.passcodeOn ? t('admin.links.sum.passcode') : '', s.note.trim() ? t('admin.links.sum.note') : '', s.media ? t('admin.links.sum.media') : ''].filter(Boolean).join(', ');
+  // v1.4.0: a photo or video for senders, its own field under the note.
+  const attach = mediaField(ctx, { value: s.media, known: media.known, check: media.check, onChange: (value) => {
+    s.media = value;
+    part.paint();
+  } });
   paintPass();
-  part = fold(t('admin.links.groupSecret'), 'key', { summary, empty: t('admin.links.sum.none'), open: Boolean(summary()) }, passBox, field('lf-note', t('admin.links.note'), note, t('admin.links.noteHint')), toggle('lf-note-close', t('admin.links.noteClose'), t('admin.links.noteCloseHint'), s.noteClose, (v) => { s.noteClose = v; }));
+  part = fold(t('admin.links.groupSecret'), 'key', { summary, empty: t('admin.links.sum.none'), open: Boolean(summary()) }, passBox, field('lf-note', t('admin.links.note'), note, t('admin.links.noteHint')), toggle('lf-note-close', t('admin.links.noteClose'), t('admin.links.noteCloseHint'), s.noteClose, (v) => { s.noteClose = v; }), attach);
   return part.element;
 }

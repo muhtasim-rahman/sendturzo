@@ -283,9 +283,30 @@
       "full": "This link has now received every send it allows."
     },
     "app": {
-      "title": "Install SendTurzo",
-      "features": "Opens from your home screen or desktop, straight to your last link, in its own window. Works on phones and computers.",
-      "ios": "In Safari, press Share, then \"Add to Home Screen\"."
+      "title": "SendTurzo as an app",
+      "already": "Already installed? Open SendTurzo from your apps.",
+      "steps": {
+        "ios": "Press the Share button in Safari.\nChoose “Add to Home Screen”.\nPress “Add”.",
+        "android": "Open the browser menu (⋮).\nChoose “Add to Home screen” or “Install app”.\nPress “Install”.",
+        "samsung": "Open the menu at the bottom.\nChoose “Add page to”, then “Home screen”.",
+        "firefoxAndroid": "Open the Firefox menu.\nChoose “Install” or “Add to Home screen”.",
+        "desktop": "Look for the install icon at the right of the address bar.\nOr open the browser menu and choose “Install SendTurzo”.",
+        "safariMac": "Open the File menu in Safari.\nChoose “Add to Dock”.",
+        "firefox": "Firefox on a computer cannot install web apps.\nOpen this page in Chrome or Edge to install it.",
+        "inapp": "This app’s built-in browser cannot install.\nOpen the menu and choose “Open in Chrome” or “Open in browser”.\nThen press “Install app” there."
+      },
+      "line": "Full screen, on phone and computer",
+      "go": "Install"
+    },
+    "installLong": "Install the SendTurzo app",
+    "media": {
+      "title": "From the link’s owner",
+      "view": "View attachment",
+      "later": "Hide for now",
+      "openLink": "Open link",
+      "close": "Close and hide for 3 hours",
+      "hint": "× hides it for 3 hours.",
+      "failed": "This could not be loaded here. Use “Open link”."
     }
   },
   "error": {

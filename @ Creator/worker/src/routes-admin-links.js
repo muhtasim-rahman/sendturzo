@@ -2,8 +2,8 @@
  * Purpose: the admin side of send links: list, save (create, edit, custom or new code), change status, delete.
  * Added: v1.2.0 (open time as ttl and extend in v1.2.1; archive, opens-at, limits and the note in v1.3.0; the bin, the per-device limit,
  *   addresses of 1 to 128 characters and a Drive account per link in v1.3.2; looking a passcode up again in v1.3.3)
- * Notes: every route needs an admin session. Creating a link needs Drive to be connected with a main folder (`cfg/drive.d`), because
- *   a link that cannot receive files would only confuse a sender. A different folder for one link is verified with Drive first and
+ * Notes: every route needs an admin session. Creating a link needs Drive to be connected and a folder: the link's own, or the default
+ *   one when the owner chose a default (v1.4.0), because a link that cannot receive files would only confuse a sender. A different folder for one link is verified with Drive first and
  *   its name is saved with it, so listing links never calls Drive. A new address removes the old one (it stops working at once) and takes
  *   the link's records with it. Delete moves the link to the bin (bin.js). At most 200 links exist. Passcodes are checked against a hash. v1.3.3: a copy sealed with
  *   TOKEN_KEY is kept too, and only the separate passcode route (admin session) opens it, when the admin asks to see it.
@@ -18,6 +18,7 @@ import { tidy, toBin } from './bin.js';
 import { driveAccess, readFolder } from './drive-api.js';
 import { driveState, folderChecker, isActive, setLinkFolder } from './drive-accounts.js';
 import { openToken, sealToken } from './token-crypto.js';
+import { mediaView, resolveMedia } from './media.js';
 
 const burst = (ctx) => {
   const hit = memoryHit('link', ctx.ip, POLICY.burst.link, 60, ctx.nowSec());
@@ -71,7 +72,7 @@ async function save(ctx) {
 
   if (!orig && 'extend' in fields) throw bad();
   const { account, cfg } = await driveState(db);
-  if (!orig && (!account || !cfg.d)) throw new HttpError(409, 'drive_not_ready');
+  if (!orig && !account) throw new HttpError(409, 'drive_not_ready');
   if (!orig && Object.keys((await db.shallow('lnk')) || {}).length >= MAX_LINKS) throw new HttpError(409, 'too_many_links');
 
   let code = orig;
@@ -97,6 +98,11 @@ async function save(ctx) {
     link.u = now;
     if (link.oa > 0 && link.oa >= link.e) throw new HttpError(400, 'bad_opens');
   }
+  // v1.4.0: the kind of a media link is worked out here, once per new address.
+  if ('media' in fields && fields.media !== (link.mm?.u || '')) {
+    if (fields.media) link.mm = (await resolveMedia(ctx, fields.media)).record;
+    else delete link.mm;
+  }
   if ('passcode' in fields) {
     if (fields.passcode === null) {
       link.pw = '';
@@ -113,6 +119,8 @@ async function save(ctx) {
     await setLinkFolder(ctx, link, fields.folder, fields.account || '');
     folderChecked = true;
   }
+  // v1.4.0: with no default folder a new link must name one.
+  if (!orig && !link.f && !cfg.f) throw new HttpError(409, 'folder_required');
   // v1.3.4: bringing an ended link back needs a folder that still exists.
   if (wasEnded && !folderChecked && isActive(link, now) && (await (await folderChecker(ctx))(link))) throw new HttpError(409, 'folder_gone');
   await db.put(`lnk/${code}`, link);
@@ -160,6 +168,17 @@ async function remove(ctx) {
   return { ok: true };
 }
 
+/** v1.4.0: what a media address is, so the editor can say it before saving. */
+async function checkMedia(ctx) {
+  burst(ctx);
+  const body = await readJson(ctx.request, 1024);
+  if (!body || typeof body.url !== 'string') throw bad();
+  await requireAdmin(ctx);
+  const found = await resolveMedia(ctx, body.url);
+  if (!found) throw new HttpError(400, 'bad_media');
+  return { ok: true, media: mediaView(found.record), shared: found.shared };
+}
+
 /** v1.3.3: the passcode of one link, for the admin who asks. Links saved before v1.3.3 kept only a hash, so they answer `null`. */
 async function passcode(ctx) {
   burst(ctx);
@@ -176,6 +195,7 @@ export const adminLinkRoutes = {
   '/admin/links/passcode': { methods: ['POST'], origin: true, run: adminOnly(passcode) },
   '/admin/links': { methods: ['POST'], origin: true, run: adminOnly(list) },
   '/admin/links/save': { methods: ['POST'], origin: true, run: adminOnly(save) },
+  '/admin/links/media': { methods: ['POST'], origin: true, run: adminOnly(checkMedia) },
   '/admin/links/status': { methods: ['POST'], origin: true, run: adminOnly(setStatus) },
   '/admin/links/delete': { methods: ['POST'], origin: true, run: adminOnly(remove) },
 };

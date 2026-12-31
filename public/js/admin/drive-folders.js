@@ -1,6 +1,6 @@
 /*
  * Purpose: the "Folders" part of the Drive page: every saved folder of every account in one list, with search, a filter by account, the
- *   account it lives in, and a menu per folder (default, label, ID, remove from the list).
+ *   account it lives in, and a menu per folder (set or remove default, label, ID, remove from the list).
  * Added: v1.3.3 (the folders were inside each account card before)
  * Notes: drawing only; the actions belong to drive.js, which also keeps what is running or failed per folder (`rows`). Removing a folder
  *   takes it off this list and never touches Drive.
@@ -47,12 +47,12 @@ export function folderList(ctx, { accounts, rows, state, actions }) {
     const body = el(
       'ul',
       { class: 'adm-menu' },
-      folder.isDefault ? null : item('circle-check', t('admin.drive.makeDefault'), () => actions.makeDefault(account, folder)),
+      folder.isDefault ? item('circle-check', t('admin.drive.unsetDefault'), () => actions.unsetDefault(account, folder)) : item('circle-check', t('admin.drive.makeDefault'), () => actions.makeDefault(account, folder)),
       item('pen', t('admin.drive.labelTitle'), () => actions.rename(account, folder)),
       item('copy', t('admin.drive.copyId'), () => actions.copyId(folder)),
-      folder.isDefault || folder.inUse ? el('li', {}, el('p', { class: 'adm-menu-note', text: folder.isDefault ? t('admin.drive.defaultKeep') : t('admin.drive.folderInUse', { count: folder.inUse }) })) : item('xmark', t('admin.drive.removeFolder'), () => actions.remove(account, folder)),
+      folder.inUse ? el('li', {}, el('p', { class: 'adm-menu-note', text: t('admin.drive.folderInUse', { count: folder.inUse }) })) : item('xmark', t('admin.drive.removeFolder'), () => actions.remove(account, folder)),
     );
-    open = isWide() ? popover(anchor, body) : openSheet({ title: folderTitle(folder, t('admin.drive.unnamed')), body, closeLabel: t('common.close') });
+    open = isWide() ? popover(anchor, body) : openSheet({ title: folderTitle(folder, t('admin.drive.unnamed')), body, closeLabel: t('common.close'), anchor });
     return open;
   }
 

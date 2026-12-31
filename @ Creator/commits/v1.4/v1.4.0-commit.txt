@@ -1,0 +1,16 @@
+feat: v1.4.0 media on links, optional default folder, compact popups, new install button and phone fixes
+
+- Add a photo or video link to a link: YouTube, Drive, Vimeo, ImgBB or direct files, shown to senders in a popup
+- Make the default folder optional (0 or 1), drop default-send and keep followers in place when it is removed
+- Confirm before creating a folder at the top of My Drive, show its full path and add a set-as-default switch
+- Show confirmations, menus and quick choices as compact cards beside the button that opened them
+- Let phone sheets be dragged down from anywhere once their content is at the top
+- Redraw the install button and success banner, and keep the button when the browser offers no prompt
+- Step number fields with the wheel and arrow keys
+- Add edit and share buttons to link rows and move pause and resume into the menu
+- Return to the Active tab after creating, editing or duplicating a link
+- Ask for a new folder when a reopened link's folder is gone and fix Restore leaving a link archived
+- Reorder QR looks with Rose as default, keep the preview height steady and add the closing time
+- Make the invite popup two columns with a copy-now warning
+- Fix sticky bars jumping under dropdowns, the invite box ring and unconfirmed account switching
+- Update tests, gate, rules, docs, privacy page and worker.js

@@ -97,3 +97,13 @@ In `@ Creator/tests/`: `links-v130.test.mjs` (archive, opening time, limits, not
 6. অন্য কোনো (admin না এমন) Google account যোগ করতে গেলে refuse হবে।
 7. Link-এ ঘণ্টায় 1 দিয়ে দুইবার send: দ্বিতীয়বার "limit reached", reload-এও।
 8. Custom 750 MB limit, passcode "show", date picker, Analytics chart-এ আঙুল টেনে দেখা।
+
+## v1.4.0 manual checks (আসল phone আর PC)
+1. Link-এ YouTube, ImgBB আর Drive (শেয়ার করা আর না করা) link দিন: editor-এ ধরন ও warning, sender-এর popup, "Hide for now" বনাম ×।
+2. Passcode link: passcode দেওয়ার আগে popup আসবে না।
+3. Android ও PC-তে "Install app" চাপুন; install করার পর button আর banner চলে যাবে কিনা দেখুন।
+4. Phone-এ যেকোনো bottom sheet-এর মাঝখান ধরে নিচে টানুন; scroll করা থাকলে আগে scroll ওপরে যাবে।
+5. Delete, remove folder, sign out: ছোট card button-এর পাশে আসছে কিনা।
+6. Drive: default সরান, নতুন link-এ folder চাওয়া হচ্ছে কিনা; archived link-এর folder list থেকে সরিয়ে reopen করুন।
+7. Number field-এ mouse wheel আর ↑↓। Dropdown খুললে header নড়ে কিনা।
+8. QR: address on/off, closing time, আসল phone দিয়ে scan।

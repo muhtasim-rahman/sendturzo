@@ -8,7 +8,7 @@
  *   only shows `wrong_pin` (with tries left), `locked` (with a countdown) and `unauthorized` (go back to Google sign-in).
  *   Haptics are optional and short. Motion respects prefers-reduced-motion in CSS.
  */
-import { el, clear, announce } from '../core/ui.js';
+import { el, clear, announce, confirmSheet } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { brandMark } from '../core/brand.js';
 import { ApiError } from '../core/api.js';
@@ -148,17 +148,25 @@ export function renderPin(ctx, { email, notice, canRemember = false, deadline = 
   }
 
   function onKey(event) {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector('.ui-sheet-backdrop')) return;
     if (/^\d$/.test(event.key)) press(event.key);
     else if (event.key === 'Backspace') dispatch({ type: 'back' });
     else if (event.key === 'Escape') dispatch({ type: 'clear' });
   }
   function onPaste(event) {
+    if (document.querySelector('.ui-sheet-backdrop')) return;
     const text = event.clipboardData ? event.clipboardData.getData('text') : '';
     if (/\d/.test(text)) {
       event.preventDefault();
       dispatch({ type: 'paste', value: text });
     }
+  }
+  /** v1.4.0: leaving this account signs the device out, so it is asked first. */
+  async function switchAccount() {
+    const yes = await confirmSheet({ title: t('hub.pin.otherTitle'), text: t(canRemember ? 'hub.pin.otherText' : 'hub.pin.otherTextRemembered'), confirmLabel: t('hub.pin.otherConfirm'), cancelLabel: t('common.cancel'), closeLabel: t('common.close') });
+    if (!yes || gone) return;
+    cleanup();
+    onOther();
   }
   function cleanup() {
     gone = true;
@@ -187,7 +195,7 @@ export function renderPin(ctx, { email, notice, canRemember = false, deadline = 
         left,
         el('div', { class: 'adm-keypad' }, pad),
         canRemember ? el('label', { class: 'adm-remember', for: 'remember-device' }, remember, el('span', { text: t('hub.pin.remember') })) : null,
-        el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => { cleanup(); onOther(); } } }, t('hub.pin.other')),
+        el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => switchAccount() } }, t('hub.pin.other')),
       ),
     ),
   );

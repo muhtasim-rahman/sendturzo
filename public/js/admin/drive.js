@@ -10,7 +10,7 @@
  */
 import { el, fill, skeleton, errorView, confirmSheet, openSheet, announce, toast } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, driveConnect, driveDisconnect, driveFolder, driveFolderLabel, driveFolderRemove, driveStatus } from '../core/api.js';
+import { ApiError, driveConnect, driveDisconnect, driveFolder, driveFolderLabel, driveFolderRemove, driveFolderUndefault, driveStatus } from '../core/api.js';
 import { formatBytes } from '../core/format.js';
 import { chooseFolder } from './folder-chooser.js';
 import { openFolderSheet } from './folder-sheet.js';
@@ -19,7 +19,7 @@ import { accountName } from './folder-field.js';
 import { folderList, rowKey } from './drive-folders.js';
 
 const MESSAGES = {
-  folder_in_use: 'admin.drive.folderInUseError', folder_unavailable: 'admin.drive.folderUnavailable', picker_not_configured: 'admin.drive.pickerOff', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', drive_not_connected: 'admin.drive.notConnected', account_in_use: 'admin.drive.inUseError', account_is_default: 'admin.drive.isDefaultError', folder_is_default: 'admin.drive.folderIsDefault', too_many_folders: 'admin.drive.tooManyFolders', network: 'admin.drive.network', rate_limited: 'admin.drive.tooFast' };
+  folder_in_use: 'admin.drive.folderInUseError', folder_unavailable: 'admin.drive.folderUnavailable', picker_not_configured: 'admin.drive.pickerOff', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', drive_not_connected: 'admin.drive.notConnected', account_in_use: 'admin.drive.inUseError', account_is_default: 'admin.drive.isDefaultError', too_many_folders: 'admin.drive.tooManyFolders', network: 'admin.drive.network', rate_limited: 'admin.drive.tooFast' };
 
 /** @param {object} ctx @param {HTMLElement} host @param {{callAdmin: Function}} api */
 export function mountDrive(ctx, host, api) {
@@ -83,7 +83,7 @@ export function mountDrive(ctx, host, api) {
     if (!yes) return;
     await act(a.id, 'admin.drive.removingAccount', () => api.callAdmin((token) => driveDisconnect(token, a.id)), 'admin.drive.disconnected');
   };
-  const useDefault = (a) => act(a.id, 'admin.drive.adding', () => api.callAdmin((token) => driveFolder(token, { useDefault: true, account: a.id })), 'admin.drive.folderSaved');
+  const useDefault = (a) => act(a.id, 'admin.drive.adding', () => api.callAdmin((token) => driveFolder(token, { useDefault: true, account: a.id, makeDefault: true })), 'admin.drive.folderSaved');
 
   /** Ask which account, unless only one can be used. */
   function withAccount(run) {
@@ -93,6 +93,7 @@ export function mountDrive(ctx, host, api) {
     const sheet = openSheet({
       title: t('admin.drive.whichAccount'),
       closeLabel: t('common.close'),
+      anchor: true,
       body: el('ul', { class: 'adm-menu' }, usable.map((a) => el('li', {}, el('button', { class: 'adm-menu-item', type: 'button', on: { click: () => { sheet.close(); run(a); } } }, avatar(a, 32), el('span', { class: 'adm-menu-text' }, el('span', { class: 'adm-menu-label', text: accountName(a, t('admin.drive.account')) }), el('span', { class: 'adm-muted', text: a.email })))))),
     });
     return undefined;
@@ -103,10 +104,15 @@ export function mountDrive(ctx, host, api) {
     await api.callAdmin((token) => driveFolder(token, { id: picked.id, account: a.id }));
     return true;
   }, 'admin.drive.folderAdded'));
-  const create = () => withAccount((a) => openFolderSheet(ctx, api, { account: a.id, makeDefault: !status.folder, onCreated: () => load() }));
+  const create = () => withAccount((a) => openFolderSheet(ctx, api, { account: a.id, onCreated: () => load() }));
 
   const actions = {
     makeDefault: (a, f) => act(rowKey(a, f), 'admin.drive.makingDefault', () => api.callAdmin((token) => driveFolder(token, { id: f.id, account: a.id, makeDefault: true })), 'admin.drive.defaultSet'),
+    /** v1.4.0: a default folder is optional. */
+    async unsetDefault(a, f) {
+      const yes = await confirmSheet({ title: t('admin.drive.unsetTitle'), text: t('admin.drive.unsetText'), confirmLabel: t('admin.drive.unsetDefault'), cancelLabel: t('common.cancel'), closeLabel: t('common.close') });
+      if (yes) await act(rowKey(a, f), 'admin.drive.saving', () => api.callAdmin((token) => driveFolderUndefault(token)), 'admin.drive.unsetDone');
+    },
     async remove(a, f) {
       const yes = await confirmSheet({ title: t('admin.drive.removeFolderTitle'), text: t('admin.drive.removeFolderText'), confirmLabel: t('admin.drive.removeFolder'), cancelLabel: t('common.cancel'), closeLabel: t('common.close') });
       if (yes) await act(rowKey(a, f), 'admin.drive.removing', () => api.callAdmin((token) => driveFolderRemove(token, { account: a.id, id: f.id })), 'admin.drive.folderRemoved');
@@ -128,7 +134,7 @@ export function mountDrive(ctx, host, api) {
       input.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') save();
       });
-      const sheet = openSheet({ title: t('admin.drive.labelTitle'), closeLabel: t('common.close'), body: el('div', { class: 'adm-foldersheet' }, input, el('p', { class: 'ui-hint', text: t('admin.drive.labelHint') }), el('div', { class: 'ui-actions adm-sheet-actions' }, el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: save } }, icon('check', { size: 16 }), t('admin.drive.labelSave')))) });
+      const sheet = openSheet({ title: t('admin.drive.labelTitle'), closeLabel: t('common.close'), anchor: true, body: el('div', { class: 'adm-foldersheet' }, input, el('p', { class: 'ui-hint', text: t('admin.drive.labelHint') }), el('div', { class: 'ui-actions adm-sheet-actions' }, el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: save } }, icon('check', { size: 16 }), t('admin.drive.labelSave')))) });
     },
   };
 
@@ -140,7 +146,7 @@ export function mountDrive(ctx, host, api) {
   };
 
   function accountCard(a) {
-    const why = a.inUse ? t('admin.drive.inUse', { count: a.inUse }) : a.isDefault && status.accounts.length > 1 ? t('admin.drive.isDefaultError') : '';
+    const why = a.inUse ? t('admin.drive.inUse', { count: a.inUse }) : a.isDefault && status.folder && status.accounts.length > 1 ? t('admin.drive.isDefaultError') : '';
     const q = a.quota;
     const used = !q ? '' : q.limit ? t('admin.drive.quota', { used: formatBytes(q.usage), total: formatBytes(q.limit) }) : t('admin.drive.quotaUnlimited', { used: formatBytes(q.usage) });
     return el(
@@ -175,14 +181,16 @@ export function mountDrive(ctx, host, api) {
       return;
     }
     const total = status.accounts.reduce((sum, a) => sum + a.folders.length, 0);
-    const needs = !status.folder && status.accounts.find((a) => !a.reconnect);
+    // v1.4.0: having no default folder is fine; only an empty list is pointed out.
+    const usable = status.accounts.find((a) => !a.reconnect);
+    const needs = !total && usable;
     fill(
       host,
       el(
         'section',
         { class: 'adm-dsec' },
         head(t('admin.drive.foldersTitle'), total, button(t('admin.drive.newFolderShort'), 'folder-plus', create), status.picker ? button(t('admin.drive.addFromDrive'), 'folder-open', pick) : null),
-        needs ? el('div', { class: 'adm-notice' }, el('p', { class: 'adm-notice-text', text: t('admin.drive.folderNeeded') }), status.defaultFolder ? button(t('admin.drive.useDefault'), 'folder', () => useDefault(needs)) : null) : el('p', { class: 'ui-hint', text: t('admin.drive.defaultNote') }),
+        needs ? el('div', { class: 'adm-notice' }, el('p', { class: 'adm-notice-text', text: t('admin.drive.folderNeeded') }), status.defaultFolder ? button(t('admin.drive.useDefault'), 'folder', () => useDefault(needs)) : null) : el('p', { class: 'ui-hint', text: t(status.folder ? 'admin.drive.defaultNote' : 'admin.drive.noDefaultNote') }),
         folderList(ctx, { accounts: status.accounts, rows, state: view, actions }),
       ),
       el(

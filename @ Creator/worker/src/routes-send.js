@@ -137,7 +137,7 @@ async function start(ctx) {
   const cfg = base.cfg;
   // A link with its own folder sends into that folder's account; a link on the default folder follows the default.
   const account = link.f && link.da && link.da !== base.account?.id ? (await driveState(db, link.da)).account : base.account;
-  const parent = link.f || cfg.d;
+  const parent = link.f || cfg.f; // v1.4.0: a link on the default folder sends straight into it
   if (!account || !parent) throw new HttpError(503, 'drive_not_ready');
   const token = await driveAccess(ctx, account.id, account.record);
   const folder = link.sf === 0 ? { id: parent, name: '' } : await makeSendFolder(ctx, account, token, parent, name, now);

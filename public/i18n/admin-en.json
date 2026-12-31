@@ -24,7 +24,11 @@
       "expired": "Sign in with Google again to continue.",
       "remember": "Remember this device for 30 days",
       "signupExpired": "The 10 minutes for your PIN ran out, so the sign-up was cancelled. Open the invite link again to start over.",
-      "finishIn": "Enter your PIN within {time}"
+      "finishIn": "Enter your PIN within {time}",
+      "otherTitle": "Use another account?",
+      "otherText": "You will be signed out on this device and will need to sign in with Google again.",
+      "otherTextRemembered": "You will be signed out, this device will no longer be remembered, and you will need to sign in with Google again.",
+      "otherConfirm": "Sign out"
     },
     "errors": {
       "denied": "This account cannot sign in here.",
@@ -95,7 +99,13 @@
       "revoke": "Revoke",
       "revokeTitle": "Revoke this invite?",
       "revokeText": "The code and its direct link stop working at once.",
-      "revoked": "Invite revoked"
+      "revoked": "Invite revoked",
+      "onceTitle": "Copy it now.",
+      "onceText": "After you close this popup, the code and the link can never be shown again.",
+      "closeTitle": "Close without copying?",
+      "closeText": "Nothing was copied. The code and the link cannot be shown again; you would have to make a new invite.",
+      "closeAnyway": "Close",
+      "closeStay": "Go back"
     },
     "nav": {
       "label": "Sections",
@@ -136,7 +146,7 @@
       "quota": "{used} of {total} used",
       "quotaUnlimited": "{used} used",
       "almostFull": "Your Drive is almost full. New sends may fail.",
-      "folderNeeded": "No default folder yet: links cannot take files without one.",
+      "folderNeeded": "No folder yet. Make one, or add one from Drive.",
       "useDefault": "Use the default folder",
       "newFolder": "Create a new folder",
       "folderUnavailable": "SendTurzo cannot use that folder yet. Choose it once with the folder picker.",
@@ -157,7 +167,7 @@
       "folderAdded": "Folder added",
       "folderRemoved": "Folder removed from the list",
       "defaultSet": "Default folder changed",
-      "defaultNote": "Links set to \"Default folder\" save into the folder marked Default. Files go to default-send inside it.",
+      "defaultNote": "Links set to “Default folder” save into the folder marked Default.",
       "default": "Default",
       "makeDefault": "Make this the default",
       "open": "Open in Drive",
@@ -177,7 +187,6 @@
       "inUse": "{count} active link(s) keep their folder here. Change, archive or delete them first.",
       "inUseError": "Links keep their folder in this account. Change or delete them first.",
       "isDefaultError": "This account holds the default folder. Make a folder of another account the default first.",
-      "folderIsDefault": "The default folder stays on the list.",
       "tooManyFolders": "The list is full (30 folders).",
       "foldersTitle": "Folders",
       "accountsTitle": "Drive accounts",
@@ -201,9 +210,13 @@
       "network": "Could not reach the server. Check your connection.",
       "tooFast": "Too many requests in a short time. Wait a minute.",
       "folderCount": "{count} folder(s) on the list",
-      "defaultKeep": "To remove this folder from the list, first make another folder the default.",
       "folderInUse": "{count} active link(s) use this folder, so it stays on the list.",
-      "folderInUseError": "An active link uses this folder. Change or archive that link first."
+      "folderInUseError": "An active link uses this folder. Change or archive that link first.",
+      "unsetDefault": "Remove as default",
+      "unsetTitle": "Remove the default folder?",
+      "unsetText": "No folder will be the default. Links that use it now keep sending into this folder.",
+      "unsetDone": "There is no default folder now",
+      "noDefaultNote": "No default folder. Each new link asks you to choose one."
     },
     "links": {
       "new": "New link",
@@ -211,7 +224,7 @@
       "editTitle": "Edit link",
       "emptyTitle": "No links yet",
       "emptyText": "Make a link, then share it or show its QR code. Whoever opens it can send you files.",
-      "needDrive": "Connect Google Drive and choose a folder before making links.",
+      "needDrive": "Connect Google Drive before making links.",
       "openDrive": "Open Drive",
       "loadFailed": "Could not load your links.",
       "state": {
@@ -279,13 +292,15 @@
         "taken": "That address is already used.",
         "passcode": "The passcode must be 4 to 32 characters.",
         "passcodeMissing": "Write a passcode or switch it off.",
-        "driveNotReady": "Connect Drive and choose a folder first.",
+        "driveNotReady": "Connect Drive first.",
         "tooMany": "You have reached the limit of 200 links. Delete one first.",
         "gone": "That link no longer exists.",
         "badLimit": "A limit is not a valid number.",
         "badOpens": "The opening time must be before the link ends, and within a year.",
         "customSize": "Write a size for the Custom limit, for example 750 MB or 1.5 GB.",
-        "folderGone": "Its folder no longer exists. Choose another folder first."
+        "folderGone": "Its folder no longer exists. Choose another folder first.",
+        "folderRequired": "Choose a folder for this link.",
+        "badMedia": "Use a normal web address that starts with https://"
       },
       "tabActive": "Active",
       "tabArchived": "Archived",
@@ -353,7 +368,7 @@
       "folderDefaultNamed": "Default folder: {name}",
       "limitDevice": "Most sends per device",
       "limitsHint": "Empty means no limit (100 files and 20 GB in one send). A device is one browser: clearing its data starts the count again.",
-      "groupSecret": "Passcode and note",
+      "groupSecret": "Passcode, note and media",
       "codeShort": "Short addresses are easy to guess, and whoever guesses one can send files to your Drive. A passcode helps.",
       "codeLong": "A long address is shared with /s/ in front.",
       "codeChanged": "The old address stops working when you save.",
@@ -370,7 +385,8 @@
         "device": "{n} per device",
         "passcode": "Passcode",
         "note": "Note",
-        "hour": "{n} per hour"
+        "hour": "{n} per hour",
+        "media": "media"
       },
       "langAuto": "Auto",
       "langHint": "Auto follows the language of the sender’s phone or computer.",
@@ -424,6 +440,27 @@
         "name": "Link name on top",
         "image": "Share image",
         "passcode": "Passcode"
+      },
+      "folderChoose": "Choose a folder",
+      "folderGone": "Choose another folder",
+      "folderGoneHint": "{name} is not on your list any more",
+      "media": {
+        "label": "Photo or video link",
+        "placeholder": "Paste a link",
+        "hint": "Senders see it in a popup. YouTube, Google Drive, Vimeo, ImgBB or any direct picture or video link.",
+        "remove": "Remove the link",
+        "open": "Open",
+        "checking": "Looking at the link",
+        "failed": "Could not check the link now. It is checked again when you save.",
+        "notShared": "This Drive file is not shared with “Anyone with the link”, so senders cannot see it. Change its sharing in Drive.",
+        "kind": {
+          "img": "Picture",
+          "vid": "Video",
+          "yt": "YouTube video",
+          "drive": "Google Drive file",
+          "vimeo": "Vimeo video",
+          "link": "No picture or video found. Senders get a button that opens the link."
+        }
       }
     },
     "leave": {
@@ -471,11 +508,17 @@
       "creating": "Creating the folder",
       "created": "Folder {name} is ready.",
       "reused": "Folder {name} already existed, so it is used as it is.",
-      "willBeMain": "This folder becomes the default. Files go to default-send inside it unless a link has its own folder.",
       "useDefault": "Default folder",
       "goneTitle": "Choose a new folder",
       "goneText": "The folder of {name} no longer exists. Choose where its files should go.",
-      "goneNone": "The folder of {name} no longer exists and there is no other folder yet. Add one on the Drive page first."
+      "goneNone": "The folder of {name} no longer exists and there is no other folder yet. Add one on the Drive page first.",
+      "root": "My Drive",
+      "pathName": "New folder",
+      "rootTitle": "Make it at the top of My Drive?",
+      "rootText": "You did not choose a place, so {name} will be made directly in My Drive.",
+      "rootConfirm": "Make it there",
+      "setDefault": "Set as the default folder",
+      "setDefaultHint": "New links can use it without choosing."
     },
     "chooser": {
       "title": "The folder window did not open",

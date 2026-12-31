@@ -4,7 +4,9 @@
  * Added: v1.3.2 (its own dropdown in v1.3.3; adding folders moved to the Drive page)
  * Notes: the folder lists come from the Drive status (routes-admin-drive.js). On a wide screen the list opens under the button, on a
  *   phone as a sheet. A search box appears when there are more than six folders. A link on "Default folder" follows the default; a link
- *   with its own folder keeps its account. `folderTitle` is the one way a folder's name is written in the panel.
+ *   with its own folder keeps its account. `folderTitle` is the one way a folder's name is written in the panel. v1.4.0: the choice is
+ *   always checked against the list: a folder that is no longer on it (or "Default folder" when there is none) is shown as missing and
+ *   the form is told, so it cannot quietly stay selected.
  */
 import { el, fill, openSheet } from '../core/ui.js';
 import { icon } from '../core/icons.js';
@@ -16,14 +18,17 @@ export const folderTitle = (folder, fallback) => (folder.label ? `${folder.label
 export const accountName = (account, fallback) => account.name || account.email || fallback;
 
 /**
- * @param {{value: {id: string, name: string, account?: string}|null, onChange: (value: object|null) => void}} options
- * @returns {HTMLElement}
+ * @param {{value: {id: string, name: string, account?: string}|null, onChange: (value: object|null) => void,
+ *   onState?: (state: {missing: boolean}) => void}} options
+ * @returns {HTMLElement & {markGone: () => void}} `markGone()`: the server said the chosen folder cannot be used.
  */
-export function folderField(ctx, api, { value, onChange }) {
+export function folderField(ctx, api, { value, onChange, onState = () => {} }) {
   const { t } = ctx;
   let current = value;
   let accounts = [];
   let loaded = false;
+  let known = false; // the lists really arrived, so "not on the list" can be trusted
+  let gone = false;
   const trigger = el('button', { id: 'lf-folder', class: 'adm-select', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' });
 
   const main = () => accounts.find((a) => a.isDefault);
@@ -43,19 +48,25 @@ export function folderField(ctx, api, { value, onChange }) {
   }
 
   function paint() {
-    const hit = find(current);
-    const title = !current ? defaultLabel() : hit ? folderTitle(hit.folder, t('admin.drive.unnamed')) : current.name || t('admin.drive.unnamed');
-    const account = current ? hit?.a : main();
+    const hit = gone ? null : find(current);
+    const missing = known && (current ? !hit : gone || !mainFolder());
+    const removed = missing && Boolean(current);
+    const title = missing ? t(removed ? 'admin.links.folderGone' : 'admin.links.folderChoose') : !current ? defaultLabel() : hit ? folderTitle(hit.folder, t('admin.drive.unnamed')) : current.name || t('admin.drive.unnamed');
+    const account = missing ? null : current ? hit?.a : main();
+    const sub = removed ? t('admin.links.folderGoneHint', { name: current.name || t('admin.drive.unnamed') }) : account ? accountName(account, t('admin.drive.account')) : loaded ? '' : t('admin.links.folderLoading');
     fill(
       trigger,
-      account ? avatar(account, 32) : el('span', { class: 'adm-select-icon' }, icon('folder', { size: 16 })),
-      el('span', { class: 'adm-select-text' }, el('span', { class: 'adm-select-title', text: title }), el('span', { class: 'adm-muted', text: account ? accountName(account, t('admin.drive.account')) : loaded ? '' : t('admin.links.folderLoading') })),
+      account ? avatar(account, 32) : el('span', { class: 'adm-select-icon' }, icon(removed ? 'triangle-exclamation' : 'folder', { size: 16 })),
+      el('span', { class: 'adm-select-text' }, el('span', { class: 'adm-select-title', text: title }), el('span', { class: 'adm-muted', text: sub })),
       icon('chevron-down', { size: 13 }),
     );
+    trigger.classList.toggle('is-missing', missing);
+    onState({ missing });
   }
 
   function choose(next) {
     current = next;
+    gone = false;
     onChange(current);
     paint();
   }
@@ -81,7 +92,7 @@ export function folderField(ctx, api, { value, onChange }) {
         );
       });
       const found = groups.filter(Boolean);
-      fill(items, q ? null : option(!current, 'circle-check', defaultLabel(), t('admin.links.folderDefaultHint'), () => choose(null)), found, q && !found.length ? el('p', { class: 'adm-muted adm-options-none', text: t('admin.drive.noMatch') }) : null);
+      fill(items, q || (known && !mainFolder()) ? null : option(!current, 'circle-check', defaultLabel(), t('admin.links.folderDefaultHint'), () => choose(null)), found, q && !found.length ? el('p', { class: 'adm-muted adm-options-none', text: t('admin.drive.noMatch') }) : null);
     }
     paintItems();
     const total = accounts.reduce((sum, a) => sum + a.folders.length, 0);
@@ -107,6 +118,7 @@ export function folderField(ctx, api, { value, onChange }) {
     try {
       const status = await api.callAdmin((token) => driveStatus(token));
       accounts = status.accounts || [];
+      known = true;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
       accounts = []; // the current choice stays
@@ -117,5 +129,10 @@ export function folderField(ctx, api, { value, onChange }) {
 
   paint();
   load();
-  return el('div', { class: 'adm-folderfield' }, trigger);
+  return Object.assign(el('div', { class: 'adm-folderfield' }, trigger), {
+    markGone() {
+      gone = true;
+      paint();
+    },
+  });
 }

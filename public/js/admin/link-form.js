@@ -11,7 +11,7 @@
  */
 import { el, clear, add, fill, confirmSheet, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, deleteLink, linkPasscode, saveLink } from '../core/api.js';
+import { ApiError, deleteLink, linkMediaCheck, linkPasscode, saveLink } from '../core/api.js';
 import { formatLeft, formatMoment } from '../core/format.js';
 import { shortPath, SHORT_MAX } from '../core/route.js';
 import { openShare } from './link-share.js';
@@ -21,7 +21,7 @@ import { folderField } from './folder-field.js';
 import { block, field, segmented, textInput, toggle } from './form-parts.js';
 import { limitsPart, secretPart, senderPart } from './link-options.js';
 
-const ERRORS = { folder_gone: 'admin.links.errors.folderGone', bad_code: 'admin.links.errors.badCode', reserved_code: 'admin.links.errors.reserved', code_taken: 'admin.links.errors.taken', bad_passcode: 'admin.links.errors.passcode', bad_days: 'admin.duration.tooLong', bad_ttl: 'admin.duration.tooLong', folder_unavailable: 'admin.drive.folderUnavailable', drive_not_ready: 'admin.links.errors.driveNotReady', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', too_many_links: 'admin.links.errors.tooMany', picker_not_configured: 'admin.drive.pickerOff', bad_limit: 'admin.links.errors.badLimit', bad_opens: 'admin.links.errors.badOpens' };
+const ERRORS = { folder_gone: 'admin.links.errors.folderGone', bad_media: 'admin.links.errors.badMedia', folder_required: 'admin.links.errors.folderRequired', bad_code: 'admin.links.errors.badCode', reserved_code: 'admin.links.errors.reserved', code_taken: 'admin.links.errors.taken', bad_passcode: 'admin.links.errors.passcode', bad_days: 'admin.duration.tooLong', bad_ttl: 'admin.duration.tooLong', folder_unavailable: 'admin.drive.folderUnavailable', drive_not_ready: 'admin.links.errors.driveNotReady', drive_reconnect: 'admin.drive.reconnectNeeded', drive_unavailable: 'admin.drive.unavailable', too_many_links: 'admin.links.errors.tooMany', picker_not_configured: 'admin.drive.pickerOff', bad_limit: 'admin.links.errors.badLimit', bad_opens: 'admin.links.errors.badOpens' };
 const CODE = /^[a-z0-9_-]{1,128}$/;
 const DEFAULT_OPEN = 7 * 86400;
 // The Worker's own alphabet (links.js): no look-alike characters.
@@ -76,6 +76,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
     maxPerHour: from ? from.maxPerHour ?? 10 : 10,
     note: from ? from.note : '',
     noteClose: from ? from.noteClose !== false : true,
+    media: from?.media?.url || '',
     opensAt: link ? link.opensAt : 0,
     opensTouched: false,
   };
@@ -184,23 +185,30 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
   }, 30000);
 
   /* ---------- where files go ---------- */
+  let folderMissing = false; // v1.4.0: the choice is not on the folder list (any more)
+  const folderPick = folderField(ctx, api, {
+    value: s.folder,
+    onChange: (folder) => {
+      s.folder = folder;
+      s.folderTouched = true;
+    },
+    onState: (state) => {
+      folderMissing = state.missing;
+    },
+  });
+  /** Will the saved link be open to senders? An archived or ended one that stays so may keep a missing folder. */
+  const willBeActive = () => !edit || (s.status !== 'r' && ((s.ttlTouched && s.ttl !== null) || link.expires > nowSec()));
   const folderBlock = block(
     t('admin.links.groupFolder'),
     'folder',
-    folderField(ctx, api, {
-      value: s.folder,
-      onChange: (folder) => {
-        s.folder = folder;
-        s.folderTouched = true;
-      },
-    }),
+    folderPick,
     toggle('lf-sub', t('admin.links.subfolder'), t('admin.links.subfolderHint'), s.subfolder, (v) => { s.subfolder = v; }),
     toggle('lf-again', t('admin.links.sendAgain'), t('admin.links.sendAgainHint'), s.sendAgain, (v) => { s.sendAgain = v; }),
   );
 
   /* ---------- saving ---------- */
   function readBody() {
-    const body = { label: s.label, subfolder: s.subfolder, sendAgain: s.sendAgain, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock && Boolean(s.prefillName || s.prefillMessage), requireName: s.requireName, requireMessage: s.requireMessage, language: s.language, maxFileSize: s.limitFileSize, maxFiles: s.limitFiles, maxTotal: s.limitTotal, maxSends: s.maxSends, maxPerDevice: s.maxPerDevice, maxPerHour: s.maxPerHour, note: s.note, noteClose: s.noteClose };
+    const body = { label: s.label, subfolder: s.subfolder, sendAgain: s.sendAgain, prefillName: s.prefillName, prefillMessage: s.prefillMessage, lock: s.lock && Boolean(s.prefillName || s.prefillMessage), requireName: s.requireName, requireMessage: s.requireMessage, language: s.language, maxFileSize: s.limitFileSize, maxFiles: s.limitFiles, maxTotal: s.limitTotal, maxSends: s.maxSends, maxPerDevice: s.maxPerDevice, maxPerHour: s.maxPerHour, note: s.note, noteClose: s.noteClose, media: s.media };
     if (s.opensTouched) body.opensAt = s.opensAt;
     if (!edit) body.ttl = s.ttl;
     else if (s.ttlTouched && s.ttl !== null) body.ttl = s.ttl;
@@ -220,6 +228,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
     if (s.passcodeOn && !s.passcode && !(link && link.passcode)) return 'admin.links.errors.passcodeMissing';
     if ((!edit || s.ttlTouched) && s.ttl === null) return 'admin.duration.badNumber';
     if (s.limitFileSize < 0 || s.limitTotal < 0) return 'admin.links.errors.customSize';
+    if (folderMissing && willBeActive()) return 'admin.links.errors.folderRequired';
     return null;
   }
 
@@ -250,6 +259,9 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
         codeInput.value = s.code;
         paintCode();
         retry = true;
+      } else if (error instanceof ApiError && error.code === 'folder_gone') {
+        folderPick.markGone();
+        say(ERRORS.folder_gone);
       } else say(error instanceof ApiError && ERRORS[error.code] ? ERRORS[error.code] : 'hub.errors.generic');
     } finally {
       busy = false;
@@ -306,7 +318,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
         'div',
         { class: 'adm-editor-grid' },
         el('div', { class: 'adm-editor-col' }, place(linkBlock, 1), place(timeBlock, 2)),
-        el('div', { class: 'adm-editor-col' }, place(folderBlock, 3), place(senderPart(ctx, s), 4), place(limitsPart(ctx, s), 5), place(secretPart(ctx, s, { current }), 6)),
+        el('div', { class: 'adm-editor-col' }, place(folderBlock, 3), place(senderPart(ctx, s), 4), place(limitsPart(ctx, s), 5), place(secretPart(ctx, s, { current, media: { known: from?.media ? { kind: from.media.kind, url: from.media.url } : null, check: (url) => api.callAdmin((token) => linkMediaCheck(token, url)) } }), 6)),
       ),
       bar,
     ),

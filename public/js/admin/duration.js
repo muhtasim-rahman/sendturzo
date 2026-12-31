@@ -11,6 +11,7 @@ import { el, fill } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { formatMoment, formatSpan } from '../core/format.js';
 import { pickDate } from './datepicker.js';
+import { attachStepper } from '../core/stepper.js';
 
 export const MIN_SECONDS = 300;
 export const MAX_SECONDS = 365 * 86400;
@@ -133,6 +134,7 @@ export function mountDuration(ctx, { value, onChange, label, idPrefix, base = ()
     mode = 'own';
     fromOwn();
   });
+  attachStepper(amount, { min: 1, max: 525600 }); // v1.4.0
 
   const element = el('div', { class: 'adm-duration', role: 'group', 'aria-label': label }, el('div', { class: 'adm-chips adm-tiles' }, [...chips.values()], dateButton), el('div', { class: 'adm-duration-custom' }, amount, el('div', { class: 'adm-units' }, units)), note);
   paint();

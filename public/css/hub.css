@@ -57,6 +57,9 @@
 .adm-code-input { font: 600 20px/1.2 var(--mono); letter-spacing: 0.14em; text-align: center; }
 .adm-code-input.is-ok { border-color: var(--ok); }
 .adm-code-input.is-bad { border-color: var(--bad); }
+/* v1.4.0: the focus ring takes the same colour, so the accent ring no longer shows around a green or red border. */
+.adm-code-input.is-ok:focus-visible { outline-color: var(--ok); }
+.adm-code-input.is-bad:focus-visible { outline-color: var(--bad); }
 .adm-code-input[readonly] { background: var(--sunken); }
 .adm-code-state { min-height: 22px; margin: 0; font-size: 14px; color: var(--muted); }
 .adm-code-state.is-ok { color: var(--ok); }

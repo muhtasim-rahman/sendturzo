@@ -14,7 +14,7 @@ import { mountDuration } from './duration.js';
 import { closePopover, isWide, popover, popoverAnchor } from './popover.js';
 import { chooseAgain } from './folder-again.js';
 
-const ERRORS = { folder_gone: 'admin.links.errors.folderGone', bad_ttl: 'admin.duration.tooLong', not_found: 'admin.links.errors.gone' };
+const ERRORS = { folder_gone: 'admin.links.errors.folderGone', folder_required: 'admin.links.errors.folderRequired', bad_ttl: 'admin.duration.tooLong', not_found: 'admin.links.errors.gone' };
 const nowSec = () => Math.floor(Date.now() / 1000);
 
 /** When the link would end if `seconds` were added now (the same rule the Worker uses). */
@@ -57,7 +57,8 @@ export function openTimeSheet(ctx, api, link, { archived, onDone }) {
     status.classList.remove('adm-status-bad');
     status.textContent = t('admin.links.saving');
     try {
-      const res = await api.callAdmin((token) => saveLink(token, { orig: link.code, extend: seconds, ...target }));
+      // v1.4.0: reopening also opens it again (one archived by hand stayed archived before, although the panel said "Reopened").
+      const res = await api.callAdmin((token) => saveLink(token, { orig: link.code, extend: seconds, ...(archived ? { status: 'a' } : {}), ...target }));
       sheet.close();
       toast(t(archived ? 'admin.links.reopened' : 'admin.links.extended'), { ms: 3500 });
       announce(t(archived ? 'admin.links.reopened' : 'admin.links.extended'));
@@ -93,7 +94,7 @@ export function openTimeSheet(ctx, api, link, { archived, onDone }) {
     status,
     el('div', { class: 'ui-actions adm-sheet-actions' }, confirm),
   );
-  const sheet = openSheet({ title: t(archived ? 'admin.links.reopenTitle' : 'admin.links.extendTitle'), body, closeLabel: t('common.close') });
+  const sheet = openSheet({ title: t(archived ? 'admin.links.reopenTitle' : 'admin.links.extendTitle'), body, closeLabel: t('common.close'), className: 'adm-quickcard', anchor: true });
   return sheet;
 }
 
@@ -138,13 +139,12 @@ export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplic
     ? [item('pen', t('admin.links.editTitle'), '', edit), ...common, item('trash-can', t('admin.links.delete'), '', remove, true)]
     : [
         item('pen', t('admin.links.editTitle'), '', edit),
-        // Pause has its own button on a wide screen.
-        isWide() ? null : paused ? item('play', t('admin.links.resume'), t('admin.links.resumeHint'), resume) : item('pause', t('admin.links.pause'), t('admin.links.pauseHint'), pause),
+        paused ? item('play', t('admin.links.resume'), t('admin.links.resumeHint'), resume) : item('pause', t('admin.links.pause'), t('admin.links.pauseHint'), pause),
         item('clock', t('admin.links.extend'), t('admin.links.extendHint'), extend),
         ...common,
         item('box-archive', t('admin.links.archive'), t('admin.links.archiveHint'), archive),
         item('trash-can', t('admin.links.delete'), '', remove, true),
       ].filter(Boolean);
-  open = wide ? popover(anchor, el('ul', { class: 'adm-menu' }, rows)) : openSheet({ title: link.label || link.code, body: el('ul', { class: 'adm-menu' }, rows), closeLabel: t('common.close') });
+  open = wide ? popover(anchor, el('ul', { class: 'adm-menu' }, rows)) : openSheet({ title: link.label || link.code, body: el('ul', { class: 'adm-menu' }, rows), closeLabel: t('common.close'), anchor: anchor || true });
   return open;
 }

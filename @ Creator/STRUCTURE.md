@@ -62,3 +62,6 @@ Moved: `tools/check.mjs`, `tools/gate/`, `tools/smoke.mjs`, `tools/pack.sh` → 
 
 ## v1.3.3 note (2026-12-28)
 Removed: `public/vendor/flatpickr/`. Added: `public/vendor/vanilla-calendar/`. New modules are listed in ARCHITECTURE "v1.3.3 additions".
+
+## v1.4.0 note (2026-12-31)
+Added: `public/js/core/{anchor,stepper,install-boot}.js`, `public/js/admin/media-field.js`, `public/js/send/media-popup.js`, `@ Creator/worker/src/media.js`, `@ Creator/tests/v140.test.mjs`, `@ Creator/tests/site/v140.test.mjs`, `@ Creator/context/CONTEXT-v1.4.md`, `@ Creator/commits/v1.4/`.

@@ -10,7 +10,7 @@
  */
 import { el, clear, fill, skeleton, errorView, announce, toast } from '../core/ui.js';
 import { icon } from '../core/icons.js';
-import { ApiError, linkInfo, linkPass, sendStart } from '../core/api.js';
+import { ApiError, linkInfo, linkMedia, linkPass, sendStart } from '../core/api.js';
 import { formatBytes } from '../core/format.js';
 import { createLive } from '../core/live.js';
 import { renderClosed, renderPasscode } from '../send/view-state.js';
@@ -27,7 +27,8 @@ import { createDraftStore } from '../send/draft-store.js';
 import { createKeeper } from '../send/keeper.js';
 import { noticeBanner } from '../send/notice.js';
 import { countdownChip } from '../send/countdown.js';
-import { installButton, installCard } from '../send/install-card.js';
+import { createInstall, installButton, installCard } from '../send/install-card.js';
+import { createMediaPopup } from '../send/media-popup.js';
 import { prefs } from '../core/store.js';
 import { openSources } from '../send/source-sheet.js';
 import { dropVeil } from '../send/drop-veil.js';
@@ -64,14 +65,23 @@ export async function mount(ctx) {
   const footer = el('footer', { class: 'snd-footer' });
   const page = el('div', { class: 'snd-page', 'data-width': 'narrow' }, el('div', { class: 'snd-top' }, countdown.element, tools), noticeHost, host, footer);
   const input = el('input', { type: 'file', multiple: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' });
-  let installEvent = null;
-  // v1.3.4: on a narrow screen the time left gets a line of its own, so the header's buttons stay on one row in every language.
+  const install = createInstall({ t, onChange: () => {
+    if (!install.visible()) document.querySelector('.snd-getapp')?.remove();
+    drawChrome();
+  } });
+  // v1.4.0: the header offers the install button, except on a success page that shows the install banner itself. On a narrow screen
+  // with the button, the time left sits at the bottom above the developer card; without it, it stays in the header.
   const narrow = window.matchMedia('(max-width: 559px)');
+  const headerInstall = () => install.visible() && !page.querySelector('.snd-getapp');
   const placeCountdown = () => {
-    if (narrow.matches) page.insertBefore(countdown.element, noticeHost);
+    if (narrow.matches && headerInstall()) footer.prepend(countdown.element);
     else page.querySelector('.snd-top').prepend(countdown.element);
   };
   narrow.addEventListener('change', placeCountdown);
+  function drawTools() {
+    fill(tools, headerInstall() ? installButton(t, () => install.run()) : null, ctx.langToggle(), ctx.themeToggle());
+    placeCountdown();
+  }
 
   const session = { name: '', message: '', items: [], lost: [], later: [], refused: [], open: new Set() };
   const S = { view: null, sig: '', screen: '', passToken: '', compose: null, engine: null, sender: null, last: null, entries: new Map(), token: '', run: '', ready: false, accepting: false, redraw: null, awake: keepAwake(), before: [], result: null, blockedSaid: false, version: '' };
@@ -82,13 +92,22 @@ export async function mount(ctx) {
     S.version = app.version || '';
   }, () => {});
 
+  // v1.4.0: the owner's photo or video: offered once on the choosing screen, never over an upload or another popup.
+  const media = createMediaPopup({
+    t,
+    code,
+    fetchMedia: (pass) => linkMedia(code, pass).then((res) => res.media),
+    canOpen: () => S.screen === 'compose' && !document.querySelector('.ui-sheet-backdrop') && !(S.token && LIVE.includes(S.last?.state)),
+  });
+  const syncMedia = () => media.sync(S.view, S.passToken);
+
   function drawChrome() {
-    const install = installEvent ? installButton(t, runInstall) : null;
-    fill(tools, install, ctx.langToggle(), ctx.themeToggle());
-    fill(footer, creatorCard(t), recordNotice(t));
+    fill(footer, media.chip, creatorCard(t), recordNotice(t)); // v1.4.0: the attachment's button sits low, out of the way
+    drawTools();
     veil.paint();
     countdown.paint();
     fill(noticeHost, S.view && S.view.state === 'ready' ? noticeBanner(t, { code, text: S.view.note, closable: S.view.noteClose !== false }) : null);
+    syncMedia();
   }
 
   /** Every screen says how wide it is and how to draw itself, so a change of language can do it again. A new screen slides in. */
@@ -98,7 +117,9 @@ export async function mount(ctx) {
     S.redraw = draw;
     page.dataset.width = width;
     draw();
+    drawTools(); // the success page shows its own install banner instead of the header's button
     if (!changed) return;
+    if (name === 'compose') syncMedia();
     host.classList.remove('snd-enter');
     void host.offsetWidth; // starts the animation again
     host.classList.add('snd-enter');
@@ -282,7 +303,7 @@ export async function mount(ctx) {
       // v1.3.4: why this was the last one (from the start of the send, or from the link as it is now after a reload).
       const limit = result.limit?.why || ({ device_full: 'device', device_wait: 'hour', full: 'full' }[S.view.state] ?? (S.view.sendAgain === false ? 'once' : ''));
       const wait = result.limit?.until ? Math.max(0, result.limit.until - Math.floor(Date.now() / 1000)) : 0;
-      renderDone(host, t, result, { onAgain: offer ? sendMore : null, report, held: session.later, limit, wait, app: outcome === 'done' ? installCard(t, installEvent ? runInstall : null) : null });
+      renderDone(host, t, result, { onAgain: offer ? sendMore : null, report, held: session.later, limit, wait, app: outcome === 'done' ? installCard(t, install) : null });
     });
   }
 
@@ -446,21 +467,6 @@ export async function mount(ctx) {
   }
 
   /* ---------- the page itself ---------- */
-  async function runInstall() {
-    const event = installEvent;
-    installEvent = null;
-    drawChrome();
-    try {
-      await event.prompt();
-    } catch {
-      toast(t('send.errors.server'), { ms: 3000 });
-    }
-  }
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault();
-    installEvent = event;
-    drawChrome();
-  });
   window.addEventListener('st-lang', () => {
     drawChrome();
     S.redraw?.();
@@ -487,7 +493,6 @@ export async function mount(ctx) {
 
   clear(root);
   root.append(page, veil.element, input);
-  placeCountdown();
   drawChrome();
   store.purge().then(load, load);
 }

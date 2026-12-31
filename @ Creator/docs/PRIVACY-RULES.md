@@ -29,3 +29,6 @@ The owner may make the repo public one day, after removing `@ Creator/` from the
 - Counted per link and day: page loads, sends, files, bytes, and keyed fingerprints for "different people". No cookie, no third party. Kept at most 400 days; removed with the link when it is deleted for good.
 - Allow-list: keyed fingerprint plus masked address. Deleted links and their records wait 28 days in the Bin.
 - The error report a sender may copy holds the link address, times, file names, sizes, error codes and browser/system names. No token, passcode or Drive address. It is sent only if the sender sends it.
+
+## v1.4.0: media on links
+- A link's photo or video is loaded by the sender's browser from its own host; SendTurzo sends that host nothing about the sender or the link. The browser keeps two more local notes: that a popup was closed (3 hours) and that the app was installed.

@@ -110,3 +110,9 @@ Numbers are in `@ Creator/worker/src/admin-policy.js` (`deviceSec`, `deviceMaxSe
 - The direct invite link holds the secret admin address and a code. The code sits after `#`, so it is not sent to a server. Whoever holds the link still needs a Google account and the PIN. It can be revoked.
 - Invite codes are still stored only as keyed hashes; the list keeps the last four characters.
 - Any Google account can now be connected as a Drive; only a signed-in admin can start that.
+
+## v1.4.0 notes
+- Media links: the host of a picture or video sees the sender's IP and browser (privacy page). No referrer for pictures and files; the three players get only the site's origin (YouTube needs it).
+- The Worker reads a pasted page only for a signed-in admin, over https to a named host (no IP numbers, ports or credentials), 8 seconds and 300 KB at most; only Open Graph and Twitter tags are used, never markup.
+- On a passcode link the media address is not sent before the passcode proof.
+- `img-src https:` and `media-src https:` exist on `/send` only; the gate fails on them anywhere else. The admin path's policy is unchanged.

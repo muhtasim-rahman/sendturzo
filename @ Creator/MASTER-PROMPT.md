@@ -83,3 +83,8 @@ The stack line above says the Worker deploys through Cloudflare Workers Builds. 
 
 ## Note (v1.3.2)
 Paths changed: the gate is `node "@ Creator/tools/check.mjs" --tests`; all tests are under `@ Creator/tests/`.
+
+## Amendment (2026-12-31, v1.4.0, appended)
+- v1.4 ships in two parts. v1.4.0 is delivered. For "Start v1.4.1": read CONTEXT-v1.4 and PLAN "v1.4.1 handoff", send the kickoff brief and wait. Every item there must be finished in v1.4.1.
+- UI rules from the owner: no popup over popup; confirmations, row menus and quick choices are compact cards beside the button that opened them (`openSheet({anchor})`, `confirmSheet`), never centred; phone sheets drag from anywhere.
+- The default Drive folder is optional; never assume one exists.

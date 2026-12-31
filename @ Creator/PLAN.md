@@ -89,3 +89,17 @@ Still for v1.4: send log and detail, live screen, push, kill switch, audit log, 
 
 ## v1.3.4 delivered (2026-12-29)
 Built from the owner's lists (see CONTEXT-v1.3). The v1.4 items are unchanged and start in a new chat. Carry into v1.4: the `default-send` question and the "Note for senders" idea.
+
+## v1.4.0 delivered (2026-12-31); v1.4.1 completes v1.4 in a new chat
+v1.4.0: the owner's whole start list plus the two mid-build lists (CONTEXT-v1.4). About 65% of v1.4.
+
+### v1.4.1 handoff (the remaining 35%; nothing here may be dropped)
+1. **Send log**: admin list and detail of `snd/<code>/<send>` (time, name, message, files and bytes, done or partial or unfinished, device, place, Drive folder link); per link and all links; filter; paging. Nothing in Drive is ever deleted.
+2. **Kill switch**: one switch pauses every link; the panel says so clearly; switching it off returns each link to its own state.
+3. **Live panel**: refresh about every 30 s while visible, pause when hidden; show sends in progress.
+4. **Push**: send finished, send failed, failed admin sign-ins; on/off per device. Proposed: standard Web Push (VAPID) from the Worker instead of FCM (no Firebase SDK, no new role). Ask in the brief.
+5. **Audit log**: admin actions, kept 180 days, shown under Account.
+6. **Turnstile on suspicion**: wrong passcodes, code guessing, unusual rate. Gate and CSP rules for `challenges.cloudflare.com` on `/send`.
+7. **Guess guards**: by address only against guessing; the owner chose no per-address limit on sending.
+8. **Abuse tests and a full security review**, then SECURITY, TESTING and SETUP-GUIDE updates.
+9. Carry: v1.4.0 [verify] items and the owner's test feedback; restoring many Bin links at once against Cloudflare's per-request limit.

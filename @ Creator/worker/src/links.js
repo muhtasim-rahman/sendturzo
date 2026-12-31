@@ -18,9 +18,11 @@
  *   0 = open now; the open time counts from it); `fs` largest file, `fc` most files, `ts` most bytes in one send (0 = the default of
  *   no size cap, 100 files, 20 GB); `ms` most sends and `sc` sends started so far (a link with `sc >= ms` is full; the count is
  *   advisory, two sends starting in the same instant may both pass); `nt` a note from the owner shown on the sender's page, and
- *   `nc` 0 when the sender may not close that note (v1.3.1; missing means they may).
+ *   `nc` 0 when the sender may not close that note (v1.3.1; missing means they may). v1.4.0: `mm` the photo or video shown to
+ *   senders (media.js); a link with a passcode only says that there is one, and gives it after the passcode (`/link/media`).
  */
 import { hmacB64u, randomB64u, randomCode } from './crypto-util.js';
+import { mediaView, readMediaUrl } from './media.js';
 
 export const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const CODE_LENGTH = 10;
@@ -125,6 +127,12 @@ export function readLinkFields(body, now = Math.floor(Date.now() / 1000)) {
     if (typeof body.note !== 'string') return { error: 'bad_request' };
     out.nt = clean(body.note, NOTE_MAX);
   }
+  if ('media' in body) {
+    if (typeof body.media !== 'string') return { error: 'bad_request' };
+    const url = body.media.trim() ? readMediaUrl(body.media) : null;
+    if (body.media.trim() && !url) return { error: 'bad_media' };
+    out.media = url ? url.href : '';
+  }
   if ('noteClose' in body) {
     if (typeof body.noteClose !== 'boolean') return { error: 'bad_request' };
     out.nc = body.noteClose ? 1 : 0;
@@ -222,6 +230,7 @@ export function adminView(code, link, now) {
     note: link.nt || '',
     noteClose: link.nc !== 0,
     opensAt: link.oa || 0,
+    media: mediaView(link.mm),
   };
 }
 
@@ -247,5 +256,6 @@ export function publicView(link, now) {
     requireName: link.rn === 1,
     requireMessage: link.rm === 1,
     sendAgain: link.ag !== 0,
+    ...(state === 'ready' && mediaView(link.mm) ? { media: link.pw ? { locked: true } : mediaView(link.mm) } : {}),
   };
 }

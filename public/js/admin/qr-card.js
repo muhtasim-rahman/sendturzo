@@ -10,15 +10,17 @@ import { qrMatrix } from './qr.js';
 
 export const THEMES = [
   { id: 'plain', name: 'Plain', bg: '#FFFFFF', ink: '#000000', eye: '#000000', head: '#000000', muted: '#4C5357', round: 0, eyeRound: 0, logo: false },
-  { id: 'minimal', name: 'Minimal', bg: '#FFFFFF', ink: '#16191B', eye: '#16191B', head: '#16191B', muted: '#646B6F', round: 0.45, eyeRound: 0.5, logo: true },
   { id: 'rose', name: 'Rose', bg: '#B33A5A', ink: '#2B0D17', eye: '#9C2C4A', head: '#FFFFFF', muted: '#FFE8EE', round: 0.45, eyeRound: 0.5, logo: true, heading: 'Send me files' },
   { id: 'night', name: 'Night', bg: '#0F1112', ink: '#0F1112', eye: '#B33A5A', head: '#F3F5F4', muted: '#A9B1B4', round: 0.5, eyeRound: 0.5, logo: true, heading: 'Send me files' },
+  { id: 'minimal', name: 'Minimal', bg: '#FFFFFF', ink: '#16191B', eye: '#16191B', head: '#16191B', muted: '#646B6F', round: 0.45, eyeRound: 0.5, logo: true },
   { id: 'poster', name: 'Poster', bg: '#FFFFFF', band: '#B33A5A', ink: '#111416', eye: '#111416', head: '#FFFFFF', muted: '#4C5357', round: 0.2, eyeRound: 0, logo: true, heading: 'Scan to send files', foot: 'Opens in any browser. No app needed.' },
   { id: 'frame', name: 'Frame', bg: '#F1F3F0', ink: '#16191B', eye: '#B33A5A', corner: '#B33A5A', head: '#16191B', muted: '#565D61', round: 0.3, eyeRound: 0.5, logo: true },
 ];
+/** The second look (Rose) is the one a new share starts with (v1.4.0). */
+export const DEFAULT_THEME = 'rose';
 export const themeOf = (id) => THEMES.find((th) => th.id === id) || THEMES[1];
 /** `logo: null` follows the look. */
-export const DEFAULT_OPTIONS = Object.freeze({ logo: null, address: true, domain: true, title: false, passcode: false });
+export const DEFAULT_OPTIONS = Object.freeze({ logo: null, address: true, domain: true, title: false, passcode: false, end: false });
 
 const WIDTH = 1080;
 const PAD = 80;
@@ -112,9 +114,9 @@ function code(ctx, url, look, withLogo, x, y, side) {
 /**
  * Draw the card. The canvas gets its own size (1080 wide, as tall as needed).
  * @param {HTMLCanvasElement} canvas
- * @param {{url: string, theme: string, options: object, title?: string, passcode?: string}} card
+ * @param {{url: string, theme: string, options: object, title?: string, passcode?: string, closes?: string}} card
  */
-export function drawCard(canvas, { url, theme, options, title = '', passcode = '' }) {
+export function drawCard(canvas, { url, theme, options, title = '', passcode = '', closes = '' }) {
   const look = themeOf(theme);
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const withLogo = opts.logo === null ? look.logo : opts.logo;
@@ -129,16 +131,22 @@ export function drawCard(canvas, { url, theme, options, title = '', passcode = '
   // First decide every block and its height, then size the canvas and draw.
   const blocks = [];
   const gap = (h) => blocks.push({ h });
-  const words = (text, color, weight, from, to) => {
+  const words = (text, color, weight, from, to, box = 0) => {
     const fit = fitLines(text, inner, measure(weight), from, to);
-    blocks.push({ h: fit.lines.length * fit.size * 1.32, draw: (y) => {
+    const tall = fit.lines.length * fit.size * 1.32;
+    blocks.push({ h: box || tall, draw: (y) => {
       ctx.fillStyle = color;
       ctx.font = font(fit.size, weight);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      fit.lines.forEach((line, i) => ctx.fillText(line, WIDTH / 2, y + i * fit.size * 1.32));
+      const top = y + Math.max(0, (box - tall) / 2);
+      fit.lines.forEach((line, i) => ctx.fillText(line, WIDTH / 2, top + i * fit.size * 1.32));
     } });
   };
+  // v1.4.0: the address has the same room whether it is on, off or short, so those switches never change the card's height.
+  const full = fitLines(addressText(url, true), inner, measure(550), 38, 18);
+  const room = full.lines.length * full.size * 1.32;
+  const spare = opts.address ? 0 : (48 + room) / 2;
 
   if (look.band) {
     blocks.push({ h: 210, draw: () => {
@@ -162,6 +170,7 @@ export function drawCard(canvas, { url, theme, options, title = '', passcode = '
     words(title, look.band ? '#111416' : look.head, 650, 48, 30);
     gap(28);
   }
+  gap(spare);
   blocks.push({ h: inner, draw: (y) => {
     code(ctx, url, look, withLogo, PAD, y, inner);
     if (!look.corner) return;
@@ -176,11 +185,16 @@ export function drawCard(canvas, { url, theme, options, title = '', passcode = '
   } });
   if (opts.address) {
     gap(48);
-    words(addressText(url, opts.domain), look.muted, 550, 38, 18);
+    words(addressText(url, opts.domain), look.muted, 550, 38, 18, room);
   }
+  gap(spare);
   if (opts.passcode && passcode) {
     gap(18);
     words(`Passcode: ${passcode}`, look.band ? '#111416' : look.head, 700, 40, 24);
+  }
+  if (opts.end && closes) {
+    gap(18);
+    words(closes, look.muted, 550, 34, 20);
   }
   if (look.foot) {
     gap(24);

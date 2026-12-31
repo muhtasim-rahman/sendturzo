@@ -256,3 +256,13 @@ Admin এখন শুধু `https://sendturzo.web.app/admin/`-এ। প্র
 4. `git add -A`, commit, `git push`।
 
 যাচাই করুন: invite বানিয়ে direct link অন্য browser-এ খুলুন; একটা link-এর QR আসল phone দিয়ে scan করুন (কয়েকটা theme); WhatsApp, Messenger, Gmail button; sender page-এ files sheet drag আর back; send শেষে Install card।
+
+## v1.4.0: deploy করার ধাপ
+1. আগের মতোই project root খালি করে এই zip "Extract here" করুন।
+2. `@ Creator/worker/worker.js` পুরোটা Cloudflare-এর `sendturzo` Worker-এ paste করে **Deploy** দিন (push-এর আগে; নতুন site নতুন route চায়)।
+3. নতুন কোনো variable বা `.env` value লাগবে না। Drive-এর আগের `default-send` folder যেমন আছে থাকবে।
+4. `git add -A`, commit, `git push`। `firebase.json` বদলেছে, তাই CI-র deploy শেষ হওয়া পর্যন্ত অপেক্ষা করুন, তারপর একবার reload দিন।
+
+## v1.4.1 শুরুর আগে
+- `TURNSTILE_SECRET` Cloudflare-এ আছে কিনা দেখে নিন।
+- Push-এর জন্য kickoff brief-এ সাধারণ Web Push অনুমোদন করলে ওপরের FCM ধাপ লাগবে না; তখন দুটো VAPID key Cloudflare-এ বসাতে হবে (build-এর সময় বানানোর tool ও ধাপ দেওয়া হবে)।

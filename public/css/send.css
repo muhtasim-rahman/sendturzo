@@ -332,32 +332,56 @@
 .snd-note strong { font-weight: 650; }
 .snd-held-names { display: block; color: var(--muted); overflow-wrap: anywhere; }
 
-/* ---------- v1.3.4: installing ---------- */
-.snd-getapp { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: left; }
-.snd-getapp-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); }
-.snd-getapp-text { flex: 1 1 180px; min-width: 0; }
-.snd-getapp-text strong { font-size: 14px; }
-.snd-getapp-text p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
-.snd-getapp > .snd-install { margin-left: auto; }
-.snd-install { position: relative; display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 38px; padding: 0 14px 0 6px; overflow: hidden; border: 1.5px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--accent); font: 650 13px/1 var(--font); white-space: nowrap; cursor: pointer; transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out), transform 180ms var(--ease-out); }
-.snd-install-icon { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
-.snd-install-icon > svg { animation: snd-fall 2.8s var(--ease-out) infinite; }
-.snd-install::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent); transition: left 520ms var(--ease-out); pointer-events: none; }
-@media (hover: hover) {
-  .snd-install:hover { transform: translateY(-1px); background: var(--accent); color: var(--on-accent); }
-  .snd-install:hover::after { left: 120%; }
-  .snd-install:hover .snd-install-icon { background: var(--on-accent); color: var(--accent); }
-}
-.snd-install:active { transform: scale(0.97); }
-/* the arrow drops into its circle now and then */
-@keyframes snd-fall { 0%, 62% { transform: translateY(0); opacity: 1; } 74% { transform: translateY(14px); opacity: 0; } 75% { transform: translateY(-14px); opacity: 0; } 90%, 100% { transform: translateY(0); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .snd-install-icon > svg { animation: none; } .snd-install::after { display: none; } }
+/* ---------- installing (v1.4.0): the header's button and the success page's one-row banner, with their own drawings ---------- */
+.snd-install { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px 0 11px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font: 700 13px/1 var(--font); white-space: nowrap; cursor: pointer; transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out), transform 120ms var(--ease-out); }
+.snd-install-icon { width: 18px; height: 18px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.snd-drop { animation: snd-drop 2.8s var(--ease-out) infinite; }
+.snd-tray { transform-box: fill-box; transform-origin: 50% 100%; animation: snd-tray 2.8s var(--ease-out) infinite; }
+@keyframes snd-drop { 0% { transform: translateY(-5px); opacity: 0; } 20% { opacity: 1; } 40% { transform: translateY(0); } 48% { transform: translateY(1.8px); } 58%, 84% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(3px); opacity: 0; } }
+@keyframes snd-tray { 0%, 38% { transform: none; } 48% { transform: scale(1.14, 0.86); } 60%, 100% { transform: none; } }
+@media (hover: hover) { .snd-install:hover { background: var(--accent); color: var(--on-accent); } .snd-install:hover .snd-drop, .snd-install:hover .snd-tray { animation-duration: 1.1s; } }
+.snd-install:active { transform: scale(0.96); }
 
-/* ---------- v1.3.4: the time left on its own line on narrow screens ---------- */
-.snd-page > .snd-count { align-self: center; justify-content: center; width: auto; max-width: calc(100% - 32px); margin: 0 auto 8px; padding: 5px 12px; border-radius: 999px; background: var(--sunken); }
-.snd-page > .snd-count[hidden] { display: none; }
+.snd-getapp { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; align-self: stretch; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: left; }
+.snd-art { width: 52px; height: 39px; overflow: visible; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.snd-art-screen { stroke: var(--muted); fill: var(--surface); }
+.snd-art-screen.is-phone { stroke: var(--ink); }
+.snd-art-line { stroke: var(--muted); }
+.snd-art-tile { fill: var(--accent); transform-box: fill-box; transform-origin: 50% 50%; animation: snd-tile 3.6s var(--ease-out) infinite; }
+.snd-art-mark { stroke: var(--on-accent); transform-box: fill-box; transform-origin: 50% 50%; animation: snd-mark 3.6s var(--ease-out) infinite; }
+.snd-art-tile.is-second { animation-delay: 420ms; }
+@keyframes snd-tile { 0% { transform: translateY(-7px) scale(0.4); opacity: 0; } 14% { transform: translateY(0) scale(1.12); opacity: 1; } 22%, 82% { transform: none; opacity: 1; } 92%, 100% { transform: scale(0.6); opacity: 0; } }
+@keyframes snd-mark { 0%, 10% { opacity: 0; } 22%, 82% { opacity: 1; } 90%, 100% { opacity: 0; } }
+.snd-getapp-text { min-width: 0; }
+.snd-getapp-text strong { display: block; font-size: 14px; line-height: 1.35; }
+.snd-getapp-text p { margin: 1px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.snd-getapp-go { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 700 13px/1 var(--font); white-space: nowrap; cursor: pointer; transition: transform 120ms var(--ease-out); }
+.snd-getapp-go:active { transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) { .snd-drop, .snd-tray, .snd-art-tile, .snd-art-mark { animation: none; } }
+.snd-steps { display: grid; gap: 10px; margin: 0 0 12px; padding-left: 22px; line-height: 1.5; }
+
+/* ---------- the time left at the bottom of a narrow screen (v1.4.0), or in the header ---------- */
+.snd-footer > .snd-count { justify-content: center; width: auto; max-width: 100%; margin: 0 0 6px; padding: 5px 12px; border-radius: 999px; background: var(--sunken); }
+.snd-footer > .snd-count[hidden] { display: none; }
 
 /* ---------- v1.3.4: sliding between previews ---------- */
 .snd-preview { overflow: hidden; }
 .snd-preview-stage { transition: transform 160ms var(--ease-out); }
 .snd-preview-stage.is-swiping { transition: none; }
+
+/* ---------- the owner's photo or video (v1.4.0) ---------- */
+.snd-media-chip { display: inline-flex; align-items: center; align-self: center; gap: 7px; min-height: 36px; margin: 0 auto 10px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: 600 13px/1 var(--font); cursor: pointer; }
+.snd-media-chip[hidden] { display: none; }
+.snd-media-chip svg { color: var(--accent); }
+.snd-media { display: grid; gap: 12px; }
+.snd-media-box { display: grid; place-items: center; min-width: 0; overflow: hidden; border-radius: 14px; background: var(--sunken); }
+.snd-media-img, .snd-media-video { display: block; max-width: 100%; max-height: min(62vh, 620px); max-height: min(62dvh, 620px); }
+.snd-media-video { width: 100%; background: #000; }
+.snd-media-frame { display: block; width: 100%; border: 0; aspect-ratio: 16 / 9; }
+.snd-media-frame.is-drive { aspect-ratio: 4 / 3; max-height: 62dvh; }
+.snd-media-frame.is-portrait { width: auto; height: min(62dvh, 620px); max-width: 100%; aspect-ratio: 9 / 16; }
+.snd-media-failed { margin: 0; padding: 28px 16px; color: var(--muted); text-align: center; }
+.snd-media-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.snd-media-actions > * { flex: 1 1 140px; min-height: 46px; justify-content: center; text-decoration: none; }
+.snd-media-hint { margin: 0; color: var(--muted); font-size: 12px; text-align: center; }
+@media (min-width: 640px) { .ui-sheet.snd-media-sheet { width: min(92vw, 640px); } }

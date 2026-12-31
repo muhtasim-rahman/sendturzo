@@ -23,6 +23,6 @@ export async function chooseAgain(ctx, api, name) {
       ...items.map(({ account, folder }) => option('folder', folderTitle(folder, t('admin.drive.unnamed')), accountName(account, t('admin.drive.account')), { folder: folder.id, account: account.id })),
     ].filter(Boolean);
     const body = el('div', {}, el('p', { class: 'adm-text', text: t(choices.length ? 'admin.folder.goneText' : 'admin.folder.goneNone', { name }) }), el('ul', { class: 'adm-menu' }, choices));
-    const sheet = openSheet({ title: t('admin.folder.goneTitle'), body, closeLabel: t('common.close'), onClose: () => resolve(picked) });
+    const sheet = openSheet({ title: t('admin.folder.goneTitle'), body, closeLabel: t('common.close'), anchor: true, onClose: () => resolve(picked) });
   });
 }

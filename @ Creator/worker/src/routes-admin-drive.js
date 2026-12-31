@@ -23,11 +23,10 @@ import { HttpError, bad, tooMany } from './respond.js';
 import { log } from './log.js';
 import { openToken, sealToken } from './token-crypto.js';
 import { consentUrl, exchangeCode, missingDriveConfig, redirectUri, revokeToken } from './drive-oauth.js';
-import { FOLDER_ID, createFolder, driveAccess, ensureChildFolder, findChildFolder, folderNameOk, folderPath, forgetAccess, listFolders, readFolder, driveAbout } from './drive-api.js';
-import { accountIds, adoptLinks, allLinks, driveState, linksIn, linksOf } from './drive-accounts.js';
+import { FOLDER_ID, createFolder, driveAccess, findChildFolder, folderNameOk, folderPath, forgetAccess, listFolders, readFolder, driveAbout } from './drive-api.js';
+import { accountIds, adoptLinks, allLinks, driveState, followers, linksIn, linksOf, pinFollowers } from './drive-accounts.js';
 import { ACCOUNT_PATTERN } from './links.js';
 
-export const DEFAULT_SEND_FOLDER = 'default-send';
 const MAX_FOLDERS = 30;
 const burst = (ctx) => {
   const hit = memoryHit('drive', ctx.ip, POLICY.burst.drive, 60, ctx.nowSec());
@@ -44,7 +43,7 @@ async function accountView(ctx, id, record, cfg, folders, links) {
   const out = { id, email: typeof record.em === 'string' ? record.em : '', name: typeof record.nm === 'string' ? record.nm : '', photo: cleanPhoto(record.ph), isDefault: id === cfg.a, inUse: linksOf(links, id, cfg.a, now), folders: [] };
   out.folders = Object.entries(folders || {})
     .filter(([fid, f]) => FOLDER_ID.test(fid) && f && typeof f === 'object')
-    .map(([fid, f]) => ({ id: fid, name: f.n || '', label: f.l || '', path: f.p || '', added: f.c || 0, isDefault: id === cfg.a && fid === cfg.f, inUse: linksIn(links, id, fid, cfg.a, now) }))
+    .map(([fid, f]) => ({ id: fid, name: f.n || '', label: f.l || '', path: f.p || '', added: f.c || 0, isDefault: id === cfg.a && fid === cfg.f, inUse: linksIn(links, id, fid, cfg.a, now) + (id === cfg.a && fid === cfg.f ? followers(links, now) : 0) }))
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.added - b.added);
   try {
     const token = await driveAccess(ctx, id, record);
@@ -90,7 +89,7 @@ async function status(ctx) {
   out.accounts.sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
   const main = out.accounts.find((a) => a.isDefault) || {};
   out.email = main.email || '';
-  out.folder = cfg.f && cfg.d ? { id: cfg.f, name: cfg.fn || '' } : null;
+  out.folder = cfg.f ? { id: cfg.f, name: cfg.fn || '' } : null;
   if (main.quota) out.quota = main.quota;
   if (main.reconnect) out.reconnect = true;
   if (main.unavailable) out.unavailable = true;
@@ -136,10 +135,10 @@ async function callback(ctx) {
   if (keepDefault) await adoptLinks(db, previous.a); // a second account: the default stays, older links are tied to it
   else {
     const patch = { a: id };
-    if (previous.a && previous.a !== id) Object.assign(patch, { f: null, fn: null, d: null }); // folders belong to an account that is gone
+    if (previous.a && previous.a !== id) Object.assign(patch, { f: null, fn: null, d: null }); // the default folder belonged to an account that is gone
     // v1.3.4: a disconnected default account comes back with the default folder it had.
     const memory = previous.a === id && previous.f ? null : await db.get(`drvmem/${id}`);
-    if (memory?.f && memory.d) Object.assign(patch, { f: memory.f, fn: memory.fn || '', d: memory.d });
+    if (memory?.f) Object.assign(patch, { f: memory.f, fn: memory.fn || '' });
     await db.patch('cfg/drive', patch);
     await db.remove(`drvmem/${id}`);
   }
@@ -187,7 +186,8 @@ async function disconnect(ctx) {
   const defaultId = cfg.a || account.id;
   const count = linksOf(await allLinks(db), account.id, defaultId, ctx.nowSec());
   if (count) throw new HttpError(409, 'account_in_use', { count });
-  if (account.id === defaultId && (await accountIds(db)).length > 1) throw new HttpError(409, 'account_is_default');
+  // v1.4.0: only an account that holds the default folder has to hand it over first.
+  if (cfg.f && account.id === defaultId && (await accountIds(db)).length > 1) throw new HttpError(409, 'account_is_default');
   const refresh = await openToken(ctx.env.TOKEN_KEY || '', account.record.rt, `drv:${account.id}`);
   if (refresh) await revokeToken(ctx, refresh);
   forgetAccess(account.id);
@@ -195,7 +195,7 @@ async function disconnect(ctx) {
   // archive and the Bin keep naming this account, so they are written down as such before the default can change.
   if (account.id === defaultId) {
     await adoptLinks(db, account.id);
-    if (cfg.f && cfg.d) await db.put(`drvmem/${account.id}`, { f: cfg.f, fn: cfg.fn || '', d: cfg.d });
+    if (cfg.f) await db.put(`drvmem/${account.id}`, { f: cfg.f, fn: cfg.fn || '' });
   }
   await db.remove(`drv/${account.id}`);
   if (account.id === defaultId) await db.remove('cfg/drive');
@@ -213,18 +213,17 @@ async function picker(ctx) {
   return { ok: true, token, apiKey: ctx.env.PICKER_API_KEY, appId: String(ctx.env.GOOGLE_CLIENT_ID).split('-')[0], startIn: !want && FOLDER_ID.test(String(ctx.env.DEFAULT_FOLDER_ID || '')) ? ctx.env.DEFAULT_FOLDER_ID : '' };
 }
 
-/** Make `folder` the default: `default-send` is made inside it, and older links are tied to the account they used until now. */
-async function makeDefault(ctx, accountId, token, folder) {
+/** Make `folder` the default; older links with their own folder are tied to the account they used until now. */
+async function makeDefault(ctx, accountId, folder) {
   const db = ctx.db();
   const { cfg } = await driveState(db);
   if (cfg.a && cfg.a !== accountId) await adoptLinks(db, cfg.a);
-  const inside = await ensureChildFolder(ctx, accountId, token, DEFAULT_SEND_FOLDER, folder.id);
-  await db.patch('cfg/drive', { a: accountId, f: folder.id, fn: folder.name, d: inside.id });
+  await db.patch('cfg/drive', { a: accountId, f: folder.id, fn: folder.name, d: null });
 }
 
 /**
- * Put a folder on the account's list (or refresh its name and path), and make it the default when asked to, or when there is no
- * default yet. @returns {Promise<{id: string, name: string}>}
+ * Put a folder on the account's list (or refresh its name and path), and make it the default only when asked to (v1.4.0: there need
+ * not be a default). @returns {Promise<{id: string, name: string}>}
  */
 async function keepFolder(ctx, accountId, token, folder, wanted) {
   const db = ctx.db();
@@ -233,8 +232,7 @@ async function keepFolder(ctx, accountId, token, folder, wanted) {
   const before = list[folder.id] || {};
   await db.remove(`folx/${accountId}/${folder.id}`);
   await db.put(`fol/${accountId}/${folder.id}`, { n: folder.name, l: before.l || '', p: (await folderPath(ctx, accountId, token, folder.id)) || before.p || '', c: before.c || ctx.nowSec() });
-  const { cfg } = await driveState(db);
-  if (wanted === true || (wanted !== false && !(cfg.f && cfg.d))) await makeDefault(ctx, accountId, token, folder);
+  if (wanted === true) await makeDefault(ctx, accountId, folder);
   return { id: folder.id, name: folder.name };
 }
 
@@ -288,7 +286,31 @@ async function labelFolder(ctx) {
   return { ok: true };
 }
 
-/** Take a folder off the list; nothing changes in Drive. v1.3.4: the default folder and a folder an active link uses stay. */
+/** v1.4.0: the full place of a folder picked for \"New folder\", as far as the app may read it. */
+async function pathOf(ctx) {
+  burst(ctx);
+  needDrive(ctx);
+  const body = await readJson(ctx.request, 256);
+  if (!body || !isText(body.id, 10, 100, FOLDER_ID)) throw bad();
+  const want = accountOf(body);
+  await requireAdmin(ctx);
+  const { account, token } = await accountToken(ctx, want);
+  return { ok: true, path: await folderPath(ctx, account.id, token, body.id) };
+}
+
+/** v1.4.0: no default folder any more. Links that followed it keep sending into it, now as their own folder. */
+async function clearDefault(ctx) {
+  burst(ctx);
+  await requireAdmin(ctx);
+  const db = ctx.db();
+  const { cfg } = await driveState(db);
+  if (!cfg.f) return { ok: true, moved: 0 };
+  const moved = await pinFollowers(db, cfg);
+  await db.patch('cfg/drive', { f: null, fn: null, d: null });
+  return { ok: true, moved };
+}
+
+/** Take a folder off the list; nothing changes in Drive. A folder an active link uses stays (also as the default, v1.4.0). */
 async function removeFolder(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 512);
@@ -296,9 +318,14 @@ async function removeFolder(ctx) {
   await requireAdmin(ctx);
   const db = ctx.db();
   const { cfg } = await driveState(db);
-  if (cfg.a === body.account && cfg.f === body.id) throw new HttpError(409, 'folder_is_default');
-  const count = linksIn(await allLinks(db), body.account, body.id, cfg.a, ctx.nowSec());
+  const isDefault = cfg.a === body.account && cfg.f === body.id;
+  const links = await allLinks(db);
+  const count = linksIn(links, body.account, body.id, cfg.a, ctx.nowSec()) + (isDefault ? followers(links, ctx.nowSec()) : 0);
   if (count) throw new HttpError(409, 'folder_in_use', { count });
+  if (isDefault) {
+    await pinFollowers(db, cfg); // archived and binned links: they will be asked for a folder when they come back
+    await db.patch('cfg/drive', { f: null, fn: null, d: null });
+  }
   await db.remove(`fol/${body.account}/${body.id}`);
   await db.put(`folx/${body.account}/${body.id}`, ctx.nowSec()); // remembered: an old link may not quietly come back into it
   return { ok: true };
@@ -324,6 +351,8 @@ export const adminDriveRoutes = {
   '/admin/drive/folder': { methods: ['POST'], origin: true, run: adminOnly(chooseFolder) },
   '/admin/drive/folder/label': { methods: ['POST'], origin: true, run: adminOnly(labelFolder) },
   '/admin/drive/folder/remove': { methods: ['POST'], origin: true, run: adminOnly(removeFolder) },
+  '/admin/drive/folder/undefault': { methods: ['POST'], origin: true, run: adminOnly(clearDefault) },
+  '/admin/drive/path': { methods: ['POST'], origin: true, run: adminOnly(pathOf) },
   '/admin/drive/newfolder': { methods: ['POST'], origin: true, run: adminOnly(newFolder) },
   '/admin/drive/folders': { methods: ['POST'], origin: true, run: adminOnly(folders) },
 };

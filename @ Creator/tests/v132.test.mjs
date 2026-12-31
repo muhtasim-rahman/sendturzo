@@ -198,7 +198,8 @@ test('several accounts: folders per account, a link keeps its own, an account in
   assert.equal(world.rtdb.getAt('cfg/drive/a'), first, 'adding a folder does not move the default');
   assert.equal((await world.admin('/admin/drive/folder/label', { account: second, id: made.id, label: 'Client files' })).status, 200);
   assert.equal(world.rtdb.getAt(`fol/${second}/${made.id}/l`), 'Client files');
-  assert.equal((await world.admin('/admin/drive/folder/remove', { account: first, id: MAIN_FOLDER })).body.error, 'folder_is_default');
+  // v1.4.0: the default folder may be removed; here active links follow it, so it is held like any folder in use.
+  assert.equal((await world.admin('/admin/drive/folder/remove', { account: first, id: MAIN_FOLDER })).body.error, 'folder_in_use');
 
   const other = await make(world, { folder: made.id, account: second });
   assert.equal(other.account, second);

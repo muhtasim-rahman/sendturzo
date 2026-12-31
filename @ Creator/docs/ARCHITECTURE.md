@@ -206,3 +206,10 @@ Refusals that a page acts on: 409 `closed` with `state`; 400 `too_large`, `too_m
 - **Locks** (`lockout.js`): `LOCK_SECONDS`, `FREE_ATTEMPTS` 5, `SOFT_FREE` 10, `ATTEMPT_LIFE_SEC` 6 h.
 - **Variable**: `DRIVE_ANY_ACCOUNT` is no longer read.
 - **Site modules**: `core/page-back.js`, `core/sheet-drag.js`, `core/corner.js`, `pages/doc.js`, `admin/{copy,select-box,qr-card,invites,folder-again}.js`, `send/{swipe,install-card}.js`, `css/admin-share.css`.
+
+## v1.4.0 additions (2026-12-31)
+- **Routes**: `POST /admin/links/media` `{url}` → `{media, shared}`; `POST /link/media` `{code, pass}` → `{media}`; `POST /admin/drive/folder/undefault` → `{moved}`; `POST /admin/drive/path` `{id, account?}` → `{path}`.
+- **Data**: `lnk/<code>/mm` = `{u, k, s, p?}` (`k`: img, vid, yt, drive, vimeo, link). `cfg/drive` = `{a, f?, fn?}`; `d` is gone. Links with `f` empty follow the default; with no default such a link cannot be created or reopened.
+- **Public view**: `media` only when the link is ready; `{locked: true}` on a passcode link.
+- **Popups** (`core/ui.js`): `openSheet({anchor})` and every `confirmSheet` are cards placed by `core/anchor.js` beside the last tapped control.
+- **Install**: `core/install-boot.js` (plain script in `<head>`) keeps `beforeinstallprompt`; `send/install-card.js` decides button, banner and steps. Manifest has `id` and `related_applications`.

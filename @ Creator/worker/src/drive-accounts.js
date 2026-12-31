@@ -1,8 +1,9 @@
 /*
  * Purpose: the Drive accounts and their folder lists as they are stored, and the few questions other routes ask about them.
  * Added: v1.3.2 (driveState came from routes-admin-drive.js)
- * Notes: `drv/<account>` = the sealed refresh token and masked address. `cfg/drive` = the default folder (`a` account, `f`/`fn` folder,
- *   `d` its default-send folder). `fol/<account>/<folder>` = {n name, l the owner's label, p path as far as readable, c added}. A link
+ * Notes: `drv/<account>` = the sealed refresh token and masked address. `cfg/drive` = the preferred account `a` and, when the owner
+ *   chose one, the default folder `f`/`fn` (v1.4.0: optional, 0 or 1; the old `d` default-send folder is no longer made or used, and
+ *   a link on the default folder sends straight into it). `fol/<account>/<folder>` = {n name, l the owner's label, p path as far as readable, c added}. A link
  *   with its own folder remembers the account in `da`; links saved before v1.3.2 have none and belonged to the only account there was,
  *   which `adoptLinks` writes down before the default can move.
  */
@@ -27,8 +28,34 @@ export async function allLinks(db) {
   return [...Object.entries(live || {}).map(([code, link]) => ({ code, link, path: `lnk/${code}` })), ...Object.entries(bin || {}).map(([id, v]) => ({ code: v && v.c, link: v && v.l, path: `bin/${id}/l` }))].filter((x) => x.link && typeof x.link === 'object');
 }
 
+/**
+ * The same values on many links, as one update of `lnk` and one of `bin`: a Worker request may make only a limited number of calls
+ * (v1.4.0; one call per link would pass that limit with a few dozen links).
+ */
+async function writeLinks(db, links, values) {
+  const nodes = {};
+  for (const { path } of links) {
+    const [node, ...rest] = path.split('/');
+    for (const [key, value] of Object.entries(values)) (nodes[node] ||= {})[`${rest.join('/')}/${key}`] = value;
+  }
+  for (const [node, update] of Object.entries(nodes)) await db.patch(node, update);
+}
+
 /** v1.3.4: a link counts as active until it is archived, binned or its time has ended. Only these hold on to a folder. */
 export const isActive = (link, now) => link.s !== 'r' && link.e > now;
+/** v1.4.0: how many active links follow the default folder (they have none of their own). */
+export const followers = (links, now) => links.filter(({ link, path }) => path.startsWith('lnk/') && isActive(link, now) && !link.f).length;
+
+/**
+ * v1.4.0: before the default folder is taken away, every link that follows it (live, archived or binned) is given that folder as its
+ * own, so nothing changes for it. @returns {Promise<number>} how many were written
+ */
+export async function pinFollowers(db, cfg) {
+  if (!cfg.f || !ACCOUNT_PATTERN.test(String(cfg.a || ''))) return 0;
+  const following = (await allLinks(db)).filter(({ link }) => !link.f);
+  await writeLinks(db, following, { f: cfg.f, fn: cfg.fn || '', da: cfg.a });
+  return following.length;
+}
 const holds = (now, accountId, defaultId) => ({ link, path }) => path.startsWith('lnk/') && isActive(link, now) && Boolean(link.f) && (link.da || defaultId) === accountId;
 
 /** How many active links keep their own folder in this account, or in one folder of it. */
@@ -45,7 +72,7 @@ export async function folderChecker(ctx) {
   const [cfg, records, removed] = await Promise.all([db.get('cfg/drive'), db.get('drv'), db.get('folx')]);
   const seen = new Map();
   return async (link) => {
-    if (!link.f) return false; // it follows the default folder
+    if (!link.f) return !cfg?.f; // it follows the default folder, which may not exist (v1.4.0)
     const id = link.da || cfg?.a || '';
     const record = ACCOUNT_PATTERN.test(id) ? records?.[id] : null;
     if (!record || removed?.[id]?.[link.f]) return true;
@@ -58,6 +85,7 @@ export async function folderChecker(ctx) {
 /** Give a link its own folder (checked in Drive) or, with `''`, put it back on the default folder. Changes `link` only. */
 export async function setLinkFolder(ctx, link, folderId, accountWanted = '') {
   if (folderId === '') {
+    if (!((await ctx.db().get('cfg/drive')) || {}).f) throw new HttpError(409, 'folder_required');
     link.f = '';
     link.fn = '';
     link.da = '';
@@ -78,5 +106,5 @@ export async function setLinkFolder(ctx, link, folderId, accountWanted = '') {
 /** Write down the account of older links that have their own folder, before the default account changes. */
 export async function adoptLinks(db, accountId) {
   if (!ACCOUNT_PATTERN.test(String(accountId || ''))) return;
-  for (const { link, path } of await allLinks(db)) if (link.f && !link.da) await db.put(`${path}/da`, accountId);
+  await writeLinks(db, (await allLinks(db)).filter(({ link }) => link.f && !link.da), { da: accountId });
 }

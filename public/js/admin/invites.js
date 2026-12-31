@@ -3,7 +3,8 @@
  *   are still waiting, each of which can be revoked.
  * Added: v1.3.4 (the popup was in people.js)
  * Notes: the code and the direct link are shown once, when made: the Worker keeps no readable copy, so the list names a code by its last
- *   four characters. The direct link puts the code after `#`, which browsers never send to a server.
+ *   four characters. The direct link puts the code after `#`, which browsers never send to a server. v1.4.0: the popup says so as a
+ *   warning, asks before closing when nothing was copied, and has two columns on a wide screen.
  */
 import { el, fill, openSheet, confirmSheet, toast, announce } from '../core/ui.js';
 import { icon } from '../core/icons.js';
@@ -94,14 +95,26 @@ export function mountInvites(ctx, host, { callAdmin }) {
   function show(res) {
     const body = el(
       'div',
-      { class: 'adm-invite' },
-      el('p', { class: 'adm-text', text: t('admin.invite.text') }),
-      el('p', { class: 'adm-code', text: res.code }),
-      el('p', { class: 'adm-muted', text: t('admin.invite.expiresIn', { time: words(ttl) }) }),
-      el('div', { class: 'ui-actions' }, copyButton(ctx, res.code, { label: t('admin.invite.copyCode'), text: t('common.copy'), className: 'ui-btn ui-btn-primary' })),
-      addresses(res),
+      { class: 'adm-invsheet' },
+      el('p', { class: 'adm-invwarn', role: 'note' }, icon('triangle-exclamation', { size: 18 }), el('span', {}, el('strong', { text: t('admin.invite.onceTitle') }), ' ', t('admin.invite.onceText'))),
+      el(
+        'div',
+        { class: 'adm-invite' },
+        el('p', { class: 'adm-text', text: t('admin.invite.text') }),
+        el('p', { class: 'adm-code', text: res.code }),
+        el('p', { class: 'adm-muted', text: t('admin.invite.expiresIn', { time: words(ttl) }) }),
+        el('div', { class: 'ui-actions' }, copyButton(ctx, res.code, { label: t('admin.invite.copyCode'), text: t('common.copy'), className: 'ui-btn ui-btn-primary' })),
+      ),
+      el('div', { class: 'adm-invlinks' }, addresses(res)),
     );
-    openSheet({ title: t('admin.invite.title'), body, closeLabel: t('common.close') });
+    // Any copy button, or copying the text by hand, counts; without that, closing asks first (the code cannot come back).
+    let copied = false;
+    body.addEventListener('copy', () => { copied = true; });
+    body.addEventListener('click', (event) => {
+      if (event.target.closest('button')) copied = true;
+    });
+    const dirty = () => !copied && { title: t('admin.invite.closeTitle'), text: t('admin.invite.closeText'), confirmLabel: t('admin.invite.closeAnyway'), cancelLabel: t('admin.invite.closeStay') };
+    openSheet({ title: t('admin.invite.title'), body, closeLabel: t('common.close'), className: 'adm-invite-sheet', dirty });
   }
 
   const make = el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: async () => {

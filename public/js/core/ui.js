@@ -14,6 +14,9 @@ import { log } from './log.js';
 import { nav } from './nav.js';
 import { dropLayer, pushLayer, resetLayers } from './page-back.js';
 import { enableSheetDrag } from './sheet-drag.js';
+import { holdBeside, tappedRect, trackTaps } from './anchor.js';
+
+if (typeof document !== 'undefined') trackTaps();
 
 /** el('button', { class: 'ui-btn', type: 'button', on: { click: fn } }, icon('plus'), 'Add') */
 export function el(tag, props = {}, ...children) {
@@ -121,23 +124,26 @@ export function toast(text, { actionLabel, onAction, ms = 0 } = {}) {
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /**
- * A bottom sheet on a phone, a centred dialog on a wide screen. Esc, the backdrop, the close button, a downward drag and the
+ * A bottom sheet on a phone, a centred dialog on a wide screen (v1.4.0: or, with `anchor`, a compact card beside a button). Esc, the backdrop, the close button, a downward drag and the
  * browser's back button close it. `dirty` (optional) says that closing would lose typed work: the panel then asks first.
  * @param {{title: string, body: Node, closeLabel: string, onClose?: () => void, dirty?: () => boolean}} options
  * @returns {{close: () => void, element: HTMLElement}}
  */
-export function openSheet({ title, body, closeLabel, onClose, dirty, className = '' }) {
+export function openSheet({ title, body, closeLabel, onClose, dirty, className = '', anchor = false }) {
+  // v1.4.0: `anchor` (true: the control just tapped) makes it a compact card beside that control instead of a sheet or a dialog.
+  const at = anchor === true ? tappedRect() : anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor || null;
+  let letGo = null;
   const opener = document.activeElement;
   const app = document.getElementById('app');
   const titleId = `sheet-title-${Math.random().toString(36).slice(2, 8)}`;
   const panel = el(
     'div',
-    { class: `ui-sheet ${className}`.trim(), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+    { class: `ui-sheet ${anchor ? 'is-pop' : ''} ${className}`.replace(/\s+/g, ' ').trim(), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
     el('div', { class: 'ui-sheet-grip', 'aria-hidden': 'true' }, el('span')),
     el('div', { class: 'ui-sheet-head' }, el('h2', { id: titleId, class: 'ui-sheet-title', text: title }), el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': closeLabel, on: { click: () => close() } }, icon('xmark'))),
     el('div', { class: 'ui-sheet-body' }, body),
   );
-  const backdrop = el('div', { class: 'ui-sheet-backdrop' }, panel);
+  const backdrop = el('div', { class: anchor ? 'ui-sheet-backdrop is-anchored' : 'ui-sheet-backdrop' }, panel);
   let closed = false;
   let layer = null;
   let pageLayer = null;
@@ -147,6 +153,7 @@ export function openSheet({ title, body, closeLabel, onClose, dirty, className =
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey, true);
+    letGo?.();
     backdrop.remove();
     if (!document.querySelector('.ui-sheet-backdrop')) app?.removeAttribute('inert'); // another sheet may still be open underneath
     if (opener && typeof opener.focus === 'function') opener.focus();
@@ -191,10 +198,11 @@ export function openSheet({ title, body, closeLabel, onClose, dirty, className =
     if (pressed && event.target === backdrop) close();
     pressed = false;
   });
-  enableSheetDrag(panel, close);
+  if (!anchor) enableSheetDrag(panel, close);
   document.addEventListener('keydown', onKey, true);
   app?.setAttribute('inert', '');
   document.body.append(backdrop);
+  if (anchor) letGo = holdBeside(panel, at);
   layer = nav.push({ kind: 'sheet', onPop: finish, dirty });
   if (!layer) pageLayer = pushLayer(finish); // pages without the panel's navigation: back still closes the popup first
   (panel.querySelector('[data-autofocus]') || panel.querySelector(FOCUSABLE))?.focus();
@@ -216,7 +224,7 @@ export function confirmSheet({ title, text, confirmLabel, cancelLabel, closeLabe
         el('button', { class: danger ? 'ui-btn ui-btn-danger' : 'ui-btn ui-btn-primary', type: 'button', on: { click: () => { answer = true; sheet.close(); } } }, confirmLabel),
       ),
     );
-    const sheet = openSheet({ title, body, closeLabel, onClose: () => resolve(answer) });
+    const sheet = openSheet({ title, body, closeLabel, className: 'is-confirm', anchor: true, onClose: () => resolve(answer) });
   });
 }
 

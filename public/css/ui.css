@@ -150,3 +150,22 @@ html.has-sb::-webkit-scrollbar { display: none; width: 0; height: 0; }
 @media (hover: none), (pointer: coarse) {
   html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent; }
 }
+
+/* v1.4.0: compact cards beside the button that asked (confirmations, small menus, quick choices). No second dimming, never centred. */
+.ui-sheet-backdrop.is-anchored { display: block; background: transparent; animation: none; }
+.ui-sheet.is-pop { position: fixed; width: min(312px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 14px; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.24), 0 2px 8px rgba(0, 0, 0, 0.1); animation: ui-pop 150ms var(--ease-out) backwards; }
+.ui-sheet.is-pop .ui-sheet-grip { display: none; }
+.ui-sheet.is-pop .ui-sheet-head { margin-bottom: 6px; }
+.ui-sheet.is-pop .ui-sheet-title { font-size: 15.5px; overflow-wrap: anywhere; }
+.ui-sheet.is-pop .ui-sheet-head .ui-iconbtn { width: 30px; height: 30px; min-width: 30px; min-height: 30px; margin: -4px -4px -4px 0; }
+.ui-sheet.is-confirm .ui-sheet-head .ui-iconbtn { display: none; }
+.ui-sheet.is-confirm .ui-confirm { gap: 12px; }
+.ui-sheet.is-confirm .ui-confirm-text { font-size: 13.5px; line-height: 1.5; }
+.ui-sheet.is-confirm .ui-actions { justify-content: flex-end; }
+.ui-sheet.is-confirm .ui-btn { min-height: 38px; padding-inline: 14px; }
+@keyframes ui-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+/* One popup at a time to the eye: a sheet that opens over another (the date picker) takes its place until it closes. */
+.ui-sheet-backdrop:has(~ .ui-sheet-backdrop:not(.is-anchored)) { background: transparent; }
+.ui-sheet-backdrop:has(~ .ui-sheet-backdrop:not(.is-anchored)) > .ui-sheet { visibility: hidden; }
+/* v1.4.0: a phone sheet with nothing to scroll: vertical swipes belong to the drag (sideways strips still scroll). */
+@media (max-width: 639px) { .ui-sheet.is-still:not(.is-pop) { touch-action: pan-x pinch-zoom; } }

@@ -409,6 +409,10 @@ export const CONNECT_ONLY_HOSTS = { '/send{,/**}': ['https://www.googleapis.com'
 export const INLINE_STYLE_PATHS = ['/admin{,/**}'];
 /** v1.2.0: frames the Google Picker opens (not scripts), allowed on the admin path only. */
 export const PICKER_FRAME_ORIGINS = ['https://docs.google.com', 'https://content.googleapis.com'];
+/** v1.4.0: the players a link's video may use, frames on the sender's path only. Pictures and video files may come from any https
+ *  host there (`img-src`/`media-src https:`), because the owner pastes addresses of any image host. */
+export const MEDIA_PATH = '/send{,/**}';
+export const MEDIA_FRAME_ORIGINS = ['https://www.youtube-nocookie.com', 'https://drive.google.com', 'https://player.vimeo.com'];
 /** v1.3.3 (RULES A23): Google profile photos of admins and Drive accounts, images only, on the admin path only. */
 export const ADMIN_IMAGE_ORIGINS = ['https://lh3.googleusercontent.com'];
 
@@ -424,11 +428,14 @@ export function checkThirdPartyPaths(headerRules, apiOrigin) {
       if (h.key.toLowerCase() !== 'content-security-policy') continue;
       for (const [directive, tokens] of parseCsp(h.value)) {
         for (const token of tokens) {
+          // v1.4.0: "any https host" is for pictures and video on the sender's page and nowhere else.
+          if (token === 'https:' && !(rule.source === MEDIA_PATH && (directive === 'img-src' || directive === 'media-src'))) issues.push(`${rule.source}: CSP ${directive} allows any https host (only ${MEDIA_PATH} pictures and video may)`);
           if (!/^https:\/\//.test(token)) continue;
           let origin = '';
           try { origin = new URL(token).origin; } catch { origin = token; }
           if (origin === apiOrigin) continue;
           if (!catchAll && directive === 'connect-src' && CONNECT_ONLY_HOSTS[rule.source]?.includes(origin)) continue;
+          if (rule.source === MEDIA_PATH && directive === 'frame-src' && MEDIA_FRAME_ORIGINS.includes(origin)) continue;
           if (catchAll) issues.push(`${rule.source}: global CSP ${directive} names the third-party host ${origin} (D-22)`);
           else if (!THIRD_PARTY_PATHS.includes(rule.source)) issues.push(`${rule.source}: only ${THIRD_PARTY_PATHS.join(', ')} may add third-party hosts, found ${origin} (D-22)`);
           else if (!ALLOWED_SCRIPT_ORIGINS.includes(origin) && !PICKER_FRAME_ORIGINS.includes(origin) && !(directive === 'img-src' && ADMIN_IMAGE_ORIGINS.includes(origin))) issues.push(`${rule.source}: ${origin} is not on the host allow-list (R1)`);

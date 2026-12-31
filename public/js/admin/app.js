@@ -228,7 +228,8 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   nav.init({
     homeUrl: adminPath('links'),
     onExitHint: () => toast(t('admin.nav.exitHint'), { ms: 2400 }),
-    confirmLeave: () => confirmSheet({ title: t('admin.leave.title'), text: t('admin.leave.text'), confirmLabel: t('admin.leave.discard'), cancelLabel: t('admin.leave.keep'), closeLabel: t('common.close'), danger: true }),
+    // v1.4.0: a popup may bring its own words (the invite popup does).
+    confirmLeave: (ask) => confirmSheet({ title: t('admin.leave.title'), text: t('admin.leave.text'), confirmLabel: t('admin.leave.discard'), cancelLabel: t('admin.leave.keep'), closeLabel: t('common.close'), danger: true, ...(ask && typeof ask === 'object' ? ask : {}) }),
   });
   go(drive ? 'drive' : first ? 'account' : start.view);
   if (drive) toast(t(`admin.drive.result.${drive}`), { ms: 5000 });

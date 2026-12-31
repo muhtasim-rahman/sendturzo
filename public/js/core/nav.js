@@ -85,7 +85,8 @@ export function createNav(env) {
       }
     }
   };
-  const dirtyAmong = (list) => list.some((l) => typeof l.dirty === 'function' && l.dirty());
+  /** v1.4.0: the answer of the top-most unsaved layer: `true`, or the words its question should use. */
+  const dirtyAmong = (list) => [...list].reverse().reduce((found, l) => found || (typeof l.dirty === 'function' && l.dirty()), false);
 
   /* ---------- the browser's own back and forward ---------- */
   function onPopState(event) {
@@ -113,10 +114,11 @@ export function createNav(env) {
 
   async function backTo(target) {
     const removing = layers.filter((l) => l.depth > target);
-    if (dirtyAmong(removing)) {
+    const unsaved = dirtyAmong(removing);
+    if (unsaved) {
       // Put the entry back first (nothing has changed on screen), then ask.
       enqueue({ type: 'push', state: { nav: current, ep: epoch }, url: topUrl() });
-      const ok = await hooks.confirmLeave();
+      const ok = await hooks.confirmLeave(unsaved);
       if (!ok) return;
       const still = layers.filter((l) => l.depth > target);
       closeLayers(still);
@@ -201,8 +203,9 @@ export function createNav(env) {
     async dismiss(layer, { force = false } = {}) {
       if (!active || !layers.includes(layer)) return true;
       const removing = layers.filter((l) => l.depth >= layer.depth);
-      if (!force && dirtyAmong(removing)) {
-        const ok = await hooks.confirmLeave();
+      const unsaved = !force && dirtyAmong(removing);
+      if (unsaved) {
+        const ok = await hooks.confirmLeave(unsaved);
         if (!ok) return false;
       }
       const still = layers.filter((l) => l.depth >= layer.depth);

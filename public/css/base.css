@@ -94,10 +94,13 @@ a { color: var(--accent); text-underline-offset: 3px; }
 }
 
 /* v1.3.3: while a popup is open (core/scroll-lock.js) the page behind does not scroll, and a popup's own scroll stops at its end. */
-html.is-locked, html.is-locked body { overflow: hidden; }
-html.is-locked { overscroll-behavior: none; }
+/* v1.4.0: only the root is locked. Locking body too made it a scroll box of its own, and every sticky bar jumped away. */
+html.is-locked { overflow: hidden; overscroll-behavior: none; }
 html.is-locked .ui-sb { display: none; }
 .ui-sheet, .adm-pop, .adm-pop-list { overscroll-behavior: contain; }
+/* v1.4.0: a dropdown scrolls without showing a bar. */
+.adm-pop, .adm-pop *, .ui-sheet:has(.adm-options), .ui-sheet:has(.adm-options) * { scrollbar-width: none; }
+.adm-pop::-webkit-scrollbar, .adm-pop *::-webkit-scrollbar, .ui-sheet:has(.adm-options) *::-webkit-scrollbar { display: none; }
 
 /* v1.3.4: no blue flash on a tap anywhere (pressed and focus states of their own still show). */
 html { -webkit-tap-highlight-color: transparent; }

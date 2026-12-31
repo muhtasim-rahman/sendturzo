@@ -151,19 +151,20 @@ test('access token: made once and reused until it is nearly out', async () => {
   assert.equal(world.drive.refreshCalls, 2);
 });
 
-test('folder: only a folder the app may use is saved, and default-send is made inside it exactly once', async () => {
+test('folder: only a folder the app may use is saved; it is the default only when asked, and nothing is made inside it', async () => {
   const world = await driveWorld();
   assert.equal((await world.admin('/admin/drive/folder', { id: MAIN_FOLDER })).body.error, 'drive_not_connected');
   await connectDrive(world);
   const ok = await world.admin('/admin/drive/folder', { id: MAIN_FOLDER });
   assert.equal(ok.status, 200);
+  assert.equal(world.rtdb.getAt('cfg/drive')?.f, undefined, 'v1.4.0: adding a folder does not make it the default');
+  assert.equal((await world.admin('/admin/drive')).body.folder, null);
+  await world.admin('/admin/drive/folder', { id: MAIN_FOLDER, makeDefault: true });
   assert.deepEqual(ok.body.folder, { id: MAIN_FOLDER, name: 'SendTurzo' });
   const cfg = world.rtdb.getAt('cfg/drive');
   assert.equal(cfg.f, MAIN_FOLDER);
-  assert.equal(world.drive.folders.get(cfg.d).name, 'default-send');
-  assert.deepEqual(world.drive.folders.get(cfg.d).parents, [MAIN_FOLDER]);
-  await world.admin('/admin/drive/folder', { id: MAIN_FOLDER });
-  assert.equal(world.drive.created.length, 1);
+  assert.equal(cfg.d, undefined);
+  assert.equal(world.drive.created.length, 0, 'no default-send folder any more');
   assert.deepEqual((await world.admin('/admin/drive')).body.folder, { id: MAIN_FOLDER, name: 'SendTurzo' });
 
   const bad = async (id) => world.admin('/admin/drive/folder', { id });
@@ -211,17 +212,19 @@ test('picker: a short Google token and the public keys, only when connected and 
   assert.equal((await noKey.admin('/admin/drive')).body.picker, false);
 });
 
-test('new folder: the name the owner typed, at the top of My Drive by default, with default-send inside', async () => {
+test('new folder: the name the owner typed, at the top of My Drive, the default only when ticked', async () => {
   const world = await driveWorld();
   await connectDrive(world);
-  const res = await world.admin('/admin/drive/newfolder', { name: 'Eid photos' });
+  const res = await world.admin('/admin/drive/newfolder', { name: 'Eid photos', makeDefault: true });
   assert.equal(res.status, 200);
   assert.equal(res.body.folder.name, 'Eid photos');
   assert.equal(res.body.reused, false);
   const cfg = world.rtdb.getAt('cfg/drive');
   assert.equal(cfg.f, res.body.folder.id, 'it became the main folder');
   assert.deepEqual(world.drive.folders.get(cfg.f).parents, ['root']);
-  assert.deepEqual(world.drive.folders.get(cfg.d).parents, [cfg.f]);
+  const plain = await world.admin('/admin/drive/newfolder', { name: 'Not the default' });
+  assert.equal(plain.status, 200);
+  assert.equal(world.rtdb.getAt('cfg/drive').f, cfg.f);
 });
 
 test('new folder: no name, no folder: the old "SendTurzo at the root every time" is gone', async () => {

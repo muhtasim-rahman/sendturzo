@@ -35,6 +35,6 @@ export async function connectDrive(world, { code = 'good-code' } = {}) {
 
 export async function readyDrive(world) {
   const back = await connectDrive(world);
-  const folder = await world.admin('/admin/drive/folder', { id: MAIN_FOLDER });
+  const folder = await world.admin('/admin/drive/folder', { id: MAIN_FOLDER, makeDefault: true }); // v1.4.0: nothing is default by itself
   return { back, folder };
 }

@@ -20,9 +20,11 @@
 
 .adm-flist { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .adm-flist[hidden] { display: none; }
-.adm-fcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 7px 4px 7px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.adm-fcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 11px; align-items: center; padding: 6px 4px 6px 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .adm-fcard.is-default { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.adm-fcard-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--sunken); color: var(--muted); }
+/* v1.4.0: larger, with the same space on three sides and a corner that follows the card's (16 - 6 = 10). */
+.adm-fcard-icon { display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 44px; height: 44px; border-radius: 10px; background: var(--sunken); color: var(--muted); }
+.adm-fcard-icon svg { width: 20px; height: 20px; }
 .adm-fcard.is-default .adm-fcard-icon { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .adm-fcard-main { display: grid; gap: 1px; min-width: 0; }
 .adm-fcard-main p { margin: 0; }

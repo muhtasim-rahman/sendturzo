@@ -83,3 +83,11 @@ Sender: new screens for every step, scrolling file list, sent list and error sum
 
 ## v1.3.4 (2026-12-29)
 Universal share with six QR looks; invite lifetimes, list, revoke and direct link; any Google account as Drive; folder and restore rules by active links; bottom action bar; own dropdowns; draggable add-files sheet; preview swipe; held-files and limit notes; install card; theme button on every page.
+
+## v1.4.0 (2026-12-31)
+- Link editor: photo or video link (YouTube, Drive, Vimeo, ImgBB, direct file, or any page with a preview picture). Senders see it in a popup and can reopen it from a button above the developer card.
+- Drive: default folder optional; new folder asks before using the top of My Drive, shows the path, has a set-as-default switch.
+- Links: edit, copy and share on each row; pause and resume in the menu; back to Active after saving; reopen asks for a folder when the old one is gone.
+- QR: Rose first choice; steady preview height; closing time option. Invite popup: warning, two columns, asks before closing uncopied.
+- Everywhere: compact cards for confirmations and menus; phone sheets drag from anywhere; number fields step with wheel and arrows.
+- Sender: redrawn install button and success banner; the time left at the bottom on narrow screens while the button is in the header.

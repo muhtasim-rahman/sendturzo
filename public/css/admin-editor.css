@@ -53,3 +53,13 @@
 .adm-passnow-text { display: grid; flex: 1 1 auto; min-width: 0; }
 .adm-passnow-text .ui-label { margin: 0; color: var(--muted); }
 .adm-passnow-value { font: 600 15px/1.4 var(--mono); overflow-wrap: anywhere; }
+/* v1.4.0: no usable folder chosen yet. */
+.adm-select.is-missing { border-color: var(--bad); }
+.adm-select.is-missing .adm-select-icon { color: var(--bad); }
+/* v1.4.0: the media link field. */
+.adm-media-row { display: flex; align-items: center; gap: 6px; }
+.adm-media-row .ui-input { flex: 1; min-width: 0; }
+.adm-media-state:empty { display: none; }
+.adm-media-found { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.adm-media-line { display: flex; align-items: flex-start; gap: 7px; margin: 0; font-size: 13px; line-height: 1.45; }
+.adm-media-line svg { flex: none; margin-top: 3px; }

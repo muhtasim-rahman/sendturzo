@@ -70,6 +70,10 @@ export const driveFolders = (token, account = '', opts) => call('/admin/drive/fo
 export const driveFolderLabel = (token, body, opts) => call('/admin/drive/folder/label', { bearer: token, body, ...opts });
 export const driveFolderRemove = (token, body, opts) => call('/admin/drive/folder/remove', { bearer: token, body, ...opts });
 export const driveNewFolder = (token, body, opts) => call('/admin/drive/newfolder', { bearer: token, body, ...opts });
+/** v1.4.0: no default folder any more (links that used it keep that folder). */
+export const driveFolderUndefault = (token, opts) => call('/admin/drive/folder/undefault', { bearer: token, body: {}, ...opts });
+/** v1.4.0: where a picked folder sits, as far as the app may read it. */
+export const drivePath = (token, body, opts) => call('/admin/drive/path', { bearer: token, body, ...opts });
 export const listLinks = (token, opts) => call('/admin/links', { bearer: token, ...opts });
 export const saveLink = (token, body, opts) => call('/admin/links/save', { bearer: token, body, ...opts });
 export const setLinkStatus = (token, code, status, target = {}, opts) => call('/admin/links/status', { bearer: token, body: { code, status, ...target }, ...opts });
@@ -79,6 +83,8 @@ export const linkInfo = (code, { did = '', first = false, ...opts } = {}) => cal
 
 /* v1.3.0: the sender's routes. The send token travels in the body (never in a URL or a header another site could read). */
 export const linkPass = (code, passcode, opts) => call('/link/pass', { body: { code, passcode }, ...opts });
+/** v1.4.0: the photo or video of a link that asks for a passcode, with the proof that it was right. */
+export const linkMedia = (code, pass, opts) => call('/link/media', { body: { code, pass }, ...opts });
 export const sendStart = (body, opts) => call('/send/start', { body, ...opts });
 export const fileStart = (token, body, opts) => call('/file/start', { body: { token, ...body }, ...opts });
 export const fileDone = (token, body, opts) => call('/file/done', { body: { token, ...body }, ...opts });
@@ -96,3 +102,5 @@ export const removeAllowed = (token, id, opts) => call('/admin/allow/remove', { 
 /* v1.3.3 */
 export const switchAllowed = (token, on, opts) => call('/admin/allow/toggle', { bearer: token, body: { on }, ...opts });
 export const linkPasscode = (token, code, opts) => call('/admin/links/passcode', { bearer: token, body: { code }, ...opts });
+/** v1.4.0: what a media address is. */
+export const linkMediaCheck = (token, url, opts) => call('/admin/links/media', { bearer: token, body: { url }, ...opts });

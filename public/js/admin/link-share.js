@@ -13,7 +13,7 @@ import { formatMoment } from '../core/format.js';
 import { shortPath } from '../core/route.js';
 import { copyButton, copyText, tick } from './copy.js';
 import { toggle } from './form-parts.js';
-import { DEFAULT_OPTIONS, THEMES, drawCard, themeOf } from './qr-card.js';
+import { DEFAULT_OPTIONS, DEFAULT_THEME, THEMES, drawCard, themeOf } from './qr-card.js';
 
 export { copyText };
 
@@ -55,7 +55,7 @@ export function openShare(ctx, link, { readPasscode } = {}) {
   const { t } = ctx;
   const url = shareUrl(link);
   const locked = Boolean(link.passcode && link.passcodeViewable !== false && readPasscode);
-  const state = { target: 'copy', theme: 'minimal', options: { ...DEFAULT_OPTIONS }, withPass: false, withEnd: false, subject: t('admin.links.sh.subject') };
+  const state = { target: 'copy', theme: DEFAULT_THEME, options: { ...DEFAULT_OPTIONS }, withPass: false, withEnd: false, subject: t('admin.links.sh.subject') };
   let secret = null;
 
   async function passcode() {
@@ -133,11 +133,17 @@ export function openShare(ctx, link, { readPasscode } = {}) {
   /* ---------- the QR card ---------- */
   function qrPanel() {
     const canvas = el('canvas', { class: 'adm-qrx-canvas', role: 'img', 'aria-label': t('admin.links.qrLabel') });
-    const card = (theme, options) => ({ url, theme, options, title: link.label || '', passcode: secret || '' });
+    const card = (theme, options) => ({ url, theme, options, title: link.label || '', passcode: secret || '', closes: t('admin.links.sh.msgEnd', { when: formatMoment(link.expires) }) });
     let failed = false;
+    let tall = 0;
     const paint = () => {
       try {
         drawCard(canvas, card(state.theme, state.options));
+        // v1.4.0: the box around the picture keeps its height; a card that grew or shrank eases into place.
+        if (tall && tall !== canvas.height && canvas.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          canvas.animate([{ opacity: 0.55, transform: 'scale(0.97)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+        }
+        tall = canvas.height;
       } catch {
         failed = true;
       }
@@ -163,6 +169,13 @@ export function openShare(ctx, link, { readPasscode } = {}) {
       paint();
     };
     const logo = toggle('qr-logo', t('admin.links.sh.logo'), '', state.options.logo ?? themeOf(state.theme).logo, set('logo'));
+    // v1.4.0: "Full address" means nothing while no address is shown.
+    const domain = toggle('qr-domain', t('admin.links.sh.domain'), '', state.options.domain, set('domain'));
+    domain.querySelector('input').disabled = !state.options.address;
+    const address = toggle('qr-address', t('admin.links.sh.address'), '', state.options.address, (checked) => {
+      domain.querySelector('input').disabled = !checked;
+      set('address')(checked);
+    });
     const name = () => `sendturzo-${link.code.slice(0, 40)}-${state.theme}.png`;
     const blob = () => new Promise((done) => canvas.toBlob(done, 'image/png'));
     async function download() {
@@ -196,10 +209,11 @@ export function openShare(ctx, link, { readPasscode } = {}) {
           'div',
           { class: 'adm-qrx-options' },
           logo,
-          toggle('qr-address', t('admin.links.sh.address'), '', state.options.address, set('address')),
-          toggle('qr-domain', t('admin.links.sh.domain'), '', state.options.domain, set('domain')),
+          address,
+          domain,
           link.label ? toggle('qr-title', t('admin.links.sh.name'), '', state.options.title, set('title')) : null,
           passSwitch('qr-pass', state.options.passcode, set('passcode')),
+          toggle('qr-end', t('admin.links.sh.withEnd'), '', state.options.end, set('end')),
         ),
       ),
     );

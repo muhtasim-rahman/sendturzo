@@ -32,7 +32,7 @@ test('a full send: start, folder, file session, done, end, and what is recorded'
   const folderName = sendFolderName('Rahim', world.now, undefined);
   const made = [...world.drive.folders.values()].find((f) => f.name === folderName);
   assert.ok(made, 'a folder for this send was made');
-  assert.deepEqual(made.parents, [world.rtdb.getAt('cfg/drive/d')], 'inside default-send');
+  assert.deepEqual(made.parents, [world.rtdb.getAt('cfg/drive/f')], 'inside the default folder');
 
   const file = await addFile(world, start.body.token);
   assert.equal(file.status, 200, JSON.stringify(file.body));
@@ -66,7 +66,7 @@ test('a link without a send folder uses its own folder directly; two sends in on
   const link = await makeLink(world, { subfolder: false });
   const start = await begin(world, link);
   const file = await addFile(world, start.body.token);
-  assert.deepEqual(world.drive.sessions.get(file.body.session).parents, [world.rtdb.getAt('cfg/drive/d')]);
+  assert.deepEqual(world.drive.sessions.get(file.body.session).parents, [world.rtdb.getAt('cfg/drive/f')]);
   const other = await makeLink(world);
   await begin(world, other);
   await begin(world, other);

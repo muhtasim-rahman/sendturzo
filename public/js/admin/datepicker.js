@@ -8,6 +8,7 @@
 import { el, fill, openSheet } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { formatMoment } from '../core/format.js';
+import { attachStepper } from '../core/stepper.js';
 
 const BASE = '/vendor/vanilla-calendar';
 let loading = null;
@@ -122,6 +123,8 @@ export function pickDate(ctx, { value = 0, min, max, title } = {}) {
       ({ Calendar, time }) => {
         if (!host.isConnected) return;
         const box = el('div', { class: 'adm-vc' });
+        // v1.4.0: hour and minute step with the wheel and the arrow keys (delegated: the calendar redraws these fields).
+        attachStepper(box, (input) => (input.name === 'hour' ? { min: 1, max: 12, wrap: true, pad: 2 } : { min: 0, max: 59, wrap: true, pad: 2 }), '[data-vc-time-input] input');
         fill(host, box);
         calendar = new Calendar(box, {
           extensions: [time],

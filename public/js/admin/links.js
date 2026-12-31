@@ -6,7 +6,7 @@
  *   tabs and an address for each screen in v1.3.3)
  * Notes: a link whose time has ended moves to Archived by itself (the list is checked again every 30 seconds), and the owner can archive a
  *   live link by hand (status `r`). Archived links can be reopened or restored at the same address, extended or duplicated into a new link.
- *   Pause and resume are one tap in the menu (and a button on a wide screen); a paused link shows "Paused" to the owner and "closed" to senders. The form is a layer of the panel's back navigation
+ *   Pause and resume are in the menu (v1.4.0: the row has edit, copy and share); a paused link shows "Paused" to the owner and "closed" to senders. The form is a layer of the panel's back navigation
  *   (core/nav.js): the back button leaves it, and asks first when something is unsaved. A new link needs Drive connected with a main
  *   folder; the Worker enforces it too (`drive_not_ready`). Every call goes through `api.callAdmin`. While the admin is active the list is
  *   read again every 30 seconds (core/live.js) and redrawn only when something changed; that reading does not put off the auto lock.
@@ -52,7 +52,7 @@ export function mountLinks(ctx, host, api) {
       links = list.links;
       binned = list.binned || 0;
       known = JSON.stringify([list.links, list.binned]);
-      driveReady = Boolean(drive.connected && drive.folder && !drive.reconnect);
+      driveReady = Boolean(drive.connected && !drive.reconnect); // v1.4.0: a default folder is optional; the editor asks for one
       loaded = true;
       paint();
       openPending();
@@ -132,6 +132,11 @@ export function mountLinks(ctx, host, api) {
       requestClose,
       onDone: (changed, saved) => {
         form.markClean();
+        // v1.4.0: after creating, editing or duplicating, the admin always lands on the Active tab.
+        if (changed && !saved?.deleted) {
+          if (tab !== 'active' || !link) scrollBack = 0;
+          tab = 'active';
+        }
         if (changed && saved) apply(saved);
         if (layer) nav.dismiss(layer, { force: true });
         else closeUi();
@@ -209,7 +214,6 @@ export function mountLinks(ctx, host, api) {
     const name = link.label || link.code;
     const manual = link.status === 'r';
     const state = archived ? (manual ? 'archived' : 'expired') : link.state;
-    const paused = link.status === 'p' || link.status === 'x';
     const main = el(
       'button',
       { class: 'adm-link-main', type: 'button', 'aria-label': t(archived ? 'admin.links.menuLabel' : 'admin.links.editLabel', { name }), on: { click: () => (archived ? menu(link) : openForm(link)) } },
@@ -220,9 +224,9 @@ export function mountLinks(ctx, host, api) {
     const actions = archived
       ? [el('button', { class: 'ui-btn adm-small', type: 'button', on: { click: () => (manual ? restore(link) : addTime(link)) } }, icon('rotate', { size: 14 }), t(manual ? 'admin.links.restore' : 'admin.links.reopen'))]
       : [
-          el('button', { class: 'ui-iconbtn adm-wide-only', type: 'button', 'aria-label': t(paused ? 'admin.links.resumeLabel' : 'admin.links.pauseLabel', { name }), on: { click: () => (paused ? setStatus(link, 'a', 'admin.links.resumedDone') : setStatus(link, 'p', 'admin.links.pausedDone')) } }, icon(paused ? 'play' : 'pause')),
+          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.editLabel', { name }), on: { click: () => openForm(link) } }, icon('pen')),
           el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.copyLabel', { name }), on: { click: (e) => copy(link, e.currentTarget) } }, icon('copy')),
-          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name }), on: { click: () => share(link) } }, icon('qrcode')),
+          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name }), on: { click: () => share(link) } }, icon('share-nodes')),
         ];
     actions.push(el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.moreLabel', { name }), 'aria-haspopup': 'true', 'aria-expanded': 'false', on: { click: (e) => menu(link, e.currentTarget) } }, icon('ellipsis')));
     return el('li', { class: `adm-link${archived ? ' is-archived' : ''}`, 'data-code': link.code }, main, el('div', { class: 'adm-link-actions' }, actions));

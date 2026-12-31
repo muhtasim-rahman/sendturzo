@@ -62,3 +62,8 @@ Panel navigation: three icon tabs (Links, Drive, Account), a bar fixed at the bo
 
 ## 11. v1.3.3 additions
 Editor title bar stays at the top. Custom dropdown (avatar, two lines, chevron) instead of a native select where a picture helps. Cards for folders and accounts. Date popup: quick days, calendar, clock, quick times, the chosen moment written out. Charts are our own SVG; the info box follows the pointer and never leaves the chart.
+
+## 12. v1.4.0
+- Confirmations, row menus and quick choices: a compact card (312 px) beside the button, no second dimming, never centred; without a button it sits at the bottom. A full popup that opens over another takes its place.
+- Phone sheets: drag from anywhere once the content is at the top.
+- Install: a soft accent pill with an arrow dropping into a tray; on the success page one row with a drawn computer and phone. Motion stops for "reduce motion".
