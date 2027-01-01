@@ -9,7 +9,7 @@
  *   missing link shows, so /admin and everything under it shows nothing about an admin area to a stranger. The admin panel is English only (no language button). The admin code (admin/app.js) is imported only after the PIN succeeds
  *   and is dropped again on every lock. Locking keeps the 12-hour Google proof, so only the PIN is asked again.
  */
-import { add, el, clear, closeOverlays } from '../core/ui.js';
+import { add, el, clear, closeOverlays, versionTag } from '../core/ui.js';
 import { brandMark } from '../core/brand.js';
 import { session as store } from '../core/store.js';
 import { pin as pinApi, refreshSession, revokeSessions } from '../core/api.js';
@@ -47,6 +47,7 @@ export async function mount(ctx) {
         el('p', { class: 'ui-entry-line', text: t('notFound.line') }),
         el('a', { class: 'ui-entry-link', href: '/', text: t('notFound.home') }),
         el('button', { class: 'ui-linkbtn', type: 'button', on: { click: () => location.reload() } }, t('notFound.retry')),
+        versionTag(),
       );
     });
   }
@@ -141,7 +142,7 @@ export async function mount(ctx) {
     ctx.deterrent?.refresh(false);
     closeOverlays();
     store.remove(SES);
-    showPin(reason === 'idle' ? t('hub.pin.idle') : reason === 'expired' ? t('hub.pin.sessionEnded') : undefined);
+    showPin(reason === 'expired' ? t('hub.pin.sessionEnded') : undefined); // v1.4.1: no notice after an idle lock
   }
 
   async function signOutAll(token) {

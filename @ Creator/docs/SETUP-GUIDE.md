@@ -266,3 +266,26 @@ Admin এখন শুধু `https://sendturzo.web.app/admin/`-এ। প্র
 ## v1.4.1 শুরুর আগে
 - `TURNSTILE_SECRET` Cloudflare-এ আছে কিনা দেখে নিন।
 - Push-এর জন্য kickoff brief-এ সাধারণ Web Push অনুমোদন করলে ওপরের FCM ধাপ লাগবে না; তখন দুটো VAPID key Cloudflare-এ বসাতে হবে (build-এর সময় বানানোর tool ও ধাপ দেওয়া হবে)।
+
+## v1.4.1: deploy করার ধাপ
+1. আগের মতোই project root খালি করে এই zip "Extract here" করুন।
+2. `@ Creator/worker/worker.js` পুরোটা Cloudflare-এর `sendturzo` Worker-এ paste করে **Deploy** দিন (push-এর আগে; নতুন site নতুন route চায়)।
+3. **Cron Trigger বসান** (মাঝপথে বন্ধ হওয়া send-এর notification এটা থেকে আসে):
+   Cloudflare → **Workers & Pages** → `sendturzo` → **Settings** → **Triggers** → **Cron Triggers** → **Add** → `*/10 * * * *` → Save.
+   চালু হতে 15 মিনিট পর্যন্ত লাগতে পারে। Worker আবার paste করলে এটা মুছে যায় না।
+4. **Turnstile দেখে নিন:** Worker-এর Variables-এ `TURNSTILE_SITE_KEY` (Text) আর `TURNSTILE_SECRET` (Secret) দুটোই থাকতে হবে। Cloudflare → Turnstile → আপনার widget → **Hostnames**-এ `sendturzo.web.app` থাকতে হবে। দুটোর একটা না থাকলে Turnstile চাওয়া হবে না (শুধু ভুল চেষ্টার lock থাকবে)।
+5. `git add -A`, commit, `git push`। `firebase.json` বদলেছে (`/` আর `/send`-এর CSP), তাই CI শেষ হওয়া পর্যন্ত অপেক্ষা করে একবার reload দিন।
+6. Phone-এ: `/admin` খুলে "Remember this device" দিয়ে sign in → **Account** → **Notify this device** চালু → **Send a test**.
+
+## VAPID_PUBLIC_KEY আর VAPID_PRIVATE_KEY (ঐচ্ছিক)
+- **কিছু না করলেও notification চলবে।** Worker প্রথমবার নিজেই দুটো key বানায়, private key `TOKEN_KEY` দিয়ে বন্ধ করে database-এ রাখে। শর্ত: `TOKEN_KEY` আগে থেকে বসানো থাকতে হবে (Drive-এর জন্য বসানোই আছে)।
+- নিজের key বসাতে চাইলে Termux-এ project folder থেকে:
+  ```
+  node "@ Creator/tools/make-vapid.mjs"
+  ```
+  দুটো লাইন আসবে। Cloudflare → Worker `sendturzo` → **Settings** → **Variables and Secrets** → **Add**:
+  - `VAPID_PUBLIC_KEY` → Type **Text** → প্রথম লাইনের `=`-এর পরের অংশ
+  - `VAPID_PRIVATE_KEY` → Type **Secret** → দ্বিতীয় লাইনের `=`-এর পরের অংশ
+  তারপর **Deploy**। Private key কোথাও save, commit বা chat-এ দেবেন না।
+- Key বদলালে প্রতিটা device-এ notification একবার off করে আবার on করুন।
+- উপরের "v1.4 শুরুর আগে" অংশের FCM/Cloud Messaging ধাপ **আর লাগবে না** (সাধারণ Web Push নেওয়া হয়েছে)।

@@ -1,0 +1,41 @@
+/*
+ * Purpose: the home page (/): a quiet header, one bar that opens a link, and the developer card at the bottom.
+ * Added: v1.4.1
+ * Notes: class prefix home-. Few words on purpose (the owner's wish). Phone first; light and dark follow base.css.
+ */
+.home { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 540px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+body[data-route="landing"] { background: radial-gradient(90% 55% at 50% 38%, color-mix(in srgb, var(--accent) 9%, var(--bg)), var(--bg) 70%) fixed; }
+.home-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.home-brand { display: inline-flex; align-items: center; gap: 9px; font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+.home-mark { width: 28px; height: 28px; }
+.home-tools { display: flex; align-items: center; gap: 2px; }
+
+.home-hero { display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 40px 0; text-align: center; }
+.home-title { margin: 0; font-size: clamp(32px, 9vw, 46px); font-weight: 750; letter-spacing: -0.035em; line-height: 1.1; }
+.home-bar { display: flex; align-items: center; gap: 4px; width: 100%; box-sizing: border-box; padding: 6px 6px 6px 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 10px 30px -14px rgb(0 0 0 / 0.18), 0 1px 3px rgb(0 0 0 / 0.04); transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
+.home-bar:focus-within { border-color: color-mix(in srgb, var(--accent) 70%, var(--line)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent), 0 10px 30px -14px rgb(0 0 0 / 0.18); }
+.home-bar-icon { display: inline-flex; flex: none; color: var(--muted); }
+.home-bar input { flex: 1; min-width: 0; min-height: 46px; padding: 0 6px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; }
+.home-paste, .home-go { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 46px; height: 46px; border: 0; border-radius: 50%; cursor: pointer; transition: transform 120ms var(--ease-out), opacity 140ms; }
+.home-paste { background: transparent; color: var(--muted); }
+.home-go { background: var(--accent); color: var(--on-accent); }
+.home-paste:active, .home-go:active { transform: scale(0.93); }
+.home-go:disabled { opacity: 0.55; }
+@media (hover: hover) { .home-paste:hover { background: var(--sunken); color: var(--ink); } }
+.home-go.is-busy { position: relative; opacity: 1; }
+.home-go.is-busy > * { visibility: hidden; }
+.home-go.is-busy::after { content: ""; position: absolute; width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, var(--on-accent) 40%, transparent); border-top-color: var(--on-accent); border-radius: 50%; animation: home-spin 700ms linear infinite; }
+@keyframes home-spin { to { transform: rotate(360deg); } }
+
+.home-status { max-width: 40ch; font-size: 13.5px; line-height: 1.45; }
+.home-status:empty, #home-extra:empty { display: none; }
+.home-status.is-bad { color: var(--bad); }
+.home-status .ui-details { color: var(--muted); }
+.home-last { display: inline-flex; max-width: 70vw; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13px; text-decoration: none; }
+.home-last strong { overflow: hidden; color: var(--ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.home-foot { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.home-credit { display: grid; justify-items: center; gap: 8px; width: 100%; }
+.home-about { margin: 0; max-width: 44ch; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+.home-about a { color: inherit; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .home-go.is-busy::after { animation-duration: 2s; } .home-bar, .home-paste, .home-go { transition: none; } }

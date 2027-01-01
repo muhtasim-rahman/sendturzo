@@ -103,3 +103,6 @@ v1.4.0: the owner's whole start list plus the two mid-build lists (CONTEXT-v1.4)
 7. **Guess guards**: by address only against guessing; the owner chose no per-address limit on sending.
 8. **Abuse tests and a full security review**, then SECURITY, TESTING and SETUP-GUIDE updates.
 9. Carry: v1.4.0 [verify] items and the owner's test feedback; restoring many Bin links at once against Cloudflare's per-request limit.
+
+## v1.4.1 delivered (2027-01-01): v1.4 is complete
+All of the handoff list and the owner's v1.4.1 list. Open: his one bug still to be told, and the [verify] items in CONTEXT-v1.4. Next is v1.5 Polish and final: accessibility pass, performance budget, PWA offline shell, docs and README, final QA on real devices, the owner's change list.

@@ -72,7 +72,7 @@ test('create: needs Drive and a main folder first; then a random code, 7 days, s
   assert.match(link.code, CODE_PATTERN);
   assert.equal(link.expires, world.now + 7 * DAY);
   assert.equal(link.state, 'ready');
-  assert.deepEqual({ sub: link.subfolder, again: link.sendAgain, lock: link.lock, rn: link.requireName, rm: link.requireMessage, pw: link.passcode, folder: link.folder, lang: link.language }, { sub: true, again: true, lock: false, rn: false, rm: false, pw: false, folder: null, lang: 'en' });
+  assert.deepEqual({ sub: link.subfolder, again: link.sendAgain, lock: link.lock, rn: link.requireName, rm: link.requireMessage, pw: link.passcode, folder: link.folder, lang: link.language }, { sub: true, again: true, lock: false, rn: false, rm: false, pw: false, folder: null, lang: 'auto' }); // v1.4.1: Auto is the default
   const stored = world.rtdb.getAt(`lnk/${link.code}`);
   assert.equal(stored.s, 'a');
   assert.equal(stored.f, '');

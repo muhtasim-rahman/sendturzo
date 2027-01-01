@@ -8,7 +8,7 @@
 import { hmacB64u } from './crypto-util.js';
 import { verifyToken } from './tokens.js';
 import { log } from './log.js';
-import { missing, unauthorized } from './respond.js';
+import { HttpError, missing, unauthorized } from './respond.js';
 
 export const SUB_PATTERN = /^\d{5,30}$/;
 const REQUIRED = ['SESSION_KEY', 'PIN_PEPPER', 'ADMIN_PIN_HASH', 'ADMIN_PATH_HASH', 'GOOGLE_CLIENT_ID', 'DB_URL', 'FIREBASE_SERVICE_ACCOUNT'];
@@ -71,4 +71,15 @@ export async function requireAdmin(ctx) {
   const record = await ctx.db().get(`adm/${payload.sub}`);
   if (!record || typeof record !== 'object' || (Number.isInteger(record.r) && payload.iat <= record.r)) throw unauthorized();
   return { sub: payload.sub, payload, record };
+}
+
+/** v1.4.1: a sensitive action also needs the PIN typed within the last minute (`su` in the session token, /admin/stepup). */
+export async function requireStep(ctx) {
+  const admin = await requireAdmin(ctx);
+  requireFresh(ctx, admin);
+  return admin;
+}
+
+export function requireFresh(ctx, admin) {
+  if (!(admin.payload.su > ctx.nowSec())) throw new HttpError(403, 'pin_required');
 }

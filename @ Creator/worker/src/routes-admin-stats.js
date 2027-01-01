@@ -61,15 +61,15 @@ async function stats(ctx) {
   const perLink = new Map(Object.keys(live || {}).map((code) => [code, bucket()]));
   let since = '';
   let pruned = 0;
+  const stale = {};
   for (const [code, lines] of Object.entries(events || {})) {
     if (!CODE_PATTERN.test(code) || !lines || typeof lines !== 'object') continue;
-    const stale = {};
     for (const [id, line] of Object.entries(lines)) {
       const [kind, day, who, bytes] = String(line).split('|');
       if (!DAY.test(day || '')) continue;
       if (day < cut) {
         if (pruned < PRUNE_MAX) {
-          stale[id] = null;
+          stale[`${code}/${id}`] = null;
           pruned++;
         }
         continue;
@@ -84,8 +84,8 @@ async function stats(ctx) {
       add(slot, kind, who, bytes);
       add(total, kind, who, bytes);
     }
-    if (Object.keys(stale).length) await db.patch(`an/${code}`, stale);
   }
+  if (Object.keys(stale).length) await db.patch('an', stale); // v1.4.1: one call for all links
 
   const label = (code) => (live && live[code] ? live[code].t || '' : binned.find(([, v]) => v.c === code)?.[1].l.t || '');
   return {

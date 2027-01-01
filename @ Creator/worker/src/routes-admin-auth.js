@@ -2,7 +2,8 @@
  * Purpose: the sign-in chain of the admin door: POST /admin/login (door ticket + Google ID token), POST /admin/pin
  *   (Google proof + 6-digit PIN, with lockout, first-admin claim and invite redemption), POST /admin/session (keep alive,
  *   the idle clock) and POST /admin/revoke (end every session of this admin).
- * Added: v1.1.0 (resume, invite/check and device memory added in v1.2.0; the email allow-list in v1.3.2)
+ * Added: v1.1.0 (resume, invite/check and device memory added in v1.2.0; the email allow-list in v1.3.2; the PIN again before sensitive
+ *   actions in v1.4.1)
  * Notes: v1.2.0 adds POST /admin/resume (a remembered device gets a Google-stage proof back, the PIN is still asked) and
  *   POST /admin/invite/check (is this invite code good? asked before Google, consumes nothing), and lets the PIN answer carry a
  *   device token when the page asked to remember the device (device-trust.js). Signing out everywhere also forgets every device.
@@ -21,7 +22,9 @@ import { hashPin, isValidPin } from './admin-secrets.js';
 import { signToken, verifyToken } from './tokens.js';
 import { verifyGoogleIdToken } from './google-id-token.js';
 import { POLICY } from './admin-policy.js';
-import { SUB_PATTERN, adminOnly, cleanName, cleanPhoto, maskEmail, requireAdmin } from './admin-auth.js';
+import { SUB_PATTERN, adminOnly, cleanName, cleanPhoto, maskEmail, requireAdmin, requireStep } from './admin-auth.js';
+import { audit } from './audit.js';
+import { notifySignIn } from './push.js';
 import { inviteKey, normalizeInvite } from './invites.js';
 import { addHit, clearAttempts, counterKey, memoryHit, peekSteps, reserveAttempts } from './limits.js';
 import { firstWins } from './first-wins.js';
@@ -54,6 +57,7 @@ async function login(ctx) {
   if (state.blocked) throw tooMany(state.retryAfter);
   const refuse = async () => {
     await addHit(db, key, null, now);
+    ctx.later(() => notifySignIn(ctx, 'A Google account was refused at the admin door.'));
     throw denied();
   };
 
@@ -94,6 +98,33 @@ async function currentRecordFor(db, pre) {
   return record;
 }
 
+/** The PIN, counted and locked the same way at sign-in and before a sensitive action. */
+async function checkPin(ctx, sub, pin, now) {
+  const { env } = ctx;
+  const db = ctx.db();
+  const accountKey = await counterKey(env.SESSION_KEY, 'pin-account', sub);
+  const ipKey = await counterKey(env.SESSION_KEY, 'pin-ip', ctx.ip);
+
+  // The attempt is counted BEFORE the PIN is looked at. If either key is locked, or another request slipped in at the same
+  // moment (a parallel burst), nobody gets to verify: the PIN is never compared outside the lock rules.
+  const gate = await reserveAttempts(db, [accountKey, ipKey], now);
+  if (!gate.ok) throw new HttpError(429, 'locked', { retryAfter: gate.retryAfter });
+
+  const given = await hashPin(env.PIN_PEPPER, pin);
+  if (!(await sameSecret(given, env.ADMIN_PIN_HASH))) {
+    if (gate.lockAfter > 0) {
+      ctx.later(() => notifySignIn(ctx, 'The admin PIN was locked after wrong tries.'));
+      throw new HttpError(429, 'locked', { retryAfter: gate.lockAfter });
+    }
+    throw new HttpError(401, 'wrong_pin', { left: gate.left });
+  }
+  try {
+    await Promise.all([clearAttempts(db, accountKey), clearAttempts(db, ipKey)]);
+  } catch {
+    // The PIN was right. Old attempts that could not be cleared only expire later; they must not turn success into failure.
+  }
+}
+
 async function pin(ctx) {
   const { env } = ctx;
   const now = ctx.nowSec();
@@ -104,24 +135,7 @@ async function pin(ctx) {
   if (!pre || !SUB_PATTERN.test(String(pre.sub))) throw unauthorized();
 
   const db = ctx.db();
-  const accountKey = await counterKey(env.SESSION_KEY, 'pin-account', pre.sub);
-  const ipKey = await counterKey(env.SESSION_KEY, 'pin-ip', ctx.ip);
-
-  // The attempt is counted BEFORE the PIN is looked at. If either key is locked, or another request slipped in at the same
-  // moment (a parallel burst), nobody gets to verify: the PIN is never compared outside the lock rules.
-  const gate = await reserveAttempts(db, [accountKey, ipKey], now);
-  if (!gate.ok) throw new HttpError(429, 'locked', { retryAfter: gate.retryAfter });
-
-  const given = await hashPin(env.PIN_PEPPER, body.pin);
-  if (!(await sameSecret(given, env.ADMIN_PIN_HASH))) {
-    if (gate.lockAfter > 0) throw new HttpError(429, 'locked', { retryAfter: gate.lockAfter });
-    throw new HttpError(401, 'wrong_pin', { left: gate.left });
-  }
-  try {
-    await Promise.all([clearAttempts(db, accountKey), clearAttempts(db, ipKey)]);
-  } catch {
-    // The PIN was right. Old attempts that could not be cleared only expire later; they must not turn success into failure.
-  }
+  await checkPin(ctx, pre.sub, body.pin, now);
 
   let record;
   let first = false;
@@ -168,6 +182,7 @@ async function pin(ctx) {
     throw unauthorized();
   }
 
+  await audit(ctx, { record }, pre.m === 'admin' ? 'signin' : pre.m === 'claim' ? 'admin.first' : 'admin.invited');
   const hard = now + POLICY.sessionHardSec;
   const exp = Math.min(now + POLICY.sessionIdleSec, hard);
   const session = await signToken(env.SESSION_KEY, { k: 'ses', sub: pre.sub, iat: now, exp, hard });
@@ -199,14 +214,34 @@ async function session(ctx) {
   if (!Number.isInteger(hard) || hard <= now) throw unauthorized();
   const exp = Math.min(now + POLICY.sessionIdleSec, hard);
   if (!(now - (admin.record.t || 0) < 600)) await ctx.db().patch(`adm/${admin.sub}`, { t: now });
-  return { ok: true, session: await signToken(ctx.env.SESSION_KEY, { k: 'ses', sub: admin.sub, iat, exp, hard }), exp };
+  const su = admin.payload.su > now ? { su: admin.payload.su } : {}; // kept, never extended
+  return { ok: true, session: await signToken(ctx.env.SESSION_KEY, { k: 'ses', sub: admin.sub, iat, exp, hard, ...su }), exp };
 }
 
 async function revoke(ctx) {
   burst(ctx, 'admin');
-  const admin = await requireAdmin(ctx);
-  await ctx.db().patch(`adm/${admin.sub}`, { r: ctx.nowSec(), d: null }); // every session, Google proof and remembered device dies
+  const admin = await requireStep(ctx);
+  await ctx.db().patch(`adm/${admin.sub}`, { r: ctx.nowSec(), d: null, push: null }); // every session, Google proof, remembered device and notification dies
+  await audit(ctx, admin, 'signout.all');
   return { ok: true };
+}
+
+/**
+ * v1.4.1: the PIN again, before a sensitive action. The same session comes back with `su` a minute ahead, so the next actions of
+ * that minute are not asked. `iat` and `hard` stay: this does not make a session live longer.
+ */
+async function stepUp(ctx) {
+  burst(ctx, 'pin');
+  const now = ctx.nowSec();
+  const body = await readJson(ctx.request, 256);
+  if (!body || !isValidPin(body.pin)) throw bad();
+  const admin = await requireAdmin(ctx);
+  await checkPin(ctx, admin.sub, body.pin, now);
+  const { hard, iat } = admin.payload;
+  if (!Number.isInteger(hard) || hard <= now) throw unauthorized();
+  const exp = Math.min(now + POLICY.sessionIdleSec, hard);
+  const su = now + POLICY.stepSec;
+  return { ok: true, session: await signToken(ctx.env.SESSION_KEY, { k: 'ses', sub: admin.sub, iat, exp, hard, su }), exp, su };
 }
 
 /** A remembered browser comes back: hand it a Google-stage proof so it can go to the PIN. Every failure looks the same. */
@@ -252,6 +287,7 @@ export const adminAuthRoutes = {
   '/admin/login': { methods: ['POST'], origin: true, run: adminOnly(login) },
   '/admin/pin': { methods: ['POST'], origin: true, run: adminOnly(pin) },
   '/admin/session': { methods: ['POST'], origin: true, run: adminOnly(session) },
+  '/admin/stepup': { methods: ['POST'], origin: true, run: adminOnly(stepUp) },
   '/admin/revoke': { methods: ['POST'], origin: true, run: adminOnly(revoke) },
   '/admin/resume': { methods: ['POST'], origin: true, run: adminOnly(resume) },
   '/admin/invite/check': { methods: ['POST'], origin: true, run: adminOnly(inviteCheck) },

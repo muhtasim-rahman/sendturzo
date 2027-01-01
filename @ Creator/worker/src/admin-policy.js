@@ -18,8 +18,14 @@ export const POLICY = Object.freeze({
   deviceMaxSec: 7776000, // ...but never longer than 90 days after it was remembered, however often it is used
   deviceMax: 10, // remembered devices per admin; the least recently used one is dropped for a new one
   deviceTouchSec: 86400, // last-use and expiry are written at most once a day, so resuming costs one read
+  stepSec: 60, // v1.4.1: after the PIN, sensitive actions need no new PIN for a minute
+  guessChallenge: 5, // wrong link addresses or passcodes before Turnstile is asked
+  linkRate: Object.freeze({ limit: 15, windowSec: 600 }), // sends on ONE link in ten minutes before Turnstile is asked
+  humanSec: 3600, // how long a passed Turnstile check counts
+  runLiveSec: 180, // a send with a sign of life this recent is "in progress"
+  abandonSec: 900, // the timer reports a send without any sign of life for this long
   doorFails: Object.freeze({ limit: 30, windowSec: 3600 }), // wrong door guesses per IP per hour
   passSec: 86400, // a correct passcode is remembered by the sender's page for a day (v1.3.0, R-02)
   sendSec: 259200, // a send may take at most 3 days from its start; the token for adding files lasts that long (v1.3.0)
-  burst: Object.freeze({ door: 20, login: 12, pin: 12, session: 60, admin: 60, hello: 60, resume: 20, link: 60, drive: 30, pass: 12, send: 30, file: 120 }), // per IP per minute, in-isolate guard
+  burst: Object.freeze({ door: 20, login: 12, pin: 12, session: 60, admin: 60, hello: 60, resume: 20, link: 60, drive: 30, pass: 12 }), // per IP per minute, in-isolate guard (v1.4.1: none on sending)
 });

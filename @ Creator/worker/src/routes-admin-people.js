@@ -12,7 +12,8 @@
 import { readJson, isText } from './body.js';
 import { randomCode } from './crypto-util.js';
 import { POLICY } from './admin-policy.js';
-import { adminHandle, adminOnly, cleanPhoto, requireAdmin } from './admin-auth.js';
+import { adminHandle, adminOnly, cleanPhoto, requireAdmin, requireStep } from './admin-auth.js';
+import { audit } from './audit.js';
 import { INVITE_ALPHABET, INVITE_LENGTH, formatInvite, inviteKey } from './invites.js';
 import { hashDoorPath, isValidDoorPath } from './admin-secrets.js';
 import { sameSecret } from './secret-compare.js';
@@ -52,13 +53,14 @@ async function invite(ctx) {
   const body = (await readJson(ctx.request, 256)) || {};
   const ttl = body.ttl === undefined ? POLICY.inviteSec : body.ttl;
   if (!POLICY.inviteTtls.includes(ttl)) throw bad();
-  const admin = await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   const pending = (await waiting(db, now)).filter(([, v]) => v.by === admin.sub).length;
   if (pending >= POLICY.inviteMaxPending) throw new HttpError(429, 'too_many_invites');
   const code = randomCode(INVITE_ALPHABET, INVITE_LENGTH);
   const exp = now + ttl;
   await db.put(`inv/${await inviteKey(ctx.env.SESSION_KEY, code)}`, { by: admin.sub, e: exp, c: now, h: code.slice(-4) });
+  await audit(ctx, admin, 'invite.create', `...${code.slice(-4)}`);
   return { ok: true, code: formatInvite(code), exp, ...(await doorAddress(ctx.env)) };
 }
 
@@ -78,8 +80,9 @@ async function removeInvite(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 256);
   if (!body || !isText(body.id, 22, 22, INVITE_ID)) throw bad();
-  await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   await ctx.db().remove(`inv/${body.id}`);
+  await audit(ctx, admin, 'invite.remove');
   return { ok: true };
 }
 
@@ -100,7 +103,7 @@ async function removeAdmin(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 512);
   if (!body || !isText(body.hid, 16, 16, /^[A-Za-z0-9_-]+$/)) throw bad();
-  const admin = await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   const all = (await db.get('adm')) || {};
   let target = null;
@@ -109,6 +112,7 @@ async function removeAdmin(ctx) {
   if (target === admin.sub) throw new HttpError(400, 'cannot_remove_self');
   if (Object.keys(all).length <= 1) throw new HttpError(400, 'last_admin');
   await db.remove(`adm/${target}`);
+  await audit(ctx, admin, 'admin.remove', all[target].n || all[target].l || '');
   return { ok: true };
 }
 

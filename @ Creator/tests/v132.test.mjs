@@ -57,7 +57,7 @@ test('bin: delete moves the link there, restore brings it back, a taken address 
   assert.equal((await world.admin('/admin/bin')).body.items.length, 0, 'gone after 28 days');
 });
 
-test('bin: removing for good forgets the records of an address nothing uses; "all" needs no id', async () => {
+test('bin: removing for good keeps what was sent (v1.4.1) and drops the counts of an address nothing uses; "all" needs no id', async () => {
   const world = await ready();
   await make(world, { code: 'beta' });
   await sendOne(world, 'beta');
@@ -68,7 +68,7 @@ test('bin: removing for good forgets the records of an address nothing uses; "al
   assert.equal((await world.admin('/admin/bin/delete', {})).status, 400);
   const res = (await world.admin('/admin/bin/delete', { all: true })).body;
   assert.equal(res.removed, 2);
-  assert.equal(world.rtdb.getAt('snd/beta'), null);
+  assert.ok(world.rtdb.getAt('snd/beta'));
   assert.equal(world.rtdb.getAt('an/beta'), null);
   assert.equal(world.rtdb.getAt('bin'), null);
 });

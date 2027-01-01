@@ -10,7 +10,9 @@
  */
 import { readJson, isText } from './body.js';
 import { POLICY } from './admin-policy.js';
-import { adminOnly, requireAdmin } from './admin-auth.js';
+import { adminOnly, requireAdmin, requireFresh, requireStep } from './admin-auth.js';
+import { audit } from './audit.js';
+import { moveIndex } from './send-log.js';
 import { memoryHit } from './limits.js';
 import { HttpError, bad, missing, tooMany } from './respond.js';
 import { CODE_PATTERN, MAX_LINKS, MAX_TTL, STATUSES, adminView, codeProblem, freshLink, hashPasscode, newCode, newSalt, readLinkFields } from './links.js';
@@ -62,7 +64,7 @@ async function save(ctx) {
   if (parsed.error) throw new HttpError(400, parsed.error);
   if (body.orig !== undefined && !(typeof body.orig === 'string' && CODE_PATTERN.test(body.orig))) throw bad();
   if (body.code !== undefined && typeof body.code !== 'string') throw bad();
-  await requireAdmin(ctx);
+  const admin = await requireAdmin(ctx);
   const db = ctx.db();
   const now = ctx.nowSec();
   const fields = parsed.value;
@@ -70,6 +72,8 @@ async function save(ctx) {
   const existing = orig ? await db.get(`lnk/${orig}`) : null;
   if (orig && (!existing || typeof existing !== 'object')) throw missing();
 
+  // v1.4.1: changing a link's address, passcode or folder asks for the PIN.
+  if (orig && (body.regenerate === true || (body.code && body.code !== orig) || 'passcode' in fields || ('folder' in fields && (fields.folder !== (existing.f || '') || (fields.account || '') !== (existing.da || ''))))) requireFresh(ctx, admin);
   if (!orig && 'extend' in fields) throw bad();
   const { account, cfg } = await driveState(db);
   if (!orig && !account) throw new HttpError(409, 'drive_not_ready');
@@ -127,7 +131,9 @@ async function save(ctx) {
   if (orig && code !== orig) {
     await db.remove(`lnk/${orig}`);
     for (const node of ['an', 'dvc', 'dvh', 'snd']) await moveNode(db, `${node}/${orig}`, `${node}/${code}`);
+    await moveIndex(db, orig, code);
   }
+  await audit(ctx, admin, orig ? 'link.edit' : 'link.create', orig && code !== orig ? `${orig} > ${code}` : code);
   return { ok: true, link: adminView(code, link, now), created: !orig };
 }
 
@@ -135,7 +141,7 @@ async function setStatus(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 512);
   if (!body || !isText(body.code, 1, 128, CODE_PATTERN) || !STATUSES.includes(body.status)) throw bad();
-  await requireAdmin(ctx);
+  const admin = await requireAdmin(ctx);
   const db = ctx.db();
   const link = await db.get(`lnk/${body.code}`);
   if (!link) throw missing();
@@ -151,6 +157,7 @@ async function setStatus(ctx) {
     } else if (await (await folderChecker(ctx))(link)) throw new HttpError(409, 'folder_gone');
   }
   await db.patch(`lnk/${body.code}`, change);
+  await audit(ctx, admin, { a: 'link.resume', p: 'link.pause', x: 'link.stop', r: 'link.archive' }[body.status], body.code);
   // v1.3.1: the changed link comes back, so the panel redraws one row instead of reading the whole list again.
   return { ok: true, link: adminView(body.code, { ...link, ...change }, ctx.nowSec()) };
 }
@@ -159,12 +166,13 @@ async function remove(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 256);
   if (!body || !isText(body.code, 1, 128, CODE_PATTERN)) throw bad();
-  await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   const link = await db.get(`lnk/${body.code}`);
   if (!link) throw missing();
   await toBin(db, body.code, link, ctx.nowSec());
   await tidy(db, ctx.nowSec());
+  await audit(ctx, admin, 'link.delete', body.code);
   return { ok: true };
 }
 
@@ -184,9 +192,10 @@ async function passcode(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 256);
   if (!body || !isText(body.code, 1, 128, CODE_PATTERN)) throw bad();
-  await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const link = await ctx.db().get(`lnk/${body.code}`);
   if (!link) throw missing();
+  await audit(ctx, admin, 'link.passcode_seen', body.code);
   const plain = link.pe && link.pw ? await openToken(ctx.env.TOKEN_KEY || '', link.pe, `pw:${link.ps}`) : null;
   return { ok: true, passcode: plain };
 }

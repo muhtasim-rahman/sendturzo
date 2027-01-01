@@ -29,7 +29,7 @@ export function mountDevices(ctx, host, api) {
       paint(res.devices);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
-      host.replaceChildren(title(), errorView({ title: t('error.title'), text: t('admin.devices.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
+      host.replaceChildren(title(), errorView({ error, title: t('error.title'), text: t('admin.devices.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
     }
   }
 

@@ -16,8 +16,16 @@ export class ApiError extends Error {
     this.retryAfter = Number.isInteger(extra.retryAfter) ? extra.retryAfter : 0;
     this.left = Number.isInteger(extra.left) ? extra.left : null;
     this.state = typeof extra.state === 'string' ? extra.state.slice(0, 16) : ''; // v1.3.0: why a link is closed (paused, stopped, expired, full, scheduled)
+    this.siteKey = typeof extra.siteKey === 'string' ? extra.siteKey.slice(0, 64) : ''; // v1.4.1: Turnstile is asked
+    this.request = ''; // v1.4.1: which request failed, for the error details
+    this.at = Date.now();
   }
 }
+
+const failed = (error, method, path) => {
+  error.request = `${method} ${path.split('?')[0]}`;
+  return error;
+};
 
 /** @returns {Promise<object>} the parsed body when ok, otherwise throws ApiError('network' for a failed request) */
 export async function call(path, { method = 'POST', body, bearer, fetchFn = (...a) => fetch(...a) } = {}) {
@@ -34,7 +42,7 @@ export async function call(path, { method = 'POST', body, bearer, fetchFn = (...
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    throw new ApiError(0, 'network');
+    throw failed(new ApiError(0, 'network'), method, path);
   }
   let data = null;
   try {
@@ -42,7 +50,7 @@ export async function call(path, { method = 'POST', body, bearer, fetchFn = (...
   } catch {
     data = null;
   }
-  if (!res.ok || !data || data.ok === false) throw new ApiError(res.status, (data && data.error) || 'server_error', data || {});
+  if (!res.ok || !data || data.ok === false) throw failed(new ApiError(res.status, (data && data.error) || 'server_error', data || {}), method, path);
   return data;
 }
 
@@ -79,12 +87,14 @@ export const saveLink = (token, body, opts) => call('/admin/links/save', { beare
 export const setLinkStatus = (token, code, status, target = {}, opts) => call('/admin/links/status', { bearer: token, body: { code, status, ...target }, ...opts });
 export const deleteLink = (token, code, opts) => call('/admin/links/delete', { bearer: token, body: { code }, ...opts });
 /** v1.3.2: `did` = this browser's random id (per-device limit, counting people); `first` = count this load as a visit. */
-export const linkInfo = (code, { did = '', first = false, ...opts } = {}) => call(`/link?c=${encodeURIComponent(code)}${did ? `&d=${encodeURIComponent(did)}` : ''}${first ? '&v=1' : ''}`, { method: 'GET', ...opts });
+/** v1.3.2: `did` = this browser's random id (per-device limit, counting people); `first` = count this load as a visit. v1.4.1:
+ *  `human` = the Turnstile proof, when one was asked for. */
+export const linkInfo = (code, { did = '', first = false, human = '', ...opts } = {}) => call(`/link?c=${encodeURIComponent(code)}${did ? `&d=${encodeURIComponent(did)}` : ''}${first ? '&v=1' : ''}${human ? `&h=${encodeURIComponent(human)}` : ''}`, { method: 'GET', ...opts });
 
 /* v1.3.0: the sender's routes. The send token travels in the body (never in a URL or a header another site could read). */
-export const linkPass = (code, passcode, opts) => call('/link/pass', { body: { code, passcode }, ...opts });
+export const linkPass = (code, passcode, { human = '', ...opts } = {}) => call('/link/pass', { body: { code, passcode, ...(human ? { human } : {}) }, ...opts });
 /** v1.4.0: the photo or video of a link that asks for a passcode, with the proof that it was right. */
-export const linkMedia = (code, pass, opts) => call('/link/media', { body: { code, pass }, ...opts });
+export const linkMedia = (code, pass, { human = '', ...opts } = {}) => call('/link/media', { body: { code, pass, ...(human ? { human } : {}) }, ...opts });
 export const sendStart = (body, opts) => call('/send/start', { body, ...opts });
 export const fileStart = (token, body, opts) => call('/file/start', { body: { token, ...body }, ...opts });
 export const fileDone = (token, body, opts) => call('/file/done', { body: { token, ...body }, ...opts });
@@ -104,3 +114,17 @@ export const switchAllowed = (token, on, opts) => call('/admin/allow/toggle', { 
 export const linkPasscode = (token, code, opts) => call('/admin/links/passcode', { bearer: token, body: { code }, ...opts });
 /** v1.4.0: what a media address is. */
 export const linkMediaCheck = (token, url, opts) => call('/admin/links/media', { bearer: token, body: { url }, ...opts });
+/* v1.4.1: the PIN again, the send log, the admin log, the kill switch, notifications and the Turnstile proof. */
+export const stepUp = (token, code, opts) => call('/admin/stepup', { bearer: token, body: { pin: code }, ...opts });
+export const listSends = (token, query, opts) => call('/admin/sends', { bearer: token, body: query, ...opts });
+export const readSend = (token, id, opts) => call('/admin/sends/one', { bearer: token, body: { id }, ...opts });
+export const removeSend = (token, id, opts) => call('/admin/sends/delete', { bearer: token, body: { id }, ...opts });
+export const readAudit = (token, before = '', opts) => call('/admin/audit', { bearer: token, body: before ? { before } : {}, ...opts });
+export const killSwitch = (token, on, opts) => call('/admin/kill', { bearer: token, body: on === undefined ? {} : { on }, ...opts });
+export const readLive = (token, opts) => call('/admin/live', { bearer: token, ...opts });
+export const pushState = (token, endpoint = '', opts) => call('/admin/push', { bearer: token, body: endpoint ? { endpoint } : {}, ...opts });
+export const pushOn = (token, sub, opts) => call('/admin/push/on', { bearer: token, body: { sub }, ...opts });
+export const pushOff = (token, endpoint, opts) => call('/admin/push/off', { bearer: token, body: { endpoint }, ...opts });
+export const pushTest = (token, endpoint, opts) => call('/admin/push/test', { bearer: token, body: { endpoint }, ...opts });
+export const humanProof = (token, opts) => call('/human', { body: { token }, ...opts });
+export const serverHealth = (opts) => call('/health', { method: 'GET', ...opts });

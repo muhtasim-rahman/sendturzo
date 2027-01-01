@@ -401,7 +401,10 @@ export function checkCsp(value, apiOrigin, { styleInline = false } = {}) {
   return issues;
 }
 
-/** Path rules that may carry a CSP with third-party hosts (D-22). v1.4 adds the receiver page for Turnstile. */
+/** v1.4.1: Turnstile, as a script and its frame, on the home page and the sender's page only (shown on suspicion). */
+export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+export const TURNSTILE_PATHS = ['/{,index.html}', '/send{,/**}'];
+/** Path rules that may carry a CSP with third-party hosts (D-22). */
 export const THIRD_PARTY_PATHS = ['/admin{,/**}'];
 /** v1.3.1: hosts a path may CONNECT to and nothing else. The sender's page puts file chunks straight into Google Drive (D-21, D-22). */
 export const CONNECT_ONLY_HOSTS = { '/send{,/**}': ['https://www.googleapis.com'] };
@@ -434,6 +437,7 @@ export function checkThirdPartyPaths(headerRules, apiOrigin) {
           let origin = '';
           try { origin = new URL(token).origin; } catch { origin = token; }
           if (origin === apiOrigin) continue;
+          if (origin === TURNSTILE_ORIGIN && TURNSTILE_PATHS.includes(rule.source) && (directive === 'script-src' || directive === 'frame-src')) continue;
           if (!catchAll && directive === 'connect-src' && CONNECT_ONLY_HOSTS[rule.source]?.includes(origin)) continue;
           if (rule.source === MEDIA_PATH && directive === 'frame-src' && MEDIA_FRAME_ORIGINS.includes(origin)) continue;
           if (catchAll) issues.push(`${rule.source}: global CSP ${directive} names the third-party host ${origin} (D-22)`);

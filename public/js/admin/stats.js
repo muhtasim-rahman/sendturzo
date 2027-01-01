@@ -54,7 +54,7 @@ export function mountStats(ctx, host, api) {
       paint();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
-      fill(body, errorView({ title: t('error.title'), text: t('admin.stats.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
+      fill(body, errorView({ error, title: t('error.title'), text: t('admin.stats.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
     } finally {
       if (mine === turn) body.classList.remove('is-loading');
     }

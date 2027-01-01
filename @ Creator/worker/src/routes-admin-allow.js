@@ -8,7 +8,8 @@
  */
 import { readJson, isText } from './body.js';
 import { POLICY } from './admin-policy.js';
-import { adminOnly, requireAdmin } from './admin-auth.js';
+import { adminOnly, requireAdmin, requireStep } from './admin-auth.js';
+import { audit } from './audit.js';
 import { memoryHit } from './limits.js';
 import { HttpError, bad, missing, tooMany } from './respond.js';
 import { MAX_ALLOWED, allowState, emailKeys, envCount, envKeys, keysOf, maskAllowed, normalizeEmail } from './allow.js';
@@ -35,7 +36,7 @@ async function signOut(ctx, admin, match) {
     if (sub === admin.sub || !record || typeof record !== 'object') continue;
     const keys = keysOf(record);
     if (keys.some((key) => env.has(key))) continue;
-    if (match(keys)) await db.patch(`adm/${sub}`, { r: ctx.nowSec(), d: null });
+    if (match(keys)) await db.patch(`adm/${sub}`, { r: ctx.nowSec(), d: null, push: null });
   }
 }
 
@@ -50,7 +51,7 @@ async function add(ctx) {
   if (!body || !isText(body.email, 3, 254)) throw bad();
   const email = normalizeEmail(body.email);
   if (!email) throw new HttpError(400, 'bad_email');
-  const admin = await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   const { list: before, on } = await allowState(db);
   const keys = await emailKeys(ctx.env, email);
@@ -58,6 +59,7 @@ async function add(ctx) {
     if (Object.keys(before).length >= MAX_ALLOWED) throw new HttpError(409, 'too_many_allowed');
     await db.put('cfg/allow', { on }); // written first, so the first entry does not switch the list on by itself
     await db.put(`allow/${keys[0]}`, { m: maskAllowed(email), c: ctx.nowSec() });
+    await audit(ctx, admin, 'allow.add', maskAllowed(email));
     // While the list is on, someone who was signed out by it stays out until they sign in with Google again.
   }
   return answer(ctx, admin);
@@ -67,10 +69,11 @@ async function toggle(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 256);
   if (!body || typeof body.on !== 'boolean') throw bad();
-  const admin = await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   if (!body.on) {
     await db.put('cfg/allow', { on: false });
+    await audit(ctx, admin, 'allow.off');
     return answer(ctx, admin);
   }
   // The own address is only known from a Google sign-in since v1.3.2.
@@ -83,6 +86,7 @@ async function toggle(ctx) {
     await db.put(`allow/${mine[0]}`, entries[mine[0]]);
   }
   await db.put('cfg/allow', { on: true });
+  await audit(ctx, admin, 'allow.on');
   await signOut(ctx, admin, (keys) => !keys.some((key) => entries[key]));
   return answer(ctx, admin);
 }
@@ -91,7 +95,7 @@ async function remove(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 256);
   if (!body || !isText(body.id, 22, 22, /^[A-Za-z0-9_-]+$/)) throw bad();
-  const admin = await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   const { list: entries, on } = await allowState(db);
   if (!entries[body.id]) throw missing();
@@ -100,6 +104,7 @@ async function remove(ctx) {
   if (on && mine.includes(body.id) && rest.length && !rest.some((id) => mine.includes(id))) throw new HttpError(400, 'cannot_remove_self');
   await db.put('cfg/allow', { on: on && rest.length > 0 });
   await db.remove(`allow/${body.id}`);
+  await audit(ctx, admin, 'allow.remove', entries[body.id].m || '');
   if (on && !mine.includes(body.id)) await signOut(ctx, admin, (keys) => keys.includes(body.id) && !keys.some((key) => rest.includes(key)));
   return answer(ctx, admin);
 }

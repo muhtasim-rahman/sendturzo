@@ -169,3 +169,11 @@ html.has-sb::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .ui-sheet-backdrop:has(~ .ui-sheet-backdrop:not(.is-anchored)) > .ui-sheet { visibility: hidden; }
 /* v1.4.0: a phone sheet with nothing to scroll: vertical swipes belong to the drag (sideways strips still scroll). */
 @media (max-width: 639px) { .ui-sheet.is-still:not(.is-pop) { touch-action: pan-x pinch-zoom; } }
+
+/* v1.4.1: the version in small letters, folded error details, the Turnstile box */
+.ui-version { margin: 0; color: var(--muted); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.85; text-align: center; }
+.ui-version.is-warn { color: var(--warn); opacity: 1; }
+.ui-details { width: 100%; max-width: 360px; margin: 0 auto; color: var(--muted); font-size: 12.5px; text-align: left; }
+.ui-details summary { cursor: pointer; text-align: center; padding: 4px 0; }
+.ui-details pre { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--sunken); color: var(--ink); font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.ui-human { display: flex; justify-content: center; min-height: 70px; margin: 10px 0; }

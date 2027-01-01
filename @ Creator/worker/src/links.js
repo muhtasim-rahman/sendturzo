@@ -181,7 +181,7 @@ export function freshLink(fields, now) {
     ps: '',
     pe: '',
     mh: fields.mh ?? DEFAULT_PER_HOUR,
-    lg: fields.lg || 'en',
+    lg: fields.lg || 'auto', // v1.4.1: the owner's default for a new link
     md: fields.md || 0,
     da: '',
     fs: fields.fs || 0,
@@ -235,8 +235,10 @@ export function adminView(code, link, now) {
 }
 
 /** What a sender's page may know. Nothing about where the files go, who made the link or what it is called. */
-export function publicView(link, now) {
-  const state = stateOf(link, now);
+export function publicView(link, now, off = false) {
+  const own = stateOf(link, now);
+  // v1.4.1: the kill switch shows every working link as paused and leaves the link itself alone.
+  const state = off && ['ready', 'scheduled', 'full'].includes(own) ? 'paused' : own;
   return {
     ok: true,
     // An archived link looks stopped to a sender: they are not told how the owner files links.

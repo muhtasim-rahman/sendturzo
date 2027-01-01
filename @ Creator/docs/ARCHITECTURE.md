@@ -213,3 +213,11 @@ Refusals that a page acts on: 409 `closed` with `state`; 400 `too_large`, `too_m
 - **Public view**: `media` only when the link is ready; `{locked: true}` on a passcode link.
 - **Popups** (`core/ui.js`): `openSheet({anchor})` and every `confirmSheet` are cards placed by `core/anchor.js` beside the last tapped control.
 - **Install**: `core/install-boot.js` (plain script in `<head>`) keeps `beforeinstallprompt`; `send/install-card.js` decides button, banner and steps. Manifest has `id` and `related_applications`.
+
+## v1.4.1 additions (2027-01-01)
+### Routes (POST, site Origin; admin session unless said)
+`/admin/stepup` {pin} → session with `su`. `/admin/sends`, `/admin/sends/one`, `/admin/sends/delete`, `/admin/audit`, `/admin/kill`, `/admin/live`, `/admin/push` (+ `/on`, `/off`, `/test`). `/human` {token} (no session) → Turnstile proof. `scheduled` → `sweep.js` (Cron `*/10 * * * *`).
+### Schema additions
+`sys/off/{t}`; `sl/<seconds>_<sid>` = `<code>|<o|d|p|f>` (index of every send); `cfg/sl` = 1 once older records are indexed; `run/<sid>/{c,t,h}` (not ended); `au/<seconds>_<rnd>/{w,a,x}`; `adm/<sub>/push/<id>/{e,p,a,c,d}`; `cfg/vapid/{pub,priv(sealed)}`; `cfg/pushsign`; `rate/<code>/<sid>` = seconds; `sec/<keyed>/<hash of wrong code>`.
+### Modules
+Worker: `guard.js`, `kill.js`, `send-log.js`, `audit.js`, `push.js`, `sweep.js`, `routes-admin-log.js`, `routes-admin-system.js`. Site: `js/core/{human,version}.js`, `js/admin/{sends,live-panel,stepup,audit,notify}.js`, `js/pages/{home-code,home-admin}.js`, `css/{home,creator,admin-control}.css`.

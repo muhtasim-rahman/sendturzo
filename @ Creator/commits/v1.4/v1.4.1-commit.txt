@@ -1,0 +1,18 @@
+feat: v1.4.1 send log, kill switch, notifications, PIN step-up, new home page and fixes
+
+- Add a Sends screen with every send, filters, paging, detail and record removal
+- Add a kill switch for all links and a live list of sends in progress
+- Add Web Push notifications with no setup and a Cron sweep for abandoned sends
+- Ask for the PIN before sensitive actions and keep it for one minute
+- Keep an admin activity log for 180 days
+- Ask Turnstile only on suspicion, guard wrong addresses and drop the per-IP limit on sending
+- Redesign the home page with one bar to open a link by URL or ID
+- Send visitors of /send without an ID to the home page
+- Fix Bin restore all and delete all failing past Cloudflare's call limit
+- Fix the files drop area running the install button's animation
+- Make the Bin a tab, use dropdown menus and move phone card actions into them
+- Let the QR card title be edited, scroll to the preview and hide scrollbars
+- Default new links to Auto language and show the version on every page
+- Show loading bars, progress and per-section errors with details
+- Remove the idle lock notice from the PIN screen
+- Update tests, gate, docs, privacy page and worker.js

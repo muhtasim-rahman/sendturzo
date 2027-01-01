@@ -32,3 +32,10 @@ The owner may make the repo public one day, after removing `@ Creator/` from the
 
 ## v1.4.0: media on links
 - A link's photo or video is loaded by the sender's browser from its own host; SendTurzo sends that host nothing about the sender or the link. The browser keeps two more local notes: that a popup was closed (3 hours) and that the app was installed.
+
+## v1.4.1: the send log, notifications and the admin log
+- `snd/` records stay after their link is deleted (the owner's answer, 2026-12-31). An admin removes one record at a time on the Sends screen (needs the PIN); files in Drive are never touched. A sender's request to be removed is met this way.
+- `au/` (admin activity): who, what, when; never a PIN, passcode, invite code or token; 180 days.
+- `adm/<sub>/push/`: endpoint and keys of one device; removed with the device, with "sign out everywhere", with the admin, and when the push service says the address is dead.
+- A notification holds the sender's typed name, the file count and size. Never the message, a file name, a link address or an IP.
+- The public privacy page says all of this; change both together.

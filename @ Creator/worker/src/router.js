@@ -21,20 +21,31 @@ import { adminStatsRoutes } from './routes-admin-stats.js';
 import { adminAllowRoutes } from './routes-admin-allow.js';
 import { publicLinkRoutes } from './routes-public-link.js';
 import { sendRoutes } from './routes-send.js';
+import { adminLogRoutes } from './routes-admin-log.js';
+import { adminSystemRoutes } from './routes-admin-system.js';
+import { sweep } from './sweep.js';
 
-const ROUTES = { ...publicRoutes, ...publicLinkRoutes, ...adminAuthRoutes, ...adminPeopleRoutes, ...adminDeviceRoutes, ...adminDriveRoutes, ...adminLinkRoutes, ...adminBinRoutes, ...adminStatsRoutes, ...adminAllowRoutes, ...sendRoutes };
+const ROUTES = { ...publicRoutes, ...publicLinkRoutes, ...adminAuthRoutes, ...adminPeopleRoutes, ...adminDeviceRoutes, ...adminDriveRoutes, ...adminLinkRoutes, ...adminBinRoutes, ...adminStatsRoutes, ...adminAllowRoutes, ...sendRoutes, ...adminLogRoutes, ...adminSystemRoutes };
 
 function makeContext(request, env, url, deps) {
   const fetchFn = deps.fetchFn || ((...args) => fetch(...args));
   const nowSec = deps.nowSec || (() => Math.floor(Date.now() / 1000));
   let db = null;
+  const waiting = [];
   return {
+    waiting,
+    // v1.4.1: work that the person should not wait for (a notification). Without a runtime that can carry it on, it is awaited.
+    later: (task) => {
+      const done = Promise.resolve().then(task).catch(() => {});
+      if (deps.waitUntil) deps.waitUntil(done);
+      else waiting.push(done);
+    },
     request,
     env,
     url,
     fetchFn,
     nowSec,
-    ip: ipOf(request),
+    ip: request ? ipOf(request) : '',
     db: () => (db ||= createDb(env, { fetchFn, nowMs: () => nowSec() * 1000 })),
   };
 }
@@ -58,7 +69,9 @@ export async function handle(request, env, deps = {}) {
     if (!route.methods.includes(request.method)) return methodNotAllowed(route.methods.join(', '), cors);
     if (route.origin && origin === null) return forbidden();
 
-    const result = await route.run(makeContext(request, env, url, deps));
+    const ctx = makeContext(request, env, url, deps);
+    const result = await route.run(ctx);
+    await Promise.all(ctx.waiting);
     // A handler may return a ready Response (the Drive consent callback redirects the browser); everything else is JSON.
     if (result instanceof Response) {
       log('info', 'request', { route: url.pathname, status: result.status, ms: Date.now() - started });
@@ -76,5 +89,14 @@ export async function handle(request, env, deps = {}) {
     // v1.3.1: the message too (addresses and long random strings removed, so no token can reach the log).
     else log('error', 'unhandled', { route: url.pathname, status: 500, reason: safeReason(error), ms: Date.now() - started });
     return serverError(cors);
+  }
+}
+
+/** v1.4.1: the Cron Trigger's run (index.js). */
+export async function runCron(env, deps = {}) {
+  try {
+    await sweep(makeContext(null, env, null, deps));
+  } catch (error) {
+    log('error', 'cron_failed', { reason: safeReason(error) });
   }
 }

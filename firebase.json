@@ -65,7 +65,7 @@
         "headers": [
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self'; connect-src 'self' https://sendturzo.programs-turzo.workers.dev https://www.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src 'self' https://www.youtube-nocookie.com https://drive.google.com https://player.vimeo.com; style-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            "value": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://sendturzo.programs-turzo.workers.dev https://www.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src 'self' https://challenges.cloudflare.com https://www.youtube-nocookie.com https://drive.google.com https://player.vimeo.com; style-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
           },
           {
             "key": "Permissions-Policy",
@@ -87,6 +87,15 @@
           {
             "key": "Cross-Origin-Opener-Policy",
             "value": "same-origin-allow-popups"
+          }
+        ]
+      },
+      {
+        "source": "/{,index.html}",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://sendturzo.programs-turzo.workers.dev; img-src 'self' data: blob:; media-src 'self' blob:; frame-src https://challenges.cloudflare.com; style-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
           }
         ]
       }

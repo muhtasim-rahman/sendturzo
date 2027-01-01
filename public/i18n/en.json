@@ -1,7 +1,6 @@
 {
   "landing": {
-    "line": "A private place to send files. Open the link you were given.",
-    "about": "SendTurzo lets one person receive files, photos and messages from people they choose. Whoever is given a private link can send to the owner, and everything is saved in the owner's own Google Drive.",
+    "about": "SendTurzo sends files through a private link, into the owner's own Google Drive.",
     "privacy": "Privacy policy"
   },
   "notFound": {
@@ -312,7 +311,9 @@
   "error": {
     "title": "Something went wrong",
     "text": "The page could not be shown. Try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "details": "Details",
+    "copy": "Copy details"
   },
   "update": {
     "ready": "A new version is ready.",
@@ -326,5 +327,31 @@
     "theme": "Switch between light and dark",
     "language": "Change language",
     "languageName": "বাংলা"
+  },
+  "home": {
+    "title": "Send files",
+    "label": "Your link or its ID",
+    "placeholder": "Link or ID",
+    "paste": "Paste",
+    "open": "Open",
+    "admin": "Admin panel",
+    "last": "Open your last link",
+    "errors": {
+      "empty": "Enter a link or its ID first.",
+      "foreign": "That is a link of another website. Only SendTurzo links open here.",
+      "bad": "That does not look like a SendTurzo link or ID.",
+      "missing": "No link has this address. Check it and try again.",
+      "wait": "Too many wrong tries. Try again in {time}.",
+      "network": "No connection. Check the internet and try again.",
+      "server": "Something went wrong. Try again.",
+      "paste": "The browser did not allow pasting. Press and hold the box, then choose Paste."
+    }
+  },
+  "human": {
+    "title": "Quick check",
+    "text": "Show that you are a person to continue.",
+    "loading": "Loading the check",
+    "failed": "The check did not pass. Try again.",
+    "blocked": "The check could not load. Turn off content blocking for this page and try again."
   }
 }

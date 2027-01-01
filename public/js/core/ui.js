@@ -10,6 +10,7 @@
  *   blocks style attributes in markup). Every label a person reads is passed in by the caller from the i18n strings.
  */
 import { icon } from './icons.js';
+import { VERSION } from './version.js';
 import { log } from './log.js';
 import { nav } from './nav.js';
 import { dropLayer, pushLayer, resetLayers } from './page-back.js';
@@ -62,8 +63,24 @@ export function skeleton(lines = 3) {
   return box;
 }
 
-/** @param {{title: string, text?: string, actionLabel?: string, onAction?: () => void, iconName?: string}} options */
-export function errorView({ title, text, actionLabel, onAction, iconName = 'triangle-exclamation' }) {
+/** v1.4.1: what went wrong, folded away, with a button that copies it. Holds no address of a link, token or typed text. */
+export function errorDetails(error, { details = 'Details', copy = 'Copy details', copied = 'Copied' } = {}) {
+  if (!error) return null;
+  const lines = [`Code: ${String(error.code || error.name || 'Error').slice(0, 40)}`, error.status ? `Status: ${error.status}` : '', error.request ? `Request: ${error.request}` : '', `Time: ${new Date(error.at || Date.now()).toISOString()}`, `Version: ${VERSION}`].filter(Boolean).join('\n');
+  const button = el('button', { class: 'ui-btn ui-btn-compact', type: 'button', text: copy });
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(lines);
+      button.textContent = copied;
+    } catch {
+      button.textContent = copy;
+    }
+  });
+  return el('details', { class: 'ui-details' }, el('summary', { text: details }), el('pre', { text: lines }), button);
+}
+
+/** @param {{title: string, text?: string, actionLabel?: string, onAction?: () => void, iconName?: string, error?: object, detailLabels?: object}} options */
+export function errorView({ title, text, actionLabel, onAction, iconName = 'triangle-exclamation', error = null, detailLabels }) {
   return el(
     'div',
     { class: 'ui-state', role: 'alert' },
@@ -71,8 +88,12 @@ export function errorView({ title, text, actionLabel, onAction, iconName = 'tria
     el('h2', { class: 'ui-state-title', text: title }),
     text ? el('p', { class: 'ui-state-text', text }) : null,
     actionLabel && onAction ? el('button', { class: 'ui-btn ui-btn-primary', type: 'button', on: { click: onAction } }, actionLabel) : null,
+    errorDetails(error, detailLabels),
   );
 }
+
+/** v1.4.1: the version in small quiet letters. `extra` adds, for example, the server's version when it differs. */
+export const versionTag = (extra = '') => el('p', { class: 'ui-version', text: `v${VERSION}${extra}` });
 
 /** Run `render`. When it throws, replace `root` with an error view that offers a retry (rule R5: every screen has a boundary). */
 export async function boundary(root, render, labels) {
@@ -82,7 +103,7 @@ export async function boundary(root, render, labels) {
     } catch (error) {
       log('error', 'render_failed', { reason: String((error && error.name) || 'Error').slice(0, 40) });
       clear(root);
-      root.append(errorView({ title: labels.title, text: labels.text, actionLabel: labels.retry, onAction: run }));
+      root.append(errorView({ title: labels.title, text: labels.text, actionLabel: labels.retry, onAction: run, error }));
     }
   };
   await run();

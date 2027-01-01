@@ -46,7 +46,7 @@ export function mountDrive(ctx, host, api) {
       paint();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
-      fill(host, errorView({ title: t('error.title'), text: t('admin.drive.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
+      fill(host, errorView({ error, title: t('error.title'), text: t('admin.drive.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
     }
   }
 

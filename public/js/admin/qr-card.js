@@ -116,8 +116,10 @@ function code(ctx, url, look, withLogo, x, y, side) {
  * @param {HTMLCanvasElement} canvas
  * @param {{url: string, theme: string, options: object, title?: string, passcode?: string, closes?: string}} card
  */
-export function drawCard(canvas, { url, theme, options, title = '', passcode = '', closes = '' }) {
-  const look = themeOf(theme);
+export function drawCard(canvas, { url, theme, options, title = '', passcode = '', closes = '', heading }) {
+  // v1.4.1: the owner's own words above the code; undefined keeps the look's own, '' leaves them out (the band keeps its own).
+  const base = themeOf(theme);
+  const look = { ...base, heading: heading === undefined ? base.heading : heading || (base.band ? base.heading : '') };
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const withLogo = opts.logo === null ? look.logo : opts.logo;
   const ctx = canvas.getContext('2d');
@@ -153,7 +155,8 @@ export function drawCard(canvas, { url, theme, options, title = '', passcode = '
       ctx.fillStyle = look.band;
       ctx.fillRect(0, 0, WIDTH, 210);
       ctx.fillStyle = look.head;
-      ctx.font = font(68, 750);
+      let size = 68;
+      for (ctx.font = font(size, 750); size > 28 && ctx.measureText(look.heading).width > inner; size -= 2) ctx.font = font(size - 2, 750);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(look.heading, WIDTH / 2, 108);

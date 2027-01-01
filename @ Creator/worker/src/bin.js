@@ -2,8 +2,9 @@
  * Purpose: the bin of deleted links: a deleted link waits 28 days before it is gone for good, and can be put back until then.
  * Added: v1.3.2
  * Notes: `bin/<id>` = {c: code, l: the link record, x: deleted at}. The address is free again the moment the link is deleted. Removing a
- *   link for good also removes what was recorded under its address (`snd`, `an`, `dvc`, `dvh`), unless the address is in use by another link or
- *   another bin entry. Files in Drive are never touched. Nothing runs on a timer: old entries are removed when the bin is next used.
+ *   link for good also removes its counts and limits (`an`, `dvc`, `dvh`, `rate`), unless the address is in use by another link or
+ *   another bin entry. v1.4.1: the records of what was sent (`snd`) stay, and are removed one by one from the Sends screen. Files in
+ *   Drive are never touched. Nothing runs on a timer: old entries are removed when the bin is next used.
  */
 import { randomB64u } from './crypto-util.js';
 
@@ -16,21 +17,19 @@ export async function binEntries(db) {
   return Object.entries(all).filter(([id, v]) => BIN_ID.test(id) && v && typeof v === 'object' && v.l && typeof v.c === 'string');
 }
 
-/** Forget everything kept under an address that no link uses any more. */
-async function erase(db, code, others) {
-  if (others.some(([, v]) => v.c === code)) return;
-  if (await db.get(`lnk/${code}`)) return;
-  for (const node of ['snd', 'an', 'dvc', 'dvh']) await db.remove(`${node}/${code}`);
-}
-
-/** Remove some entries for good. `ids` = null means all of them. @returns {Promise<number>} how many went */
+/**
+ * Some entries for good. `ids` = null means all of them. v1.4.1: the same few writes for one entry or two hundred (one call per
+ * link passed the Worker's 50-call limit from about nine links). What was sent (`snd`, the send log) is kept; the counts and
+ * limits of an address nothing uses any more are dropped. @returns {Promise<number>} how many went
+ */
 export async function purge(db, entries, ids) {
-  const gone = entries.filter(([id]) => ids === null || ids.includes(id));
-  const kept = entries.filter(([id]) => !gone.some(([g]) => g === id));
-  for (const [id, value] of gone) {
-    await db.remove(`bin/${id}`);
-    await erase(db, value.c, kept);
-  }
+  const gone = ids === null ? entries : entries.filter(([id]) => ids.includes(id));
+  if (!gone.length) return 0;
+  const kept = entries.filter((entry) => !gone.includes(entry));
+  await db.patch('bin', Object.fromEntries(gone.map(([id]) => [id, null])));
+  const used = new Set([...Object.keys((await db.shallow('lnk')) || {}), ...kept.map(([, v]) => v.c)]);
+  const free = [...new Set(gone.map(([, v]) => v.c))].filter((code) => !used.has(code));
+  if (free.length) for (const node of ['an', 'dvc', 'dvh', 'rate']) await db.patch(node, Object.fromEntries(free.map((code) => [code, null])));
   return gone.length;
 }
 

@@ -12,6 +12,7 @@ import { ApiError } from '../core/api.js';
 import { formatMoment } from '../core/format.js';
 import { shortPath } from '../core/route.js';
 import { copyButton, copyText, tick } from './copy.js';
+import { prefs } from '../core/store.js';
 import { toggle } from './form-parts.js';
 import { DEFAULT_OPTIONS, DEFAULT_THEME, THEMES, drawCard, themeOf } from './qr-card.js';
 
@@ -133,7 +134,10 @@ export function openShare(ctx, link, { readPasscode } = {}) {
   /* ---------- the QR card ---------- */
   function qrPanel() {
     const canvas = el('canvas', { class: 'adm-qrx-canvas', role: 'img', 'aria-label': t('admin.links.qrLabel') });
-    const card = (theme, options) => ({ url, theme, options, title: link.label || '', passcode: secret || '', closes: t('admin.links.sh.msgEnd', { when: formatMoment(link.expires) }) });
+    // v1.4.1: the words above the code can be changed, and stay changed in this browser.
+    let heading = prefs.get('qrHeading');
+    if (typeof heading !== 'string') heading = undefined;
+    const card = (theme, options) => ({ url, theme, options, heading, title: link.label || '', passcode: secret || '', closes: t('admin.links.sh.msgEnd', { when: formatMoment(link.expires) }) });
     let failed = false;
     let tall = 0;
     const paint = () => {
@@ -159,11 +163,14 @@ export function openShare(ctx, link, { readPasscode } = {}) {
         state.theme = th.id;
         state.options.logo = null;
         for (const other of thumbs) other.setAttribute('aria-pressed', String(other === button));
+        if (heading === undefined) words.value = themeOf(th.id).heading || '';
         logo.querySelector('input').checked = themeOf(th.id).logo;
         paint();
       } } }, small, el('span', { text: th.name }));
       return button;
     });
+    const words = el('input', { id: 'qr-heading', class: 'ui-input adm-plain', type: 'text', maxlength: '60', placeholder: t('admin.links.sh.headingNone'), on: { input: (e) => { heading = e.target.value.trim(); prefs.set('qrHeading', heading); paint(); } } });
+    words.value = heading ?? themeOf(state.theme).heading ?? '';
     const set = (key) => (checked) => {
       state.options[key] = checked;
       paint();
@@ -208,6 +215,7 @@ export function openShare(ctx, link, { readPasscode } = {}) {
         el(
           'div',
           { class: 'adm-qrx-options' },
+          el('label', { class: 'adm-qrx-heading', for: 'qr-heading' }, el('span', { class: 'ui-label', text: t('admin.links.sh.heading') }), words),
           logo,
           address,
           domain,
@@ -226,10 +234,16 @@ export function openShare(ctx, link, { readPasscode } = {}) {
       state.target = target.id;
       for (const other of tabs) other.setAttribute('aria-pressed', String(other === button));
       paintPanel();
+      showPicture();
     } } }, el('span', { class: 'adm-target-icon' }, icon(target.icon, { size: 20 })), el('span', { text: t(`admin.links.sh.to.${target.id}`) }));
     return button;
   });
   const paintPanel = () => fill(panel, state.target === 'qr' ? qrPanel() : messagePanel(state.target));
+  // v1.4.1: choosing the QR code brings its picture to the top of the popup.
+  const showPicture = () => {
+    if (state.target !== 'qr') return;
+    requestAnimationFrame(() => panel.querySelector('.adm-qrx-view')?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+  };
   paintPanel();
   return openSheet({
     title: link.label || t('admin.links.shareTitle'),

@@ -17,15 +17,21 @@ import { CODE_PATTERN, perHourOf, publicView, stateOf } from './links.js';
 import { mediaView } from './media.js';
 import { DEVICE_ID, note, personKey } from './stats.js';
 import { hourUse } from './sends.js';
+import { pausedSince } from './kill.js';
+import { guessGate, proveHuman } from './guard.js';
 
 async function info(ctx) {
   const hit = memoryHit('linkinfo', ctx.ip, POLICY.burst.link, 60, ctx.nowSec());
   if (!hit.allowed) throw tooMany(hit.retryAfter);
   const code = ctx.url.searchParams.get('c') || '';
   if (!CODE_PATTERN.test(code)) throw missing();
+  const gate = await guessGate(ctx, ctx.url.searchParams.get('h') || '');
   const link = await ctx.db().get(`lnk/${code}`);
-  if (!link || typeof link !== 'object') throw missing();
-  const view = publicView(link, ctx.nowSec());
+  if (!link || typeof link !== 'object') {
+    await gate.miss(code);
+    throw missing();
+  }
+  const view = publicView(link, ctx.nowSec(), Boolean(await pausedSince(ctx.db())));
   const device = ctx.url.searchParams.get('d') || '';
   const first = ctx.url.searchParams.get('v') === '1';
   const perHour = perHourOf(link);
@@ -59,11 +65,15 @@ async function info(ctx) {
 async function media(ctx) {
   const hit = memoryHit('linkmedia', ctx.ip, POLICY.burst.link, 60, ctx.nowSec());
   if (!hit.allowed) throw tooMany(hit.retryAfter);
-  const body = await readJson(ctx.request, 768);
+  const body = await readJson(ctx.request, 1536);
   if (!body || !isText(body.code, 1, 128, CODE_PATTERN) || !isText(body.pass, 0, 600)) throw bad();
+  const gate = await guessGate(ctx, body.human); // v1.4.1: this route must not be a way round the guard
   const link = await ctx.db().get(`lnk/${body.code}`);
-  if (!link || typeof link !== 'object') throw missing();
-  if (stateOf(link, ctx.nowSec()) !== 'ready') return { ok: true, media: null };
+  if (!link || typeof link !== 'object') {
+    await gate.miss(body.code);
+    throw missing();
+  }
+  if (stateOf(link, ctx.nowSec()) !== 'ready' || (await pausedSince(ctx.db()))) return { ok: true, media: null };
   if (link.pw) {
     const proof = await verifyToken(ctx.env.SESSION_KEY, body.pass, 'pass', ctx.nowSec());
     if (!proof || proof.c !== body.code || proof.h !== String(link.pw).slice(0, 12)) throw new HttpError(403, 'passcode_required');
@@ -71,7 +81,17 @@ async function media(ctx) {
   return { ok: true, media: mediaView(link.mm) };
 }
 
+/** v1.4.1: the answer of the Turnstile widget, traded for a proof that counts for an hour from this address. */
+async function human(ctx) {
+  const hit = memoryHit('human', ctx.ip, 20, 60, ctx.nowSec());
+  if (!hit.allowed) throw tooMany(hit.retryAfter);
+  const body = await readJson(ctx.request, 4096);
+  if (!body || !isText(body.token, 1, 2048)) throw bad();
+  return { ok: true, human: await proveHuman(ctx, body.token) };
+}
+
 export const publicLinkRoutes = {
+  '/human': { methods: ['POST'], origin: true, run: human },
   '/link': { methods: ['GET'], origin: false, run: info },
   '/link/media': { methods: ['POST'], origin: true, run: media },
 };

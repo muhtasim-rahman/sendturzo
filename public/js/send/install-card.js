@@ -85,8 +85,8 @@ function drawing(className, viewBox, shapes) {
 
 /** An arrow that drops into a tray; the tray gives a little. */
 const dropIcon = () => drawing('snd-install-icon', '0 0 24 24', [
-  ['path', { class: 'snd-drop', d: 'M12 3.5v10M7.5 9.5l4.5 4.5 4.5-4.5' }],
-  ['path', { class: 'snd-tray', d: 'M4.5 16.5V18a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-1.5' }],
+  ['path', { class: 'snd-get-arrow', d: 'M12 3.5v10M7.5 9.5l4.5 4.5 4.5-4.5' }],
+  ['path', { class: 'snd-get-tray', d: 'M4.5 16.5V18a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-1.5' }],
 ]);
 
 /** A computer and a phone; the app's tile arrives on one, then on the other. */

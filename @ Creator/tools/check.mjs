@@ -205,6 +205,10 @@ async function checkVersions() {
   const sw = fs.existsSync(path.join(ROOT, 'public/sw.js')) ? R.swVersion(fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8')) : null;
   const workerVersionFile = path.join(ROOT, WORKER_SRC, 'version.js');
   if (sw !== app.version) fail('public/sw.js', 0, `VERSION ${sw} does not match app.json ${app.version} (R10)`);
+  // v1.4.1: the version the pages show.
+  const shownFile = path.join(ROOT, 'public/js/core/version.js');
+  const shown = fs.existsSync(shownFile) ? /VERSION\s*=\s*'([^']+)'/.exec(fs.readFileSync(shownFile, 'utf8'))?.[1] : null;
+  if (shown !== app.version) fail('public/js/core/version.js', 0, `VERSION ${shown} does not match app.json ${app.version} (R10)`);
   if (fs.existsSync(workerVersionFile)) {
     const wk = R.workerVersion(fs.readFileSync(workerVersionFile, 'utf8'));
     if (wk !== app.version) fail(`${WORKER_SRC}/version.js`, 0, `VERSION ${wk} does not match app.json ${app.version} (R10)`);

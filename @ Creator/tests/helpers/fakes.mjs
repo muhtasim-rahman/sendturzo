@@ -197,7 +197,11 @@ export async function makeWorld({ without = [], overrides = {} } = {}) {
   installGlobals(world);
 
   /** Send a request to the Worker. Defaults: POST JSON from the site origin. */
-  world.call = async (path, { method = 'POST', body, bearer, origin = SITE, ip = '203.0.113.7', type = 'application/json', cf, raw, ua } = {}) => {
+  // v1.4.1: `call` behaves like the panel: when a sensitive action asks for the PIN it gives it once and tries again
+  // (`step: false` shows the bare answer). And it is as strict as the real Worker: 50 outgoing calls per request.
+  const stepped = new Map();
+  world.subrequests = 0;
+  const send = async (path, { method = 'POST', body, bearer, origin = SITE, ip = '203.0.113.7', type = 'application/json', cf, raw, ua } = {}) => {
     const headers = { 'CF-Connecting-IP': ip };
     if (ua) headers['User-Agent'] = ua;
     if (origin) headers.Origin = origin;
@@ -205,7 +209,16 @@ export async function makeWorld({ without = [], overrides = {} } = {}) {
     if (type) headers['Content-Type'] = type;
     const request = new Request(`https://worker.example${path}`, { method, headers, body: method === 'GET' ? undefined : (raw ?? JSON.stringify(body ?? {})) });
     if (cf) Object.defineProperty(request, 'cf', { value: cf });
-    const res = await handle(request, world.env, world.deps);
+    let used = 0;
+    const inner = world.deps.fetchFn;
+    const res = await handle(request, world.env, {
+      ...world.deps,
+      fetchFn: (...args) => {
+        world.subrequests = ++used;
+        if (used > 50) return Promise.reject(new Error('Too many subrequests.'));
+        return inner(...args);
+      },
+    });
     const text = await res.text();
     let parsed = null;
     try {
@@ -214,6 +227,19 @@ export async function makeWorld({ without = [], overrides = {} } = {}) {
       parsed = null;
     }
     return { status: res.status, body: parsed, text, headers: res.headers };
+  };
+  world.call = async (path, options = {}) => {
+    const { step = true, ...rest } = options;
+    const bearer = (step && stepped.get(rest.bearer)) || rest.bearer;
+    let res = await send(path, { ...rest, bearer });
+    if (step && res.status === 403 && res.body?.error === 'pin_required') {
+      const up = await send('/admin/stepup', { bearer, body: { pin: PIN }, ip: rest.ip });
+      if (up.status === 200) {
+        stepped.set(rest.bearer, up.body.session);
+        res = await send(path, { ...rest, bearer: up.body.session });
+      }
+    }
+    return res;
   };
 
   /** Open the door with the right path. Returns the door response body. */

@@ -29,7 +29,7 @@ export function mountPeople(ctx, host, { callAdmin, onMe }) {
       paint();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
-      host.replaceChildren(title(), errorView({ title: t('error.title'), text: t('admin.admins.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
+      host.replaceChildren(title(), errorView({ error, title: t('error.title'), text: t('admin.admins.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
     }
   }
 

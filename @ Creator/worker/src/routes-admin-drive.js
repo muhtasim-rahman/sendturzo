@@ -17,7 +17,8 @@ import { readJson, isText } from './body.js';
 import { b64uDecode, randomB64u, sha256B64u } from './crypto-util.js';
 import { signToken, verifyToken } from './tokens.js';
 import { POLICY } from './admin-policy.js';
-import { SUB_PATTERN, adminOnly, cleanName, cleanPhoto, maskEmail, requireAdmin } from './admin-auth.js';
+import { SUB_PATTERN, adminOnly, cleanName, cleanPhoto, maskEmail, requireAdmin, requireFresh, requireStep } from './admin-auth.js';
+import { audit } from './audit.js';
 import { memoryHit } from './limits.js';
 import { HttpError, bad, tooMany } from './respond.js';
 import { log } from './log.js';
@@ -99,7 +100,7 @@ async function status(ctx) {
 async function connect(ctx) {
   burst(ctx);
   needDrive(ctx);
-  const admin = await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const now = ctx.nowSec();
   const state = await signToken(ctx.env.SESSION_KEY, { k: 'drv', sub: admin.sub, n: randomB64u(8), iat: now, exp: now + 600 });
   return { ok: true, url: consentUrl(ctx.env, redirectUri(ctx.url), state) };
@@ -144,6 +145,7 @@ async function callback(ctx) {
   }
   forgetAccess(id);
   log('info', 'drive_connected', { reason: 'ok' });
+  await audit(ctx, { record: admin }, 'drive.connect');
   return back(ctx, 'ok');
 }
 
@@ -176,7 +178,7 @@ async function disconnect(ctx) {
   burst(ctx);
   const body = (await readJson(ctx.request, 256)) || {};
   const want = accountOf(body);
-  await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   const { account, cfg } = await driveState(db, want);
   if (!account) {
@@ -199,6 +201,7 @@ async function disconnect(ctx) {
   }
   await db.remove(`drv/${account.id}`);
   if (account.id === defaultId) await db.remove('cfg/drive');
+  await audit(ctx, admin, 'drive.disconnect');
   return { ok: true };
 }
 
@@ -245,11 +248,14 @@ async function chooseFolder(ctx) {
   const id = body.useDefault === true ? String(ctx.env.DEFAULT_FOLDER_ID || '') : body.id;
   if (!isText(id, 10, 100, /^[A-Za-z0-9_-]+$/)) throw bad();
   const want = accountOf(body);
-  await requireAdmin(ctx);
+  const admin = await requireAdmin(ctx);
+  if (body.makeDefault === true) requireFresh(ctx, admin); // v1.4.1: it changes where files go
   const { account, token } = await accountToken(ctx, want);
   const folder = await readFolder(ctx, account.id, token, id);
   if (!folder) throw new HttpError(400, 'folder_unavailable');
-  return { ok: true, folder: await keepFolder(ctx, account.id, token, folder, body.makeDefault) };
+  const kept = await keepFolder(ctx, account.id, token, folder, body.makeDefault);
+  await audit(ctx, admin, body.makeDefault === true ? 'folder.default' : 'folder.add', kept.name);
+  return { ok: true, folder: kept };
 }
 
 /**
@@ -260,17 +266,20 @@ async function chooseFolder(ctx) {
 async function newFolder(ctx) {
   burst(ctx);
   needDrive(ctx);
-  await requireAdmin(ctx);
+  const admin = await requireAdmin(ctx);
   const body = await readJson(ctx.request, 512);
   if (!body || !folderNameOk(body.name)) throw bad();
   const parent = body.parentId === undefined || body.parentId === null || body.parentId === '' ? 'root' : body.parentId;
   if (parent !== 'root' && !(typeof parent === 'string' && FOLDER_ID.test(parent))) throw bad();
   if (body.makeDefault !== undefined && typeof body.makeDefault !== 'boolean') throw bad();
+  if (body.makeDefault === true) requireFresh(ctx, admin);
   const { account, token } = await accountToken(ctx, accountOf(body));
   if (parent !== 'root' && !(await readFolder(ctx, account.id, token, parent))) throw new HttpError(400, 'folder_unavailable');
   const existing = await findChildFolder(ctx, account.id, token, body.name, parent);
   const made = existing || (await createFolder(ctx, account.id, token, body.name, parent));
-  return { ok: true, folder: await keepFolder(ctx, account.id, token, made, body.makeDefault), reused: Boolean(existing) };
+  const kept = await keepFolder(ctx, account.id, token, made, body.makeDefault);
+  await audit(ctx, admin, 'folder.add', kept.name);
+  return { ok: true, folder: kept, reused: Boolean(existing) };
 }
 
 /** The owner's own name for a listed folder. */
@@ -301,12 +310,13 @@ async function pathOf(ctx) {
 /** v1.4.0: no default folder any more. Links that followed it keep sending into it, now as their own folder. */
 async function clearDefault(ctx) {
   burst(ctx);
-  await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   const { cfg } = await driveState(db);
   if (!cfg.f) return { ok: true, moved: 0 };
   const moved = await pinFollowers(db, cfg);
   await db.patch('cfg/drive', { f: null, fn: null, d: null });
+  await audit(ctx, admin, 'folder.undefault');
   return { ok: true, moved };
 }
 
@@ -315,7 +325,7 @@ async function removeFolder(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 512);
   if (!body || !isText(body.account, 6, 40, ACCOUNT_PATTERN) || !isText(body.id, 10, 100, FOLDER_ID)) throw bad();
-  await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   const { cfg } = await driveState(db);
   const isDefault = cfg.a === body.account && cfg.f === body.id;
@@ -328,6 +338,7 @@ async function removeFolder(ctx) {
   }
   await db.remove(`fol/${body.account}/${body.id}`);
   await db.put(`folx/${body.account}/${body.id}`, ctx.nowSec()); // remembered: an old link may not quietly come back into it
+  await audit(ctx, admin, 'folder.remove');
   return { ok: true };
 }
 

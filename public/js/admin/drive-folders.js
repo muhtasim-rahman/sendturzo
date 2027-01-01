@@ -5,11 +5,11 @@
  * Notes: drawing only; the actions belong to drive.js, which also keeps what is running or failed per folder (`rows`). Removing a folder
  *   takes it off this list and never touches Drive.
  */
-import { el, fill, openSheet } from '../core/ui.js';
+import { el, fill } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { avatar } from './avatar.js';
 import { accountName, folderTitle } from './folder-field.js';
-import { closePopover, isWide, popover, popoverAnchor } from './popover.js';
+import { closePopover, popover, popoverAnchor } from './popover.js';
 
 /** All folders of all accounts, the default first, then by account and name. */
 export function allFolders(accounts) {
@@ -52,7 +52,7 @@ export function folderList(ctx, { accounts, rows, state, actions }) {
       item('copy', t('admin.drive.copyId'), () => actions.copyId(folder)),
       folder.inUse ? el('li', {}, el('p', { class: 'adm-menu-note', text: t('admin.drive.folderInUse', { count: folder.inUse }) })) : item('xmark', t('admin.drive.removeFolder'), () => actions.remove(account, folder)),
     );
-    open = isWide() ? popover(anchor, body) : openSheet({ title: folderTitle(folder, t('admin.drive.unnamed')), body, closeLabel: t('common.close'), anchor });
+    open = popover(anchor, body); // v1.4.1: a plain dropdown on a phone too
     return open;
   }
 

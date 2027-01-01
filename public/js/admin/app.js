@@ -11,14 +11,18 @@
  *   the session ended: the panel locks and the PIN is asked again. The Drive consent returns to /admin#drive=ok|denied|fail: the result
  *   is shown once and the address is cleaned. Back navigation (core/nav.js): Links is home; Drive and Account are one step above it (back
  *   returns to Links); screens and popups sit above that. Back on Links shows a hint and a second press leaves; unsaved work asks first.
- *   Sends and the inbox come in v1.3 and later.
+ *   v1.4.1: the Sends section, the PIN popup before sensitive actions, a thin bar while the panel waits for the server, and a
+ *   banner while all links are paused.
  */
-import { add, el, clear, announce, confirmSheet, toast } from '../core/ui.js';
+import { add, el, clear, announce, confirmSheet, errorView, toast } from '../core/ui.js';
 import { nav } from '../core/nav.js';
 import { icon } from '../core/icons.js';
 import { brandMark } from '../core/brand.js';
 import { session as store } from '../core/store.js';
-import { ApiError, refreshSession } from '../core/api.js';
+import { ApiError, refreshSession, killSwitch } from '../core/api.js';
+import { VERSION } from '../core/version.js';
+import { askPin } from './stepup.js';
+import { mountSends } from './sends.js';
 import { idleState, needsRefreshBeforeCall, shouldPing } from '../core/idle.js';
 import { mountLinks } from './links.js';
 import { mountDrive } from './drive.js';
@@ -30,6 +34,7 @@ import { adminPath, parseAdminPath } from './routes.js';
 const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll', 'st-active'];
 const VIEWS = [
   { name: 'links', icon: 'link', mount: mountLinks },
+  { name: 'sends', icon: 'paper-plane', mount: mountSends },
   { name: 'drive', icon: 'cloud', mount: mountDrive },
   { name: 'stats', icon: 'chart-column', mount: mountStats },
   { name: 'account', icon: 'user', mount: mountAccount },
@@ -77,18 +82,71 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
     }
   }
 
-  /** Run an admin call with a fresh token. A 401 locks the panel. */
+  // v1.4.1: the thin bar at the top while the panel waits for the server.
+  const busyBar = el('div', { class: 'adm-busybar', role: 'progressbar', 'aria-label': t('admin.working'), hidden: true });
+  let waiting = 0;
+  const busy = (step) => {
+    waiting += step;
+    busyBar.hidden = waiting <= 0;
+  };
+
+  async function attempt(fn) {
+    busy(1);
+    try {
+      return await fn(token);
+    } finally {
+      busy(-1);
+    }
+  }
+
+  // v1.4.1: one popup at a time; a right PIN brings a session that may do sensitive things for a minute.
+  let asking = null;
+  const confirmPin = () =>
+    (asking ||= askPin(ctx, () => token).then((fresh) => {
+      asking = null;
+      if (!fresh || ended) return false;
+      token = fresh.session;
+      lastPing = Date.now();
+      store.set('ses', { token, exp: fresh.exp });
+      return true;
+    }));
+
+  /** Run an admin call with a fresh token. A 401 locks the panel; `pin_required` asks for the PIN and runs the call again. */
   async function callAdmin(fn) {
     touch();
     if (needsRefreshBeforeCall(lastPing, Date.now())) await ping();
     if (ended) throw new ApiError(401, 'unauthorized');
     try {
-      return await fn(token);
+      try {
+        return await attempt(fn);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'pin_required')) throw error;
+        // Closed without a PIN: callers already stay quiet on a 401, and the panel stays open.
+        if (!(await confirmPin())) throw new ApiError(401, 'cancelled');
+        touch();
+        return await attempt(fn);
+      }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) lock('expired');
+      if (error instanceof ApiError && error.status === 401 && error.code !== 'cancelled') lock('expired');
       throw error;
     }
   }
+
+  const pausedBar = el(
+    'div',
+    { class: 'adm-pausedbar', role: 'status', hidden: true },
+    el('span', { text: t('admin.kill.paused') }),
+    el('button', { class: 'ui-btn ui-btn-compact', type: 'button', on: { click: () => resumeAll() } }, t('admin.kill.resume')),
+  );
+  async function resumeAll() {
+    try {
+      api.setPaused((await callAdmin((tk) => killSwitch(tk, false))).since);
+      show(current);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) toast(t('hub.errors.generic'), { ms: 4000 });
+    }
+  }
+  let pendingSends = null;
 
   /** v1.3.2: a background read: it neither counts as activity nor keeps the session alive, so the auto lock is not put off. */
   async function peek(fn) {
@@ -143,6 +201,22 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
       onSignOut(token);
     },
     go,
+    // v1.4.1
+    setPaused: (since) => {
+      pausedBar.hidden = !since || current === 'links';
+      pausedBar.dataset.since = String(since || 0);
+    },
+    openSends: (wanted) => {
+      pendingSends = wanted;
+      if (current === 'sends') show('sends');
+      else go('sends');
+    },
+    openSend: (id) => api.openSends({ id }),
+    takeSends: () => {
+      const value = pendingSends;
+      pendingSends = null;
+      return value;
+    },
     takeInitial: () => {
       const value = initial;
       initial = null;
@@ -163,13 +237,20 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
       else button.removeAttribute('aria-current');
     }
     heading.textContent = t(`admin.nav.${view.name}`);
+    pausedBar.hidden = !Number(pausedBar.dataset.since) || current === 'links'; // the Links page has its own switch
     // v1.3.4: every section draws into its own box. A page that finishes loading after the person has moved on now draws into a box
     // that is no longer on screen, instead of over the page they are looking at.
     const host = el('div', { class: 'adm-view adm-enter' });
     content.replaceWith(host);
     content = host;
     const scoped = { ...api, setTitle: (text) => host.isConnected && api.setTitle(text) };
-    stopView = view.mount(ctx, host, scoped) || null;
+    // v1.4.1: one section that cannot start shows its own error; the rest of the panel keeps working.
+    try {
+      stopView = view.mount(ctx, host, scoped) || null;
+    } catch (error) {
+      stopView = null;
+      host.append(errorView({ error, title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: () => show(view.name) }));
+    }
     window.scrollTo(0, 0);
   }
 
@@ -209,14 +290,15 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
     el(
       'div',
       { class: 'adm-app' },
+      busyBar,
       el(
         'header',
         { class: 'adm-header' },
-        el('div', { class: 'adm-header-brand' }, brandMark(30), el('span', { class: 'adm-header-name', text: 'SendTurzo' })),
+        el('div', { class: 'adm-header-brand' }, brandMark(30), el('span', { class: 'adm-header-name', text: 'SendTurzo' }), el('span', { class: 'ui-version', text: `v${VERSION}` })),
         el('div', { class: 'adm-header-actions' }, ctx.themeToggle(), el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.lock'), on: { click: () => lock('manual') } }, icon('lock'))),
       ),
       sections,
-      el('main', { class: 'adm-main', id: 'admin-main' }, heading, content),
+      el('main', { class: 'adm-main', id: 'admin-main' }, pausedBar, heading, content),
     ),
   );
 
@@ -234,6 +316,7 @@ export function mountApp(ctx, { session, first, me, onLock, onSignOut }) {
   go(drive ? 'drive' : first ? 'account' : start.view);
   if (drive) toast(t(`admin.drive.result.${drive}`), { ms: 5000 });
   if (first) announce(t('admin.first'));
+  peek((tk) => killSwitch(tk)).then((res) => api.setPaused(res.since)).catch(() => {});
 
   for (const name of ACTIVITY) document.addEventListener(name, touch, { capture: true, passive: true });
   document.addEventListener('visibilitychange', onVisible);

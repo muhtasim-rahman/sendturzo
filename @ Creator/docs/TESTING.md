@@ -107,3 +107,18 @@ In `@ Creator/tests/`: `links-v130.test.mjs` (archive, opening time, limits, not
 6. Drive: default সরান, নতুন link-এ folder চাওয়া হচ্ছে কিনা; archived link-এর folder list থেকে সরিয়ে reopen করুন।
 7. Number field-এ mouse wheel আর ↑↓। Dropdown খুললে header নড়ে কিনা।
 8. QR: address on/off, closing time, আসল phone দিয়ে scan।
+
+## v1.4.1: what the automated tests cover now
+`tests/v141.test.mjs` (PIN before sensitive actions, kill switch, send log, Bin in bulk inside the 50-call limit, admin log, push encryption and signature checked as a browser would, timer, guessing guards, Turnstile, foreign origin and forged session) and `tests/site/v141.test.mjs` (home page input, class-name clashes, panel address, notification targets). The test client gives the PIN like the panel does; every request in every test is limited to 50 outgoing calls.
+
+## v1.4.1 manual checks (আসল phone আর PC)
+1. Homepage: ID দিয়ে, পুরো link দিয়ে, paste button দিয়ে খুলুন; ভুল ID বারবার দিলে প্রথমে যাচাই, পরে অপেক্ষা আসে কিনা।
+2. Installed PWA থেকে homepage খুলে একটা link খুলুন। Admin phone-এ উপরে shield button আছে কিনা; অন্য browser-এ নেই কিনা।
+3. কোনো link delete করুন: PIN popup আসবে; 1 মিনিটের মধ্যে আরেকটা করলে আর আসবে না।
+4. একটা বড় file পাঠানোর সময় admin-এ "Sending now" দেখুন, তারপর **Pause all** দিন: sender প্রায় 1 মিনিটে থামে কিনা; Resume দিলে আবার চলে কিনা।
+5. Notification: test, send শেষ, send ব্যর্থ; মাঝপথে page বন্ধ করে 25 মিনিট অপেক্ষা ("Send not finished")।
+6. Sends tab: filter, Load more, detail, Drive folder link, Delete record।
+7. Bin tab: 15টার বেশি link রেখে Restore all।
+8. Phone-এ archived (মেয়াদ শেষ) link Reopen: নিচ থেকে sheet আসে কিনা। Link-এর ⋯ menu।
+9. Share → QR: ছবি উপরে উঠে আসে কিনা, title বদলে save করুন, কোনো scrollbar দেখা যায় কিনা।
+10. v1.4.0-এর বাকি: install button, আসল ImgBB/Drive/YouTube/Vimeo link, sheet drag, ভেতরের folder-এর path।

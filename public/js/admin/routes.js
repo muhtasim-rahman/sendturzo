@@ -7,7 +7,7 @@
  */
 import { CODE_PATTERN } from '../core/route.js';
 
-const SEGMENTS = { drive: 'drive', stats: 'analytics', account: 'account' };
+const SEGMENTS = { sends: 'sends', drive: 'drive', stats: 'analytics', account: 'account' };
 
 export function adminPath(view, screen = '', code = '') {
   if (screen === 'new' || screen === 'bin') return `/admin/${screen}`;
@@ -15,7 +15,7 @@ export function adminPath(view, screen = '', code = '') {
   return SEGMENTS[view] ? `/admin/${SEGMENTS[view]}` : '/admin';
 }
 
-/** @returns {{view: 'links'|'drive'|'stats'|'account', screen: ''|'new'|'edit'|'bin', code: string}} */
+/** @returns {{view: 'links'|'sends'|'drive'|'stats'|'account', screen: ''|'new'|'edit'|'bin', code: string}} */
 export function parseAdminPath(pathname) {
   const [root, first = '', second = ''] = String(pathname).split('/').filter(Boolean);
   const links = { view: 'links', screen: '', code: '' };

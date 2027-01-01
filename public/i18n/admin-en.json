@@ -19,7 +19,6 @@
       "wrongPlain": "Wrong PIN.",
       "locked": "Too many wrong tries. Try again in {time}.",
       "other": "Use another account",
-      "idle": "Locked after 10 minutes without activity.",
       "sessionEnded": "The session ended. Enter your PIN to continue.",
       "expired": "Sign in with Google again to continue.",
       "remember": "Remember this device for 30 days",
@@ -113,7 +112,8 @@
       "drive": "Drive",
       "account": "Account",
       "exitHint": "Press back again to leave the admin panel.",
-      "stats": "Analytics"
+      "stats": "Analytics",
+      "sends": "Sends"
     },
     "devices": {
       "title": "Your devices",
@@ -439,7 +439,9 @@
         "domain": "Full address with the domain",
         "name": "Link name on top",
         "image": "Share image",
-        "passcode": "Passcode"
+        "passcode": "Passcode",
+        "heading": "Title on the card",
+        "headingNone": "No title"
       },
       "folderChoose": "Choose a folder",
       "folderGone": "Choose another folder",
@@ -461,7 +463,9 @@
           "vimeo": "Vimeo video",
           "link": "No picture or video found. Senders get a button that opens the link."
         }
-      }
+      },
+      "sends": "Sends of this link",
+      "copyLink": "Copy link"
     },
     "leave": {
       "title": "Discard your changes?",
@@ -554,15 +558,16 @@
       "restoreAllText": "All {n} links come back with the same settings.",
       "restoreAllYes": "Restore all",
       "eraseTitle": "Delete for good?",
-      "eraseText": "{name} and what was recorded about its sends are removed. This cannot be undone. Files in your Drive are not touched.",
+      "eraseText": "{name} leaves the Bin for good. This cannot be undone. Its sends stay in the send log, and files in your Drive are not touched.",
       "eraseYes": "Delete for good",
       "eraseAllTitle": "Empty the Bin?",
-      "eraseAllText": "All {n} links and their records are removed. This cannot be undone. Files in your Drive are not touched.",
+      "eraseAllText": "All {n} links leave the Bin for good. This cannot be undone. Their sends stay in the send log, and files in your Drive are not touched.",
       "eraseAllYes": "Empty the Bin",
       "restored": "Restored",
       "renamed": "The old address was taken. Restored as {code}.",
       "erased": "Deleted for good",
-      "blocked": "{n} link(s) stayed in the Bin: their folder is gone. Restore them one at a time."
+      "blocked": "{n} link(s) stayed in the Bin: their folder is gone. Restore them one at a time.",
+      "progress": "{done} of {total} restored"
     },
     "stats": {
       "loadFailed": "Could not load the numbers.",
@@ -634,6 +639,124 @@
       "lastYes": "Remove",
       "switchedOn": "The list is on",
       "switchedOff": "The list is off"
+    },
+    "working": "Working",
+    "versionDiffers": "Site v{site}, but the Worker is v{server}. Paste the new worker.js.",
+    "step": {
+      "title": "Enter your PIN",
+      "text": "Needed for this action. It is not asked again for one minute."
+    },
+    "kill": {
+      "title": "Pause all links?",
+      "text": "Nobody can send until you resume. Each link keeps its own state.",
+      "yes": "Pause all",
+      "pause": "Pause all",
+      "resume": "Resume all",
+      "paused": "All links are paused",
+      "live": "Links are live",
+      "onDone": "All links are paused",
+      "offDone": "Links are live again"
+    },
+    "live": {
+      "title": "Sending now ({n})",
+      "progress": "{done} of {files} files · {size} of {total}"
+    },
+    "sends": {
+      "all": "All",
+      "status": {
+        "running": "Sending",
+        "done": "Complete",
+        "partial": "Partial",
+        "failed": "Failed",
+        "unfinished": "Unfinished"
+      },
+      "statusLabel": "Status",
+      "linkLabel": "Link",
+      "allLinks": "All links",
+      "linkGone": "link deleted",
+      "from": "From",
+      "to": "To",
+      "files": "{done}/{files} files · {size}",
+      "count": "{n} sends",
+      "more": "Load more",
+      "noName": "No name",
+      "emptyTitle": "No sends here",
+      "emptyText": "Sends show up as soon as someone uses a link.",
+      "loadFailed": "The send log could not be loaded.",
+      "one": "Send",
+      "link": "Link",
+      "time": "Started",
+      "ended": "Ended",
+      "size": "Files",
+      "device": "Device",
+      "place": "Place",
+      "ip": "IP address",
+      "openFolder": "Open the Drive folder",
+      "noFiles": "No files.",
+      "file": {
+        "done": "Arrived",
+        "failed": "Failed",
+        "unfinished": "Unfinished"
+      },
+      "delete": "Delete record",
+      "deleteTitle": "Delete this record?",
+      "deleteText": "It leaves the log for good. Files in Drive stay.",
+      "deleted": "Record deleted",
+      "back": "All sends"
+    },
+    "audit": {
+      "title": "Admin activity",
+      "hint": "What admins did, kept for 180 days.",
+      "show": "Show activity",
+      "empty": "Nothing yet.",
+      "loadFailed": "The activity log could not be loaded.",
+      "a": {
+        "signin": "Signed in",
+        "admin_first": "First admin signed in",
+        "admin_invited": "New admin joined",
+        "link_create": "Link created",
+        "link_edit": "Link edited",
+        "link_delete": "Link deleted",
+        "link_pause": "Link paused",
+        "link_resume": "Link resumed",
+        "link_stop": "Link stopped",
+        "link_archive": "Link archived",
+        "link_restore": "Restored from Bin",
+        "link_erase": "Removed from Bin",
+        "link_passcode_seen": "Passcode viewed",
+        "kill_on": "All links paused",
+        "kill_off": "All links resumed",
+        "invite_create": "Invite code made",
+        "invite_remove": "Invite code deleted",
+        "admin_remove": "Admin removed",
+        "allow_add": "Allowed email added",
+        "allow_remove": "Allowed email removed",
+        "allow_on": "Email list switched on",
+        "allow_off": "Email list switched off",
+        "drive_connect": "Drive connected",
+        "drive_disconnect": "Drive disconnected",
+        "folder_default": "Default folder changed",
+        "folder_add": "Folder added",
+        "folder_remove": "Folder removed",
+        "folder_undefault": "Default folder cleared",
+        "device_remove": "Device forgotten",
+        "signout_all": "Signed out everywhere",
+        "push_on": "Notifications on",
+        "push_off": "Notifications off",
+        "send_record_deleted": "Send record deleted"
+      }
+    },
+    "notify": {
+      "title": "Notifications",
+      "label": "Notify this device",
+      "hint": "A send finished or failed, or a sign-in was refused.",
+      "test": "Send a test",
+      "sent": "Test sent",
+      "unsupported": "This browser cannot receive notifications.",
+      "remember": "Tick \"Remember this device\" at sign-in to use notifications here.",
+      "blocked": "Notifications are blocked for this site in the browser settings.",
+      "notReady": "Notifications need the TOKEN_KEY secret in Cloudflare.",
+      "failed": "Notifications could not be set. Try again."
     }
   }
 }

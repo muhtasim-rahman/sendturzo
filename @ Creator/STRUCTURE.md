@@ -65,3 +65,14 @@ Removed: `public/vendor/flatpickr/`. Added: `public/vendor/vanilla-calendar/`. N
 
 ## v1.4.0 note (2026-12-31)
 Added: `public/js/core/{anchor,stepper,install-boot}.js`, `public/js/admin/media-field.js`, `public/js/send/media-popup.js`, `@ Creator/worker/src/media.js`, `@ Creator/tests/v140.test.mjs`, `@ Creator/tests/site/v140.test.mjs`, `@ Creator/context/CONTEXT-v1.4.md`, `@ Creator/commits/v1.4/`.
+
+## v1.4.1 new files
+| File | What it is |
+|---|---|
+| `public/css/home.css`, `creator.css`, `admin-control.css` | home page; developer card (moved out of `send.css`); v1.4.1 panel styles |
+| `public/js/pages/home-code.js`, `home-admin.js` | reading a typed link or ID; the admin shortcut |
+| `public/js/core/human.js`, `version.js` | Turnstile on demand; the shown version |
+| `public/js/admin/sends.js`, `live-panel.js`, `stepup.js`, `audit.js`, `notify.js` | send log; kill switch and live sends; PIN popup; admin log; notifications |
+| `@ Creator/worker/src/guard.js`, `kill.js`, `send-log.js`, `audit.js`, `push.js`, `sweep.js`, `routes-admin-log.js`, `routes-admin-system.js` | v1.4.1 Worker parts |
+| `@ Creator/tools/make-vapid.mjs` | optional own Web Push keys |
+| `@ Creator/tests/v141.test.mjs`, `tests/site/v141.test.mjs` | v1.4.1 tests |

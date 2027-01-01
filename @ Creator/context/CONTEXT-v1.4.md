@@ -14,3 +14,18 @@ Built from the owner's `v1_3_4.zip`, five screenshots and the start list. Approv
 **[verify] on the owner's devices**: the browser's install prompt and whether an installed app is recognised from a tab (`getInstalledRelatedApps`); real ImgBB, Drive (shared and not shared), YouTube and Vimeo links; sheet drag on the real phone; full folder path for folders under other folders; iOS (no iPhone).
 
 **Not in it (v1.4.1, PLAN "v1.4.1 handoff")**: send log, kill switch, live refresh, push notifications, audit log, Turnstile on suspicion, guess guards, abuse tests, full security review.
+
+## Entry 2027-01-01 — v1.4.1 build delivered (owner: "Start v1.4.1", then his list and "continue"); v1.4 is complete
+Built from the owner's `v1_4_0.zip`. Approval: after the kickoff brief, "continue", with more items and answers: push via standard Web Push, send records kept after a link is deleted, Cron Trigger for abandoned sends; question 4 (per-address limit on sending) answered with ".", taken as the default: removed. During the build: "make the home page like a professional web app, clean, minimal, few words".
+
+**Owner's words to remember**: `popconfirm` = the small confirmation card beside an action button. Three-dot menus are plain dropdowns (not popconfirm, not a bottom sheet). Phone: edit, copy and reopen live in the menu; reopening is a bottom sheet. The Bin is a tab, not a page.
+
+**Decisions**: D-109 PIN step-up for sensitive actions, 60 s, Worker-enforced. D-110 Web Push from the Worker, keys made by the Worker (own keys optional). D-111 send records outlive their link; removed one at a time. D-112 no limit by address on sending; Turnstile by link. D-113 wrong addresses: Turnstile from 5, wait from 10, one address counts once. D-114 home page: one bar, developer card, one line and the privacy link (Google's app check needs the last two); replaces D-04 "no actions" and the installed app's jump to the last link (now a chip). D-115 live refresh runs while the page is visible (replaces the pause after no movement; the 10-minute lock still bounds it). D-116 new links default to language Auto.
+
+**Root causes found**: drop area animating: the install icon used the class `snd-drop`, the drop area's own (a test now guards new class names). Bin "restore all"/"delete all": one call per link, past Cloudflare's 50 per request from about 9 to 15 links; the fake backend had no limit (it has now). Found on the way: an open page of a deleted link would have counted as guessing (fixed before delivery); more than ten sends with one name in one minute were refused (now a random ending).
+
+**Checked**: gate, all automated tests, headless Chromium with the site's CSP against the real Worker code with fake Google, Drive and database: home page (phone, PC, 320 px, dark), `/send` without ID, panel, PIN popup, menus, Bin tab, kill switch, Sends and detail, error card, account, audit, QR share, sender page.
+
+**[verify] on the owner's side**: real notifications on the phone; the Turnstile widget (Cloudflare's script could not load in the sandbox); Worker CPU with push; Cron Trigger; whether Drive refuses bytes past the declared size; and still open from v1.4.0: install prompt, real media links, sheet drag, full folder path, iOS. He said one more bug is coming ("pore boltichi"): not received yet.
+
+**Next**: v1.5 Polish and final (PLAN).

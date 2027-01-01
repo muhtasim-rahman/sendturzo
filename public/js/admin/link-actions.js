@@ -94,7 +94,8 @@ export function openTimeSheet(ctx, api, link, { archived, onDone }) {
     status,
     el('div', { class: 'ui-actions adm-sheet-actions' }, confirm),
   );
-  const sheet = openSheet({ title: t(archived ? 'admin.links.reopenTitle' : 'admin.links.extendTitle'), body, closeLabel: t('common.close'), className: 'adm-quickcard', anchor: true });
+  // v1.4.1: reopening on a phone is a bottom sheet, not a card beside the button.
+  const sheet = openSheet({ title: t(archived ? 'admin.links.reopenTitle' : 'admin.links.extendTitle'), body, closeLabel: t('common.close'), className: 'adm-quickcard', anchor: !(archived && !isWide()) });
   return sheet;
 }
 
@@ -116,35 +117,35 @@ export async function deleteWithConfirm(ctx, api, link) {
 export const closeLinkMenu = closePopover;
 
 /**
- * The "more" menu of a link: only what has no button of its own in the row. A sheet on a phone, a small list beside the button when the
- * screen is wide.
+ * The "more" menu of a link: a plain dropdown beside the three dots, on a phone too (v1.4.1: not a sheet and not a card).
  * @param {object} ctx
  * @param {object} link
- * @param {{archived: boolean, anchor?: HTMLElement, edit: Function, extend: Function, duplicate: Function, remove: Function, pause: Function, resume: Function, archive: Function}} actions
+ * @param {{archived: boolean, anchor: HTMLElement, edit: Function, extend: Function, duplicate: Function, remove: Function, pause: Function, resume: Function, archive: Function, copyPasscode?: Function, copyLink?: Function, reopen?: Function, sends?: Function}} actions
  */
-export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplicate, remove, pause, resume, archive, copyPasscode }) {
+export function openLinkMenu(ctx, link, { archived, anchor, edit, extend, duplicate, remove, pause, resume, archive, copyPasscode, copyLink, reopen, sends }) {
   const { t } = ctx;
   // v1.3.2: the three dots pressed again close their own menu (before, a second one opened on top of it).
-  if (anchor && popoverAnchor() === anchor) return closePopover();
-  const wide = Boolean(anchor) && isWide();
+  if (popoverAnchor() === anchor) return closePopover();
   let open = null;
-  const item = (iconName, label, hint, run, danger = false) =>
-    el('li', {}, el('button', { class: `adm-menu-item${danger ? ' is-danger' : ''}`, type: 'button', on: { click: () => { open.close(); run(); } } }, el('span', { class: 'adm-menu-icon' }, icon(iconName, { size: 18 })), el('span', { class: 'adm-menu-text' }, el('span', { class: 'adm-menu-label', text: label }), hint && !wide ? el('span', { class: 'adm-muted', text: hint }) : null)));
+  const item = (iconName, label, run, danger = false) =>
+    el('li', {}, el('button', { class: `adm-menu-item${danger ? ' is-danger' : ''}`, type: 'button', on: { click: () => { open.close(); run(); } } }, el('span', { class: 'adm-menu-icon' }, icon(iconName, { size: 16 })), el('span', { class: 'adm-menu-label', text: label })));
   const paused = link.status === 'p' || link.status === 'x';
   const common = [
-    link.passcode && copyPasscode ? item('key', t('admin.links.passcodeCopy'), '', copyPasscode) : null,
-    item('copy', t('admin.links.duplicate'), t('admin.links.duplicateHint'), duplicate),
-  ].filter(Boolean);
+    copyLink ? item('copy', t('admin.links.copyLink'), copyLink) : null,
+    link.passcode && copyPasscode ? item('key', t('admin.links.passcodeCopy'), copyPasscode) : null,
+    item('copy', t('admin.links.duplicate'), duplicate),
+    sends ? item('paper-plane', t('admin.links.sends'), sends) : null,
+  ];
   const rows = archived
-    ? [item('pen', t('admin.links.editTitle'), '', edit), ...common, item('trash-can', t('admin.links.delete'), '', remove, true)]
+    ? [reopen ? item('rotate', t(link.status === 'r' ? 'admin.links.restore' : 'admin.links.reopen'), reopen) : null, item('pen', t('admin.links.editTitle'), edit), ...common, item('trash-can', t('admin.links.delete'), remove, true)]
     : [
-        item('pen', t('admin.links.editTitle'), '', edit),
-        paused ? item('play', t('admin.links.resume'), t('admin.links.resumeHint'), resume) : item('pause', t('admin.links.pause'), t('admin.links.pauseHint'), pause),
-        item('clock', t('admin.links.extend'), t('admin.links.extendHint'), extend),
+        item('pen', t('admin.links.editTitle'), edit),
+        paused ? item('play', t('admin.links.resume'), resume) : item('pause', t('admin.links.pause'), pause),
+        item('clock', t('admin.links.extend'), extend),
         ...common,
-        item('box-archive', t('admin.links.archive'), t('admin.links.archiveHint'), archive),
-        item('trash-can', t('admin.links.delete'), '', remove, true),
-      ].filter(Boolean);
-  open = wide ? popover(anchor, el('ul', { class: 'adm-menu' }, rows)) : openSheet({ title: link.label || link.code, body: el('ul', { class: 'adm-menu' }, rows), closeLabel: t('common.close'), anchor: anchor || true });
+        item('box-archive', t('admin.links.archive'), archive),
+        item('trash-can', t('admin.links.delete'), remove, true),
+      ];
+  open = popover(anchor, el('ul', { class: 'adm-menu' }, rows.filter(Boolean)));
   return open;
 }

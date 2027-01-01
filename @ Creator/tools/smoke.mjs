@@ -48,6 +48,9 @@ export const BASE_HEADERS = {
   'cross-origin-opener-policy': 'same-origin',
 };
 
+/** v1.4.1: the home page also allows Turnstile's script and frame (asked only on suspicion). */
+export const HOME_HEADERS = { ...BASE_HEADERS, 'content-security-policy': /^default-src 'self'; script-src 'self' https:\/\/challenges\.cloudflare\.com; / };
+
 export const HUB_HEADERS = {
   'content-security-policy': /accounts\.google\.com\/gsi\/client/,
   'referrer-policy': 'strict-origin-when-cross-origin',
@@ -74,7 +77,7 @@ export function hostingChecks(site, version, options = {}) {
     ['/ answers 200 with security headers', async () => {
       const res = await get(`${site}/`);
       must(res.status === 200, `status ${res.status}`);
-      headerIssues(res, BASE_HEADERS);
+      headerIssues(res, HOME_HEADERS);
     }],
     ['/app.json carries the expected version', () => retry(async () => {
       const res = await get(`${site}/app.json`, { cache: 'no-store' });

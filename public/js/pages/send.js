@@ -8,9 +8,10 @@
  *   active the link is asked again every 30 s (core/live.js) and only a change redraws. A send that was already admitted carries on after a
  *   reload even when the link has since reached its limit. A change of language draws the current screen again without stopping anything.
  */
-import { el, clear, fill, skeleton, errorView, announce, toast } from '../core/ui.js';
+import { el, clear, fill, skeleton, errorView, announce, toast, versionTag } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { ApiError, linkInfo, linkMedia, linkPass, sendStart } from '../core/api.js';
+import { savedProof, withHuman } from '../core/human.js';
 import { formatBytes } from '../core/format.js';
 import { createLive } from '../core/live.js';
 import { renderClosed, renderPasscode } from '../send/view-state.js';
@@ -54,10 +55,10 @@ export async function mount(ctx) {
   const { root } = ctx;
   const t = (key, params) => ctx.t(key, params);
   const code = location.pathname.split('/').filter(Boolean)[1] || '';
+  if (!code) return location.replace('/'); // v1.4.1: nothing to show without an ID
   const store = createDraftStore();
   const did = deviceId();
   root.classList.remove('ui-entry');
-
   const countdown = countdownChip(t, { onEnd: () => refresh(true) });
   const tools = el('div', { class: 'snd-tools' });
   const noticeHost = el('div', { class: 'snd-notice-host' });
@@ -96,13 +97,13 @@ export async function mount(ctx) {
   const media = createMediaPopup({
     t,
     code,
-    fetchMedia: (pass) => linkMedia(code, pass).then((res) => res.media),
+    fetchMedia: (pass) => linkMedia(code, pass, { human: savedProof() }).then((res) => res.media),
     canOpen: () => S.screen === 'compose' && !document.querySelector('.ui-sheet-backdrop') && !(S.token && LIVE.includes(S.last?.state)),
   });
   const syncMedia = () => media.sync(S.view, S.passToken);
 
   function drawChrome() {
-    fill(footer, media.chip, creatorCard(t), recordNotice(t)); // v1.4.0: the attachment's button sits low, out of the way
+    fill(footer, media.chip, creatorCard(t), recordNotice(t), versionTag()); // v1.4.0: the attachment's button sits low, out of the way
     drawTools();
     veil.paint();
     countdown.paint();
@@ -270,7 +271,7 @@ export async function mount(ctx) {
     S.compose.showProblems([]);
     const bytes = session.items.reduce((sum, i) => sum + i.size, 0);
     try {
-      const res = await sendStart({ code, name, message, pass: S.passToken, did, files: session.items.length, bytes, device: deviceInfo() });
+      const res = await withHuman(t, (human) => sendStart({ code, name, message, pass: S.passToken, did, files: session.items.length, bytes, device: deviceInfo(), ...(human ? { human } : {}) }));
       S.view = { ...S.view, sendAgain: res.again };
       S.limit = res.why ? { why: res.why, until: res.wait ? Math.floor(Date.now() / 1000) + res.wait : 0 } : null;
       S.sig = signature(S.view);
@@ -380,7 +381,7 @@ export async function mount(ctx) {
         code,
         onSubmit: async (passcode) => {
           try {
-            const res = await linkPass(code, passcode);
+            const res = await withHuman(t, (human) => linkPass(code, passcode, { human }));
             S.passToken = res.token;
             rememberPass(code, res.token, res.exp);
           } catch (error) {
@@ -410,14 +411,14 @@ export async function mount(ctx) {
   async function load() {
     screenOf('loading', 'narrow', () => fill(host, el('div', { class: 'snd-card' }, skeleton(5))));
     try {
-      S.view = await linkInfo(code, { did, first: true });
+      S.view = await withHuman(t, (human) => linkInfo(code, { did, first: true, human }));
     } catch (error) {
       if (error instanceof ApiError && (error.status === 404 || error.code === 'not_found')) {
         store.remove(code);
         if (prefs.get('lastLink') === code) prefs.remove('lastLink');
         return closed({ state: 'invalid' });
       }
-      return screenOf('error', 'narrow', () => fill(host, el('div', { class: 'snd-card' }, errorView({ title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: load }))));
+      return screenOf('error', 'narrow', () => fill(host, el('div', { class: 'snd-card' }, errorView({ error, title: t('error.title'), text: t('error.text'), actionLabel: t('error.retry'), onAction: load, detailLabels: { details: t('error.details'), copy: t('error.copy'), copied: t('common.copied') } }))));
     }
     S.sig = signature(S.view);
     prefs.set('lastLink', code); // v1.3.4: where the installed app opens
@@ -434,7 +435,7 @@ export async function mount(ctx) {
     if (!S.view || S.screen === 'loading' || S.screen === 'error') return;
     let view;
     try {
-      view = await linkInfo(code, { did });
+      view = await linkInfo(code, { did, human: savedProof() });
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) return;
       view = { state: 'invalid' };

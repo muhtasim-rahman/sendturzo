@@ -10,9 +10,15 @@
  *   page says are only a convenience. A paused, stopped, archived, expired, not-yet-open or full link starts nothing new; finishing
  *   (`file/done`, `send/end`) is always allowed so what was already sent is recorded. Records: `snd/<code>/<send>` with the sender,
  *   `fi`/`fn` the Drive folder, `f/<file>` per file (`st` 0 started, 1 done, 2 failed, 3 given up and retried). Nothing about a Drive
- *   session address is stored or logged. The sends counter of a link is advisory (two sends starting in one instant may both pass).
+ *   session address is stored or logged. v1.4.1: no limit by address on sending (the owner's rule; only `/link/pass` keeps one);
+ *   the kill switch, the send log's index, the sign of life and Turnstile on suspicion (guard.js) are here too. The sends counter of a link is advisory (two sends starting in one instant may both pass).
  */
 import { readJson, isText } from './body.js';
+import { pausedSince } from './kill.js';
+import { flagOf, logKey } from './send-log.js';
+import { guessGate, linkRate, turnstileReady, challenge, isHuman } from './guard.js';
+import { attemptsIn } from './lockout.js';
+import { notify } from './push.js';
 import { POLICY } from './admin-policy.js';
 import { addHit, counterKey, memoryHit, peekSteps } from './limits.js';
 import { HttpError, bad, missing, tooMany } from './respond.js';
@@ -46,12 +52,22 @@ const runningState = (link, now) => {
 /** A link that cannot take new files. An archived link looks stopped to a sender. */
 const closed = (state) => new HttpError(409, 'closed', { state: state === 'archived' ? 'stopped' : state });
 
-async function loadLink(ctx, code) {
+/** `guard` = `{human}` for a code typed by the caller (v1.4.1: wrong ones are counted); without it the code came from a token. */
+async function loadLink(ctx, code, guard = null) {
   if (typeof code !== 'string' || !CODE_PATTERN.test(code)) throw missing();
+  const gate = guard ? await guessGate(ctx, guard.human) : null;
   const link = await ctx.db().get(`lnk/${code}`);
-  if (!link || typeof link !== 'object') throw missing();
+  if (!link || typeof link !== 'object') {
+    await gate?.miss(code);
+    throw missing();
+  }
   return link;
 }
+
+/** A sign of life of a send that has not ended (the live panel, and the timer that reports silent ones). */
+const beat = (ctx, payload, send) => (send.st === 0 ? ctx.db().put(`run/${payload.sid}`, { c: payload.c, t: send.t, h: ctx.nowSec() }) : null);
+
+const sizeText = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : bytes >= 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`);
 
 async function readSendToken(ctx, token) {
   const payload = typeof token === 'string' ? await verifyToken(ctx.env.SESSION_KEY, token, 'send', ctx.nowSec()) : null;
@@ -67,15 +83,16 @@ async function loadSend(ctx, payload) {
 
 async function pass(ctx) {
   guard(ctx, 'pass');
-  const body = await readJson(ctx.request, 512);
+  const body = await readJson(ctx.request, 1536);
   if (!body || !isText(body.code, 1, 128, CODE_PATTERN) || !isText(body.passcode, 1, 64)) throw bad();
-  const link = await loadLink(ctx, body.code);
+  const link = await loadLink(ctx, body.code, { human: body.human });
   if (!link.pw) return { ok: true, token: '' }; // this link asks for no passcode
   const db = ctx.db();
   const now = ctx.nowSec();
   const key = await counterKey(ctx.env.SESSION_KEY, 'pass', `${ctx.ip}:${body.code}`);
   const state = await peekSteps(db, key, now);
   if (state.blocked) throw tooMany(state.retryAfter);
+  if (turnstileReady(ctx.env) && attemptsIn(await db.get(`sec/${key}`), now).length >= POLICY.guessChallenge && !(await isHuman(ctx, body.human))) throw challenge(ctx.env);
   const given = await hashPasscode(ctx.env.PIN_PEPPER, link.ps, body.passcode);
   if (!(await sameSecret(given, link.pw))) {
     await addHit(db, key, null, now);
@@ -91,17 +108,18 @@ async function makeSendFolder(ctx, account, token, parentId, name, now) {
     const folderName = sendFolderName(name, now, ctx.env.TIMEZONE, n);
     if (!(await findChildFolder(ctx, account.id, token, folderName, parentId))) return createFolder(ctx, account.id, token, folderName, parentId);
   }
-  throw new HttpError(503, 'try_again');
+  // v1.4.1: many senders with the same name in one minute get a random ending instead of being refused.
+  return createFolder(ctx, account.id, token, `${sendFolderName(name, now, ctx.env.TIMEZONE, 1)}_${randomB64u(4)}`, parentId);
 }
 
 async function start(ctx) {
-  guard(ctx, 'send');
-  const body = await readJson(ctx.request, 2048);
+  const body = await readJson(ctx.request, 3072);
   if (!body || !isText(body.code, 1, 128, CODE_PATTERN)) throw bad();
-  const link = await loadLink(ctx, body.code);
+  const link = await loadLink(ctx, body.code, { human: body.human });
   const now = ctx.nowSec();
   const state = stateOf(link, now);
   if (state !== 'ready') throw closed(state);
+  if (await pausedSince(ctx.db())) throw closed('paused');
   if (link.pw) {
     const proof = typeof body.pass === 'string' ? await verifyToken(ctx.env.SESSION_KEY, body.pass, 'pass', now) : null;
     if (!proof || proof.c !== body.code || proof.h !== String(link.pw).slice(0, 12)) throw new HttpError(403, 'passcode_required');
@@ -133,6 +151,7 @@ async function start(ctx) {
     hour = hourUse(times, now, perHour);
     if (hour.again) throw new HttpError(409, 'closed', { state: 'device_wait', retryAfter: Math.max(1, hour.again - now) });
   }
+  const rate = await linkRate(ctx, body.code, body.human);
   const base = await driveState(db);
   const cfg = base.cfg;
   // A link with its own folder sends into that folder's account; a link on the default folder follows the default.
@@ -144,6 +163,9 @@ async function start(ctx) {
   const sid = randomB64u(9);
   const device = { ...cleanDevice(body.device), ua: cleanText(ctx.request.headers.get('User-Agent') || '', 200) };
   await db.put(`snd/${body.code}/${sid}`, { t: now, st: 0, n: name, ms: message, fi: folder.id, fn: folder.name, ip: ctx.ip, g: cleanGeo(ctx.request.cf), d: device, da: account.id, dh: who });
+  await db.put(`sl/${logKey(now, sid)}`, `${body.code}|o`);
+  await db.put(`run/${sid}`, { c: body.code, t: now, h: now });
+  await rate.count(sid);
   await db.patch(`lnk/${body.code}`, { sc: (Number(link.sc) || 0) + 1 });
   if (link.md > 0) await db.put(`dvc/${body.code}/${bucket}`, used + 1);
   if (perHour > 0) {
@@ -163,7 +185,6 @@ async function start(ctx) {
 const isoOf = (ms, now) => (Number.isInteger(ms) && ms > 0 && ms <= now * 1000 + 86400000 ? new Date(ms).toISOString() : '');
 
 async function fileStart(ctx) {
-  guard(ctx, 'file');
   const body = await readJson(ctx.request, 2048);
   if (!body || !Number.isInteger(body.size)) throw bad();
   const payload = await readSendToken(ctx, body.token);
@@ -171,6 +192,7 @@ async function fileStart(ctx) {
   const link = await loadLink(ctx, payload.c);
   const state = runningState(link, now);
   if (state !== 'ready') throw closed(state);
+  if (await pausedSince(ctx.db())) throw closed('paused');
   const send = await loadSend(ctx, payload);
   if (send.st !== 0) throw new HttpError(409, 'send_ended');
   const retry = typeof body.retryOf === 'string' && FILE_KEY.test(body.retryOf) && send.f && send.f[body.retryOf] ? body.retryOf : null;
@@ -189,11 +211,11 @@ async function fileStart(ctx) {
   const base = `snd/${payload.c}/${payload.sid}/f`;
   await db.put(`${base}/${key}`, { n: name, s: body.size, m: mime.slice(0, 60), t: now, st: 0 });
   if (retry) await db.put(`${base}/${retry}/st`, 3);
+  await beat(ctx, payload, send);
   return { ok: true, key, session, chunk: CHUNK_SIZE };
 }
 
 async function fileDone(ctx) {
-  guard(ctx, 'file');
   const body = await readJson(ctx.request, 1024);
   if (!body || !isText(body.key, 6, 12, FILE_KEY) || !isText(body.id, 10, 100, /^[A-Za-z0-9_-]+$/)) throw bad();
   const payload = await readSendToken(ctx, body.token);
@@ -213,29 +235,45 @@ async function fileDone(ctx) {
   }
   await db.patch(path, { st: 1, id: info.id, ...(info.md5 ? { h: info.md5 } : {}) });
   await note(ctx, payload.c, 'f', send.dh || (await personKey(ctx, '')), file.s);
+  // A confirmation that comes after the end changes what the log says about the send.
+  if (send.st !== 0) await db.put(`sl/${logKey(send.t, payload.sid)}`, `${payload.c}|${flagOf({ ...send, st: 1, f: { ...send.f, [body.key]: { ...file, st: 1 } } })}`);
+  else await beat(ctx, payload, send);
   return { ok: true };
 }
 
 async function end(ctx) {
-  guard(ctx, 'send');
   const body = await readJson(ctx.request, 512);
   if (!body) throw bad();
   const payload = await readSendToken(ctx, body.token);
   const send = await loadSend(ctx, payload);
   const done = Object.values(send.f || {}).filter((f) => f && f.st === 1);
   const bytes = done.reduce((sum, f) => sum + (Number(f.s) || 0), 0);
-  if (send.st === 0) await ctx.db().patch(`snd/${payload.c}/${payload.sid}`, { st: done.length > 0 ? 1 : 2, e: ctx.nowSec(), ok: done.length, ob: bytes });
+  if (send.st === 0) {
+    const db = ctx.db();
+    const st = done.length > 0 ? 1 : 2;
+    await db.patch(`snd/${payload.c}/${payload.sid}`, { st, e: ctx.nowSec(), ok: done.length, ob: bytes });
+    const flag = flagOf({ ...send, st });
+    await db.put(`sl/${logKey(send.t, payload.sid)}`, `${payload.c}|${flag}`);
+    await db.remove(`run/${payload.sid}`);
+    const all = Object.values(send.f || {}).filter((f) => f && f.st !== 3).length;
+    const who = send.n || 'Someone';
+    ctx.later(() => notify(ctx, flag === 'd'
+      ? { title: 'Send finished', body: `${who}: ${done.length} file${done.length === 1 ? '' : 's'}, ${sizeText(bytes)}`, url: '/admin/sends', tag: payload.sid }
+      : { title: 'Send failed', body: `${who}: ${done.length} of ${all} files arrived`, url: '/admin/sends', tag: payload.sid }));
+  }
   return { ok: true, files: done.length, bytes };
 }
 
 /** Is the link still open for this send? The page asks about once a minute while it uploads, so Pause and Stop reach running uploads. */
 async function status(ctx) {
-  guard(ctx, 'send');
   const body = await readJson(ctx.request, 512);
   if (!body) throw bad();
   const payload = await readSendToken(ctx, body.token);
-  const link = await ctx.db().get(`lnk/${payload.c}`);
-  const state = link && typeof link === 'object' ? runningState(link, ctx.nowSec()) : 'invalid';
+  const db = ctx.db();
+  const [link, off, send] = await Promise.all([db.get(`lnk/${payload.c}`), pausedSince(db), db.get(`snd/${payload.c}/${payload.sid}`)]);
+  let state = link && typeof link === 'object' ? runningState(link, ctx.nowSec()) : 'invalid';
+  if (off && state === 'ready') state = 'paused';
+  else if (send) await beat(ctx, payload, send);
   return { ok: true, state: state === 'archived' ? 'stopped' : state };
 }
 

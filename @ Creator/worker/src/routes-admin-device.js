@@ -6,7 +6,8 @@
  */
 import { readJson } from './body.js';
 import { POLICY } from './admin-policy.js';
-import { adminOnly, requireAdmin } from './admin-auth.js';
+import { adminOnly, requireAdmin, requireStep } from './admin-auth.js';
+import { audit } from './audit.js';
 import { isDeviceId, listDevices } from './device-trust.js';
 import { memoryHit } from './limits.js';
 import { bad, missing, tooMany } from './respond.js';
@@ -26,10 +27,13 @@ async function remove(ctx) {
   burst(ctx);
   const body = await readJson(ctx.request, 256);
   if (!body || !isDeviceId(body.id)) throw bad();
-  const admin = await requireAdmin(ctx);
+  const admin = await requireStep(ctx);
   const db = ctx.db();
   if (!(await db.get(`adm/${admin.sub}/d/${body.id}`))) throw missing();
   await db.remove(`adm/${admin.sub}/d/${body.id}`);
+  // v1.4.1: a forgotten device gets no more notifications either.
+  for (const [id, push] of Object.entries(admin.record.push || {})) if (push?.d === body.id) await db.remove(`adm/${admin.sub}/push/${id}`);
+  await audit(ctx, admin, 'device.remove');
   return { ok: true };
 }
 

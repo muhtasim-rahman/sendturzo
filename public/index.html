@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- Purpose: landing page (/): logo, name, one line, a two-sentence description and one quiet link to the privacy policy; no actions.
-     Added: v1.0.0 (shared shell, theme boot and ui.css in v1.1.0, the visible description and the links in v1.2.0)
+<!-- Purpose: home page (/): one bar that opens a link by its address or ID, the developer card, one line on what the site is and the privacy link.
+     Added: v1.0.0 (shared shell, theme boot and ui.css in v1.1.0, the visible description and the links in v1.2.0, the box in v1.4.1)
      Notes: Text comes from /i18n via js/entry.js and core/shell.js, but the English text is also written here in plain HTML so a visitor
      or a reviewer without scripts (Google's app verification) sees what the site is and where the privacy policy is. -->
 <html lang="en">
@@ -19,19 +19,37 @@
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/entry.css">
 <link rel="stylesheet" href="/css/ui.css">
+<link rel="stylesheet" href="/css/creator.css">
+<link rel="stylesheet" href="/css/home.css">
 </head>
 <body data-route="landing">
-<main id="app" class="ui-entry">
-  <svg class="ui-entry-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-    <rect class="ui-mark-tile" width="48" height="48" rx="11"/>
-    <g class="ui-mark-glyph" transform="translate(8 8) scale(.667)"><path d="M9 39V14a5 5 0 0 1 5-5h12"/><path d="M21 27L39 9M28 9h11v11"/></g>
-  </svg>
-  <h1 class="ui-entry-name">SendTurzo</h1>
-  <p class="ui-entry-line" data-i18n="landing.line">A private place to send files. Open the link you were given.</p>
-  <p class="ui-entry-about" data-i18n="landing.about">SendTurzo lets one person receive files, photos and messages from people they choose. Whoever is given a private link can send to the owner, and everything is saved in the owner's own Google Drive.</p>
-  <nav class="ui-entry-links" aria-label="Privacy">
-    <a href="/privacy/" data-i18n="landing.privacy">Privacy policy</a>
-  </nav>
+<main id="app" class="home">
+  <header class="home-top">
+    <span class="home-brand">
+      <svg class="home-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <rect class="ui-mark-tile" width="48" height="48" rx="11"/>
+        <g class="ui-mark-glyph" transform="translate(8 8) scale(.667)"><path d="M9 39V14a5 5 0 0 1 5-5h12"/><path d="M21 27L39 9M28 9h11v11"/></g>
+      </svg>
+      SendTurzo
+    </span>
+    <div class="home-tools" id="home-tools"></div>
+  </header>
+  <section class="home-hero">
+    <h1 class="home-title" data-i18n="home.title">Send files</h1>
+    <form class="home-bar" id="home-form" novalidate>
+      <label class="ui-sr" for="home-input" data-i18n="home.label">Your link or its ID</label>
+      <span class="home-bar-icon" data-icon="link"></span>
+      <input id="home-input" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" maxlength="500">
+      <button class="home-paste" id="home-paste" type="button" aria-label="Paste"></button>
+      <button class="home-go" id="home-go" type="submit" aria-label="Open"></button>
+    </form>
+    <div class="home-status" id="home-status" role="status" aria-live="polite"></div>
+    <div id="home-extra"></div>
+  </section>
+  <footer class="home-foot">
+    <div class="home-credit" id="home-footer"></div>
+    <p class="home-about"><span data-i18n="landing.about">SendTurzo sends files through a private link, into the owner's own Google Drive.</span> <a href="/privacy/" data-i18n="landing.privacy">Privacy policy</a></p>
+  </footer>
 </main>
 <script type="module" src="/js/entry.js"></script>
 </body>

@@ -66,7 +66,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
     requireMessage: from ? from.requireMessage : false,
     passcodeOn: link ? link.passcode : false,
     passcode: '',
-    language: from && ['bn', 'auto'].includes(from.language) ? from.language : 'en',
+    language: from ? (['bn', 'auto'].includes(from.language) ? from.language : 'en') : 'auto', // v1.4.1: a new link starts with Auto
     status: link ? link.status : 'a',
     limitFileSize: from ? from.limits.fileSize : 0,
     limitFiles: from ? from.limits.files : 0,
@@ -123,7 +123,7 @@ export function mountLinkForm(ctx, host, api, { link, template = null, title, re
     'link',
     field('lf-label', t('admin.links.label'), textInput('lf-label', s.label, (v) => { s.label = v; }, { maxlength: '40', placeholder: t('admin.links.labelPlaceholder') })),
     el('div', { class: 'ui-field' }, el('label', { class: 'ui-label', for: 'lf-code', text: t('admin.links.address') }), el('div', { class: 'adm-address' }, codeInput, dice), codeNote),
-    el('div', { class: 'ui-field' }, el('p', { class: 'ui-label', text: t('admin.links.language') }), segmented('lf-lang', t('admin.links.language'), [{ value: 'en', label: 'English' }, { value: 'bn', label: 'বাংলা' }, { value: 'auto', label: t('admin.links.langAuto') }], s.language, (v) => { s.language = v; }), el('p', { class: 'ui-hint', text: t('admin.links.langHint') })),
+    el('div', { class: 'ui-field' }, el('p', { class: 'ui-label', text: t('admin.links.language') }), segmented('lf-lang', t('admin.links.language'), [{ value: 'auto', label: t('admin.links.langAuto') }, { value: 'en', label: 'English' }, { value: 'bn', label: 'বাংলা' }], s.language, (v) => { s.language = v; }), el('p', { class: 'ui-hint', text: t('admin.links.langHint') })),
     edit ? el('div', { class: 'ui-field' }, el('p', { class: 'ui-label', text: t('admin.links.groupStatus') }), segmented('lf-status', t('admin.links.groupStatus'), ['a', 'p', 'x', 'r'].map((v) => ({ value: v, label: t(`admin.links.status.${v}`) })), s.status, (v) => { s.status = v; })) : null,
   );
 

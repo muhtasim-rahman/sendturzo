@@ -12,6 +12,7 @@ import { classifyPath } from '../core/route.js';
 import { door } from '../core/api.js';
 import { session } from '../core/store.js';
 import { addThemeCorner } from '../core/corner.js';
+import { versionTag } from '../core/ui.js';
 
 export async function mount(ctx) {
   const target = classifyPath(location.pathname);
@@ -43,5 +44,6 @@ export async function mount(ctx) {
   // v1.3.1: every unknown address ends without the slash, like /admin/ does, so the two behave the same in the address bar.
   if (location.pathname.length > 1 && location.pathname.endsWith('/')) history.replaceState(history.state, '', location.pathname.replace(/\/+$/, '') + location.search + location.hash);
   ctx.applyStrings();
+  ctx.root.append(versionTag());
   addThemeCorner(ctx);
 }

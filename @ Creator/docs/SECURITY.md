@@ -11,7 +11,7 @@ Hidden door, Google sign-in, whitelist by Google account id, 6-digit PIN, short 
 | A stranger signs in with Google | Refused generically; no record is created beyond a counter |
 | Stolen unlocked admin phone | PIN after 10 minutes idle; session revocable; kill switch |
 | Guessing a link code | 10 chars by default, rate limit, optional passcode, short expiry |
-| Filling the owner's Drive | Link limits, per-IP limits, Turnstile, kill switch, quota meter |
+| Filling the owner's Drive | Link limits, per-device limits, Turnstile per link (v1.4.1), kill switch, quota meter |
 | Leak of a Drive session URL | One file, bounded by declared size, expires, never logged |
 | Leak of the database | Refresh tokens are encrypted with a Worker secret; PIN and secrets are not in it |
 | XSS through file names or messages | `textContent` only, strict CSP, gate checks |
@@ -84,7 +84,7 @@ Not recommended: hiding code by obfuscation, encrypting the repo, or inventing s
 Numbers are in `@ Creator/worker/src/admin-policy.js` (`deviceSec`, `deviceMaxSec`, `deviceMax`, `deviceTouchSec`, `burst`).
 
 ## 11. v1.3.0: sender routes, the Picker's CSP, tokens
-- **No sign-in for senders:** the link code is the secret. Every sender route needs the site's own browser Origin (`router.js`) and has an in-isolate burst limit (`pass` 12, `send` 30, `file` 120 per address per minute, `admin-policy.js`). Per-IP durable limits and Turnstile on suspicion arrive in v1.4.
+- **No sign-in for senders:** the link code is the secret. Every sender route needs the site's own browser Origin (`router.js`) and has an in-isolate burst limit (v1.4.1 removed `send` and `file`, see the v1.4.1 notes; before it: `pass` 12, `send` 30, `file` 120 per address per minute, `admin-policy.js`). Per-IP durable limits and Turnstile on suspicion arrive in v1.4.
 - **Tokens:** `pass` (link code, the first 12 characters of the passcode hash, one day) and `send` (link code, send id, 3 days), both signed with `SESSION_KEY` and kind-checked, so an admin session is never a send token and a pass token is never a send token. Changing the link's passcode ends every earlier pass proof. Wrong passcodes are counted per address and link (10 an hour) and answered with 429 and `Retry-After`.
 - **Limits are checked by the Worker** at every file from what the send already holds (files not given up, and their bytes), not from what the page says. A retried file replaces its first try. `full` stops only new sends.
 - **Drive session address:** made by the Worker, returned to that sender only, never stored or logged by the Worker. The browser keeps it (and, for resuming after a reload, IndexedDB on that device) until the send ends. The Worker never accepts an address from a page, so there is no way to make it call another host.
@@ -116,3 +116,22 @@ Numbers are in `@ Creator/worker/src/admin-policy.js` (`deviceSec`, `deviceMaxSe
 - The Worker reads a pasted page only for a signed-in admin, over https to a named host (no IP numbers, ports or credentials), 8 seconds and 300 KB at most; only Open Graph and Twitter tags are used, never markup.
 - On a passcode link the media address is not sent before the passcode proof.
 - `img-src https:` and `media-src https:` exist on `/send` only; the gate fails on them anywhere else. The admin path's policy is unchanged.
+
+## v1.4.1: review of this version
+**Added**
+- PIN before sensitive actions (`su` in the session token, 60 s, decided by the Worker): delete a link or empty the Bin; change a link's address, passcode or folder; see a passcode; kill switch; invites, admins, allowed emails; Drive connect, disconnect, default folder, folder removal; forget a device; sign out everywhere; delete a send record. Same counting and lock as the sign-in PIN.
+- Kill switch (`sys/off`): link records untouched; new sends and new files refused; running pages stop at their next status call.
+- Guessing: wrong addresses (`/link`, `/link/media`, `/link/pass`, `/send/start`) counted by a keyed IP hash; Turnstile from 5, the stepped wait from 10; one wrong address counts once. A proof is bound to the address and lasts an hour.
+- No limit by address on sending (owner's rule). A link with 15 sends in 10 minutes asks the next sender for Turnstile.
+- Push: endpoints accepted only for the browsers' push services, https, no port; redirects not followed; payload encrypted (RFC 8291); no message, file name or IP in it. Notification taps open only `/admin…`.
+- Admin log (180 days), without secrets. Send log and admin log render every value as text.
+- Bin restore and delete in bulk (they failed past Cloudflare's 50 calls per request; the test double now enforces 50).
+
+**Known limits (accepted or open)**
+- File bytes go straight to Google. The kill switch, a pause or a delete cannot take back an upload address already handed out; a changed client could finish that one file.
+- [verify] whether Drive itself refuses more bytes than the size declared for an upload session. The Worker marks a mismatch as failed and never deletes from Drive.
+- The Turnstile guards need both Turnstile variables. Without them only the stepped wait on wrong addresses remains, and nothing slows a script that holds a valid link (the per-device limit uses an id the script can change). The kill switch is the answer then.
+- People behind one mobile address share the wrong-address count: heavy guessing by one can make another wait up to 30 minutes to OPEN a link (running sends are not affected).
+- The PIN popup protects an unlocked panel in the wrong hands, not a stolen PIN.
+- The send log reads its whole index for each page; [verify] CPU time once there are many thousands of sends.
+- [verify] on the live Worker: CPU time of push encryption within the free plan's limit; Turnstile widget under the page's CSP.

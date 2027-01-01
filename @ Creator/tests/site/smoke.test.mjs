@@ -35,7 +35,7 @@ function fakeSite(version) {
   const hub = { ...base, ...toHeaders({ ...HUB_HEADERS, 'content-security-policy': 'script-src https://accounts.google.com/gsi/client' }) };
   return async (url) => {
     const p = new URL(url).pathname;
-    if (p === '/') return res(200, base, '<html>');
+    if (p === '/') return res(200, { ...base, 'content-security-policy': "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; x" }, '<html>'); // v1.4.1
     if (p === '/app.json') return res(200, base, JSON.stringify({ version }));
     if (p === '/sw.js') return res(200, { ...base, 'cache-control': 'no-cache' }, `const VERSION = '${version}';`);
     if (p.startsWith('/send/')) return res(200, { ...base, 'content-security-policy': `${base['content-security-policy']}; connect-src https://www.googleapis.com` }, '<html>');

@@ -25,6 +25,8 @@ import { mountBin } from './bin.js';
 import { createLive } from '../core/live.js';
 import { shortPath } from '../core/route.js';
 import { adminPath } from './routes.js';
+import { mountLivePanel } from './live-panel.js';
+import { isWide } from './popover.js';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 /** Ended by time, or archived by hand (status `r`): the link is in the Archived tab whatever else it was. */
@@ -58,7 +60,7 @@ export function mountLinks(ctx, host, api) {
       openPending();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
-      fill(host, errorView({ title: t('error.title'), text: t('admin.links.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
+      fill(host, errorView({ error, title: t('error.title'), text: t('admin.links.loadFailed'), actionLabel: t('error.retry'), onAction: load }));
     }
   }
 
@@ -78,7 +80,7 @@ export function mountLinks(ctx, host, api) {
     const wanted = pending;
     pending = null;
     if (!wanted || layer) return;
-    if (wanted.screen === 'bin') openBin();
+    if (wanted.screen === 'bin') showTab('bin');
     else if (wanted.screen === 'new' && driveReady) openForm(null);
     else if (wanted.screen === 'edit') {
       const link = links.find((l) => l.code === wanted.code);
@@ -87,13 +89,22 @@ export function mountLinks(ctx, host, api) {
     }
   }
 
-  function openBin() {
-    scrollBack = window.scrollY;
-    api.setTitle(t('admin.bin.title'));
-    mountBin(ctx, host, api, { requestClose, onChange: () => load() });
-    layer = nav.push({ kind: 'screen', url: adminPath('links', 'bin'), onPop: closeUi });
-    window.scrollTo(0, 0);
+  // v1.4.1: the Bin is the third tab of this page. Its list is made once per visit to the tab, so a redraw does not read it again.
+  let binBox = null;
+  function binPanel() {
+    if (!binBox) {
+      binBox = el('div', { role: 'tabpanel', 'aria-labelledby': 'lk-tab-bin' });
+      mountBin(ctx, binBox, api, { onChange: () => load(), onCount: (n) => { binned = n; document.querySelector('#lk-tab-bin .adm-tab-count')?.replaceChildren(String(n)); } });
+    }
+    return binBox;
   }
+  function showTab(next) {
+    if (tab === next && next !== 'bin') return;
+    tab = next;
+    binBox = null;
+    paint();
+  }
+  const panel = mountLivePanel(ctx, api);
 
   /* ---------- the form, as a layer of the back navigation ---------- */
   function closeUi() {
@@ -201,6 +212,10 @@ export function mountLinks(ctx, host, api) {
       pause: () => setStatus(link, 'p', 'admin.links.pausedDone'),
       resume: () => setStatus(link, 'a', 'admin.links.resumedDone'),
       archive: () => setStatus(link, 'r', 'admin.links.archivedDone'),
+      // v1.4.1
+      copyLink: isWide() ? null : () => copy(link),
+      reopen: isArchived(link) && !isWide() ? () => (link.status === 'r' ? restore(link) : addTime(link)) : null,
+      sends: () => api.openSends({ code: link.code }),
     });
 
   /* ---------- drawing ---------- */
@@ -221,32 +236,31 @@ export function mountLinks(ctx, host, api) {
       el('span', { class: 'adm-link-url', text: `${location.host}${shortPath(link.code)}` }),
       el('span', { class: 'adm-link-meta' }, el('span', { class: `adm-pill adm-pill-${state}`, text: t(`admin.links.state.${state}`) }), el('span', { class: 'adm-muted', title: formatMoment(link.expires), text: timeText(link, archived, now) }), link.passcode ? icon('key', { size: 14, label: t('admin.links.passcode') }) : null),
     );
+    // v1.4.1: on a phone, edit, copy and reopen live in the three-dot menu (the class hides these buttons there).
     const actions = archived
-      ? [el('button', { class: 'ui-btn adm-small', type: 'button', on: { click: () => (manual ? restore(link) : addTime(link)) } }, icon('rotate', { size: 14 }), t(manual ? 'admin.links.restore' : 'admin.links.reopen'))]
+      ? [el('button', { class: 'ui-btn adm-small adm-wide-only', type: 'button', on: { click: () => (manual ? restore(link) : addTime(link)) } }, icon('rotate', { size: 14 }), t(manual ? 'admin.links.restore' : 'admin.links.reopen'))]
       : [
-          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.editLabel', { name }), on: { click: () => openForm(link) } }, icon('pen')),
-          el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.copyLabel', { name }), on: { click: (e) => copy(link, e.currentTarget) } }, icon('copy')),
+          el('button', { class: 'ui-iconbtn adm-wide-only', type: 'button', 'aria-label': t('admin.links.editLabel', { name }), on: { click: () => openForm(link) } }, icon('pen')),
+          el('button', { class: 'ui-iconbtn adm-wide-only', type: 'button', 'aria-label': t('admin.links.copyLabel', { name }), on: { click: (e) => copy(link, e.currentTarget) } }, icon('copy')),
           el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.shareLabel', { name }), on: { click: () => share(link) } }, icon('share-nodes')),
         ];
     actions.push(el('button', { class: 'ui-iconbtn', type: 'button', 'aria-label': t('admin.links.moreLabel', { name }), 'aria-haspopup': 'true', 'aria-expanded': 'false', on: { click: (e) => menu(link, e.currentTarget) } }, icon('ellipsis')));
     return el('li', { class: `adm-link${archived ? ' is-archived' : ''}`, 'data-code': link.code }, main, el('div', { class: 'adm-link-actions' }, actions));
   }
 
-  function tabs(activeCount, archivedCount) {
-    const item = (key, label, count) =>
-      el('button', { class: 'adm-tab', type: 'button', role: 'tab', id: `lk-tab-${key}`, 'aria-selected': String(tab === key), tabindex: tab === key ? '0' : '-1', on: { click: () => { tab = key; paint(); } } }, el('span', { text: label }), el('span', { class: 'adm-tab-count', text: String(count) }));
-    const list = el('div', { class: 'adm-tabs', role: 'tablist', 'aria-label': t('admin.links.tabsLabel') }, item('active', t('admin.links.tabActive'), activeCount), item('archived', t('admin.links.tabArchived'), archivedCount));
+  const TABS = ['active', 'archived', 'bin'];
+  function tabs(counts) {
+    const item = (key) =>
+      el('button', { class: 'adm-tab', type: 'button', role: 'tab', id: `lk-tab-${key}`, 'aria-selected': String(tab === key), tabindex: tab === key ? '0' : '-1', on: { click: () => showTab(key) } }, el('span', { text: t(key === 'bin' ? 'admin.bin.title' : key === 'active' ? 'admin.links.tabActive' : 'admin.links.tabArchived') }), el('span', { class: 'adm-tab-count', text: String(counts[key]) }));
+    const list = el('div', { class: 'adm-tabs', role: 'tablist', 'aria-label': t('admin.links.tabsLabel') }, TABS.map(item));
     list.addEventListener('keydown', (event) => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
-      tab = tab === 'active' ? 'archived' : 'active';
-      paint();
+      showTab(TABS[(TABS.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : 2)) % 3]);
       document.getElementById(`lk-tab-${tab}`)?.focus();
     });
     return list;
   }
-
-  const binLabel = () => (binned ? t('admin.bin.buttonCount', { n: binned }) : t('admin.bin.title'));
 
   function emptyView() {
     if (tab === 'archived') return el('div', { class: 'adm-empty' }, el('span', { class: 'adm-empty-icon' }, icon('box-archive', { size: 28 })), el('p', { class: 'adm-person-name', text: t('admin.links.archiveEmptyTitle') }), el('p', { class: 'adm-muted', text: t('admin.links.archiveEmptyText') }));
@@ -262,24 +276,26 @@ export function mountLinks(ctx, host, api) {
     const shown = tab === 'active' ? active : archived;
     fill(
       host,
+      panel.element,
       el(
         'div',
         { class: 'adm-toolbar' },
         el(
           'div',
           { class: 'adm-tabrow' },
-          tabs(active.length, archived.length),
-          el('button', { class: 'ui-iconbtn adm-binbtn', type: 'button', 'aria-label': binLabel(), title: binLabel(), on: { click: openBin } }, icon('trash-can', { size: 18 })),
+          tabs({ active: active.length, archived: archived.length, bin: binned }),
         ),
         el('button', { class: 'ui-btn ui-btn-primary adm-new', type: 'button', 'aria-label': t('admin.links.new'), disabled: driveReady ? null : true, on: { click: () => openForm(null) } }, icon('plus', { size: 16 }), el('span', { class: 'adm-new-text', text: t('admin.links.new') })),
       ),
       driveReady ? null : el('div', { class: 'adm-notice' }, el('p', { class: 'adm-notice-text', text: t('admin.links.needDrive') }), el('button', { class: 'ui-btn', type: 'button', on: { click: () => api.go('drive') } }, icon('cloud', { size: 16 }), t('admin.links.openDrive'))),
-      shown.length ? el('ul', { class: 'adm-list adm-links', role: 'tabpanel', 'aria-labelledby': `lk-tab-${tab}` }, shown.map((link) => row(link, tab === 'archived', now))) : emptyView(),
+      tab === 'bin' ? binPanel() : shown.length ? el('ul', { class: 'adm-list adm-links', role: 'tabpanel', 'aria-labelledby': `lk-tab-${tab}` }, shown.map((link) => row(link, tab === 'archived', now))) : emptyView(),
     );
   }
 
   load();
-  const live = createLive({ run: look });
+  panel.refresh(false);
+  // v1.4.1: about every 30 seconds while the page is visible (it stops when hidden; `peek` leaves the auto lock alone).
+  const live = createLive({ idle: Infinity, run: async () => { if (!layer && !document.querySelector('.ui-sheet-backdrop, .adm-pop')) await panel.refresh(); await look(); } });
   const tick = setInterval(() => {
     if (!layer && loaded && !document.querySelector('.adm-pop')) paint(); // the time left moves on
   }, 30000);

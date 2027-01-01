@@ -33,7 +33,7 @@
     </a>
   </div>
   <h1>Privacy policy</h1>
-  <p class="doc-meta">Last updated: 31 December 2026</p>
+  <p class="doc-meta">Last updated: 1 January 2027</p>
 
   <h2>1. What SendTurzo is</h2>
   <p>SendTurzo (<a href="https://sendturzo.web.app/">sendturzo.web.app</a>) is a small private service that lets one person, the owner, receive files, photos and messages from people they choose. The owner shares a private link. Whoever opens that link can send to the owner. Everything that is sent is saved in the owner's own Google Drive. The service is run by Muhtasim Rahman (known as Turzo), an individual developer in Bangladesh. It has no advertising and no public sign-up.</p>
@@ -56,7 +56,9 @@
   <ul>
     <li>the Google account name, email address and account identifier that Google confirms at sign-in. They are used only to recognise an authorised admin. The email address is kept only in a masked form (for example t***@gmail.com) and shown only to other admins. If the owner keeps a list of allowed addresses, each is stored as a keyed fingerprint with a masked form;</li>
     <li>a secret PIN, stored only as a one-way hash, never in readable form;</li>
-    <li>if the admin chooses &ldquo;remember this device&rdquo;, a device record with a coarse browser and system label (for example &ldquo;Chrome, Windows&rdquo;) and the time it was last used.</li>
+    <li>if the admin chooses &ldquo;remember this device&rdquo;, a device record with a coarse browser and system label (for example &ldquo;Chrome, Windows&rdquo;) and the time it was last used;</li>
+    <li>an activity log of what admins did (for example &ldquo;link deleted&rdquo;), with the admin's name and the time. It holds no PIN, passcode or invite code;</li>
+    <li>if an admin switches notifications on for a device, the address and keys that the browser gives for sending notifications to it.</li>
   </ul>
 
   <h2>4. Google user data and Google Drive</h2>
@@ -69,13 +71,15 @@
 
   <h2>6. Who else handles it</h2>
   <p>SendTurzo runs on Google Firebase (website hosting and a database) and Cloudflare (the service that processes requests). Files go to Google Drive. These providers process data on our behalf, under their own terms. Nobody else receives it.</p>
+  <p><strong>Notifications to admins:</strong> when a send ends, an admin who switched notifications on gets a short message with the sender's typed name, the number of files and their size. It is encrypted for that device and passes through the push service of the admin's browser (Google, Mozilla, Apple or Microsoft).</p>
+  <p><strong>Checking for robots:</strong> only when something looks like guessing or unusually heavy traffic, the page asks Cloudflare Turnstile to check that a person is there. Cloudflare's script then runs in your browser and receives your IP address and browser details, under Cloudflare's privacy terms.</p>
   <p><strong>Photos and videos the owner adds to a link:</strong> a link may show a picture or a video chosen by its owner. Your browser then loads it straight from where it is kept (for example YouTube, Google Drive, Vimeo or an image host). That service sees your IP address and browser details, as with any web page, and its own privacy terms apply. SendTurzo sends it nothing about you or about the link.</p>
 
   <h2>7. Security</h2>
   <p>Connections are encrypted. The admin area is hidden from the public and needs Google sign-in and a PIN. Drive access tokens are encrypted, PINs are hashed, and every request is checked and rate limited. No system is perfectly secure, but the service is built to keep the collected information to the minimum it needs.</p>
 
   <h2>8. How long it is kept</h2>
-  <p>Records about what was sent are kept until the owner deletes them. A deleted link and its records wait in a bin for 28 days, where the owner can put it back or remove it for good. Files stay in the owner's Drive until the owner deletes them there. Admin records are removed when the admin is removed. When the owner disconnects Google Drive in the admin area, the stored token is deleted and Google is told to revoke it. The owner can also remove SendTurzo's access at any time in the Google Account permissions page.</p>
+  <p>Records about what was sent are kept until the owner deletes them, also after the link they came through is deleted. A deleted link waits in a bin for 28 days, where the owner can put it back or remove it for good. The admin activity log is kept for 180 days. Files stay in the owner's Drive until the owner deletes them there. Admin records are removed when the admin is removed. When the owner disconnects Google Drive in the admin area, the stored token is deleted and Google is told to revoke it. The owner can also remove SendTurzo's access at any time in the Google Account permissions page.</p>
 
   <h2>9. Your choices</h2>
   <p>A sender can choose not to send. An admin can remove their own device records, sign out of every device, or ask to be removed as an admin. Anyone who sent something through a link can ask for the records about them to be corrected or deleted by writing to the owner (see Contact). Files already saved to the owner's Drive are the owner's to manage.</p>

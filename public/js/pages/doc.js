@@ -3,7 +3,7 @@
  * Added: v1.3.4
  * Notes: kept apart from the app shell on purpose, so the policy still reads when the rest of the app cannot load.
  */
-import { el, fill } from '../core/ui.js';
+import { el, fill, versionTag } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { effectiveTheme, initTheme, savedMode, toggleTheme } from '../core/theme.js';
 
@@ -16,3 +16,4 @@ button.addEventListener('click', () => {
 });
 paint();
 document.body.append(el('div', { class: 'ui-corner' }, button));
+document.querySelector('main')?.append(versionTag()); // v1.4.1
